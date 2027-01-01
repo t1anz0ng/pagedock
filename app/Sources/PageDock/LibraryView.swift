@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The middle column: the pages in the selected place.
+/// The pages in the selected place: a column of rows beside the open page, and cards while none is open.
 struct LibraryView: View {
     @Environment(Store.self) private var store
     @AppStorage("groupBy") private var groupBy = "date"
     @AppStorage("importSeen") private var importSeen = 0.0
+    @State private var fitting = 4 // cards side by side
     @State private var targeted = false
     @State private var editing = false
     @FocusState private var listFocused: Bool
@@ -94,26 +95,48 @@ struct LibraryView: View {
         .accessibilityElement(children: .contain).accessibilityLabel("Pages").accessibilityIdentifier("library")
     }
 
+    fileprivate static var gap: CGFloat { ui(4, 6) }
+
     private func rows(_ groups: [Group]) -> some View {
-        ScrollViewReader { proxy in
+        let cards = store.pageID.flatMap(store.page) == nil
+        let columns = cards ? Array(repeating: GridItem(.flexible(), spacing: Self.gap, alignment: .top), count: fitting) : [GridItem(.flexible(), spacing: 0)]
+        return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                // One grid for both, so that the pages move from one place to the other.
+                LazyVGrid(columns: columns, alignment: .leading, spacing: cards ? Self.gap : 0) {
                     ForEach(groups) { group in
-                        if !group.title.isEmpty {
-                            Text(group.title).font(.system(size: ui(11, 12), weight: .medium)).foregroundStyle(Color.dim)
-                                .padding(.horizontal, ui(9, 12)).padding(.top, group.id == groups.first?.id ? ui(6, 8) : ui(14, 22)).padding(.bottom, ui(4, 6))
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                        ForEach(group.pages) { page in
-                            PageRow(page: page, byDate: groupBy == "date") { listFocused = true }
-                                .id(page.id).transition(Motion.fromTop)
+                        Section {
+                            ForEach(group.pages) { page in
+                                PageRow(page: page, byDate: groupBy == "date", card: cards) { listFocused = true }
+                                    .id(page.id).transition(Motion.fromTop)
+                            }
+                        } header: {
+                            if !group.title.isEmpty {
+                                Text(group.title).font(.system(size: ui(11, 12), weight: .medium)).foregroundStyle(Color.dim)
+                                    .padding(.horizontal, ui(9, 12)).padding(.top, group.id == groups.first?.id ? ui(6, 8) : ui(14, 22)).padding(.bottom, ui(4, 6))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
                         }
                     }
                 }
-                .padding(.horizontal, ui(9, 12)).padding(.bottom, ui(12, 16))
+                .padding(.horizontal, cards ? ui(10, 14) : ui(9, 12)).padding(.bottom, ui(12, 16))
             }
             .scrollIndicators(.automatic)
-            .onChange(of: store.pageID) { _, id in if let id { proxy.scrollTo(id) } }
+            .modifier(CardFit(on: cards, count: $fitting))
+            .animation(Motion.popup, value: fitting)
+            .onChange(of: store.pageID) { old, new in
+                guard let id = new ?? old else { return }
+                proxy.scrollTo(id)
+                guard old == nil || new == nil else { return }
+                // Between cards and rows every page gets another place, which is only known once they are laid out.
+                Task {
+                    for wait in [0, Motion.layoutSeconds] {
+                        try? await Task.sleep(for: .seconds(wait))
+                        if store.pageID == new { proxy.scrollTo(id, anchor: wait == 0 ? .center : nil) }
+                    }
+                }
+            }
             .onChange(of: Display.shared.size) { if let id = store.pageID { proxy.scrollTo(id, anchor: .center) } }
             .onAppear { if let id = store.pageID { proxy.scrollTo(id) } }
         }
@@ -148,8 +171,8 @@ struct LibraryView: View {
             let ids = groups.flatMap(\.pages).map(\.id)
             let at = ids.firstIndex { $0 == store.pageID }
             switch direction {
-            case .up: store.pageID = at.map { ids[max($0 - 1, 0)] } ?? ids.last
-            case .down: store.pageID = at.map { ids[min($0 + 1, ids.count - 1)] } ?? ids.first
+            case .up:  store.pageID = at.map { ids[max($0 - 1, 0)] } ?? ids.last
+            case .down:  store.pageID = at.map { ids[min($0 + 1, ids.count - 1)] } ?? ids.first
             default: break
             }
         }
@@ -329,37 +352,56 @@ private struct FilingBar: View {
     }
 }
 
+/// Counts how many cards fit side by side. A new count moves all of them, so it waits until the sidebar is still.
+private struct CardFit: ViewModifier {
+    var on: Bool
+    @Binding var count: Int
+    @State private var room = 4
+
+    func body(content: Content) -> some View {
+        let gap = LibraryView.gap, edges = 2 * ui(10, 14), least = ui(216, 256), settled = Columns.shared.settled
+        content
+            .onGeometryChange(for: Int.self) { max(1, Int(($0.size.width - edges + gap) / (least + gap))) } action: { room = $0 }
+            .onChange(of: [on ? 1 : 0, settled ? 1 : 0, room]) { if on, settled, count != room { count = room } }
+    }
+}
+
 private struct PageRow: View {
     @Environment(Store.self) private var store
     var page: Page
     var byDate: Bool
+    var card: Bool // with a large picture above the words
     var onSelect: () -> Void
     @State private var hover = false
 
     var body: some View {
         let selected = store.pageID == page.id
         let badge = badge
-        HStack(spacing: ui(10, 14)) {
-            Thumb(page: page, width: ui(58, 73), height: ui(42, 52), radius: ui(7, 8))
-            VStack(alignment: .leading, spacing: ui(3, 5)) {
-                HStack(spacing: 6) {
-                    Text(page.name).font(.system(size: ui(13, 15), weight: .semibold)).tracking(-0.1).lineLimit(1)
-                        .truncationMode(page.name.contains(" · ") ? .middle : .tail) // keeps a design's board names apart
-                        .foregroundStyle(selected ? Color.accent : .ink)
-                    badge
+        let inset = card ? ui(8, 10) : ui(10, 12)
+        let layout = card ? AnyLayout(VStackLayout(alignment: .leading, spacing: ui(8, 10))) : AnyLayout(HStackLayout(spacing: ui(10, 14)))
+        layout {
+            Thumb(page: page, width: card ? nil : ui(58, 73), height: card ? nil : ui(42, 52), radius: card ? ui(9, 11) : ui(7, 8))
+            HStack(spacing: ui(10, 14)) {
+                VStack(alignment: .leading, spacing: ui(3, 5)) {
+                    HStack(spacing: 6) {
+                        Text(page.name).font(.system(size: ui(13, 15), weight: .semibold)).tracking(-0.1).lineLimit(1)
+                            .truncationMode(page.name.contains(" · ") ? .middle : .tail) // keeps a design's board names apart
+                            .foregroundStyle(selected ? Color.accent : .ink)
+                        badge
+                    }
+                    Text(detail).font(.system(size: ui(11, 12))).monospacedDigit().foregroundStyle(Color.dim).lineLimit(1)
                 }
-                Text(detail).font(.system(size: ui(11, 12))).monospacedDigit().foregroundStyle(Color.dim).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            if let why = page.needsInternet {
-                Image(systemName: "wifi").font(.system(size: ui(11, 13))).foregroundStyle(Color.dim).help(why)
-            }
-            if page.favorite {
-                Image(systemName: "star.fill").font(.system(size: ui(11, 13))).foregroundStyle(Color.gold)
+                Spacer(minLength: 0)
+                if let why = page.needsInternet {
+                    Image(systemName: "wifi").font(.system(size: ui(11, 13))).foregroundStyle(Color.dim).help(why)
+                }
+                if page.favorite {
+                    Image(systemName: "star.fill").font(.system(size: ui(11, 13))).foregroundStyle(Color.gold)
+                }
             }
         }
-        .padding(.horizontal, ui(10, 12))
-        .frame(height: ui(64, 80))
+        .padding(.horizontal, inset).padding(.vertical, card ? inset : 0)
+        .frame(height: card ? nil : ui(64, 80))
         .background {
             RoundedRectangle(cornerRadius: ui(10, 12), style: .continuous)
                 .fill(selected ? Color.chosen : hover ? Color.wash : .clear)
@@ -367,9 +409,14 @@ private struct PageRow: View {
         .opacity(page.enabled ? 1 : 0.6)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { store.open(page) }
-        .simultaneousGesture(TapGesture().onEnded { store.pageID = page.id; onSelect() })
+        .simultaneousGesture(TapGesture().onEnded {
+            // The first click on a card moves the pages, so the second click of a double click may be on another one.
+            guard NSApp.currentEvent?.clickCount ?? 1 < 2 || store.pageID == nil else { return }
+            store.pageID = page.id
+            onSelect()
+        })
         .onHover { hover = $0 }
-        .draggable(Dropped.prefix + page.id)
+        .draggable(Dropped.prefix + page.id) { dragged }
         .contextMenu { PageMenu(page: page) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(page.name)
@@ -380,6 +427,17 @@ private struct PageRow: View {
         // What a double click and a drag do. The context menu has the rest.
         .accessibilityAction(named: "Open in Browser") { store.open(page) }
         .accessibilityAction(named: "Move to…") { store.filing = page }
+    }
+
+    /// Small, so that it doesn't cover the categories it can be dropped on.
+    private var dragged: some View {
+        HStack(spacing: 8) {
+            Thumb(page: page, width: 44, height: 32, radius: 6)
+            Text(page.name).font(.system(size: ui(12, 13), weight: .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+        }
+        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6).frame(maxWidth: 240, alignment: .leading).fixedSize()
+        .background(Color.list, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .environment(store)
     }
 
     private var badge: Badge? {

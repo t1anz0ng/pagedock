@@ -57,6 +57,8 @@ final class Columns {
 
     /// A column on its way to another width.
     private var moving: (column: Column, width: CGFloat)?
+    /// False on the way, for work that can wait until the column is there.
+    private(set) var settled = true
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private var start: (width: CGFloat, time: CFTimeInterval, strip: Bool) = (0, 0, false)
 
@@ -75,6 +77,7 @@ final class Columns {
         guard !Motion.reduced, let screen = NSApp.keyWindow?.screen ?? NSScreen.main else { return }
         start = (width, CACurrentMediaTime(), strip)
         moving = (column, width)
+        settled = false
         link = screen.displayLink(target: self, selector: #selector(step))
         link?.add(to: .main, forMode: .common)
     }
@@ -90,6 +93,7 @@ final class Columns {
         link?.invalidate()
         link = nil
         if moving != nil { moving = nil }
+        if !settled { settled = true }
     }
 
     /// Counts the finished changes, for those who needn't follow every step.
