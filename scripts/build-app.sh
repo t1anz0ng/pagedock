@@ -1,14 +1,27 @@
 #!/bin/bash
-# Builds dist/PageDock.app. Needs Go and Xcode (or its Command Line Tools).
+# Builds dist/PageDock.app for this Mac. Needs Go and Xcode (or its Command Line Tools).
+# With --package it builds for Apple silicon and Intel (needs Xcode), and also makes dist/PageDock.dmg.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+package=
+archs=()
+[ "${1:-}" = --package ] && package=1 && archs=(--arch arm64 --arch x86_64)
 app=dist/PageDock.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 
-swift build --package-path app -c release
-cp "$(swift build --package-path app -c release --show-bin-path)/PageDock" "$app/Contents/MacOS/PageDock"
-(cd daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "../$app/Contents/Helpers/pagedock" ./cmd/pagedock)
+swift build --package-path app -c release ${archs[@]+"${archs[@]}"}
+cp "$(swift build --package-path app -c release ${archs[@]+"${archs[@]}"} --show-bin-path)/PageDock" "$app/Contents/MacOS/PageDock"
+
+helper() { (cd daemon && CGO_ENABLED=0 GOARCH=$1 go build -trimpath -ldflags "-s -w" -o "../$2" ./cmd/pagedock); }
+if [ -n "$package" ]; then
+  helper arm64 dist/pagedock-arm64
+  helper amd64 dist/pagedock-amd64
+  lipo -create dist/pagedock-arm64 dist/pagedock-amd64 -output "$app/Contents/Helpers/pagedock"
+  rm dist/pagedock-arm64 dist/pagedock-amd64
+else
+  helper "$(go env GOARCH)" "$app/Contents/Helpers/pagedock"
+fi
 cp scripts/Info.plist "$app/Contents/Info.plist"
 
 icons=$(mktemp -d)/AppIcon.iconset
@@ -19,7 +32,17 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$icons" -o "$app/Contents/Resources/AppIcon.icns"
 
-# Signed for this Mac only. Sharing the app with others needs a Developer ID and notarization.
+# Without SIGN_IDENTITY the signature only covers integrity, so macOS warns on other computers.
+# Opening without a warning needs a Developer ID and notarization.
 codesign --force --sign "${SIGN_IDENTITY:--}" "$app/Contents/Helpers/pagedock"
 codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
+codesign --verify --deep --strict "$app"
+
+if [ -n "$package" ]; then
+  stage=$(mktemp -d)
+  cp -R "$app" "$stage/"
+  ln -s /Applications "$stage/Applications"
+  rm -f dist/PageDock.dmg
+  hdiutil create -quiet -volname PageDock -srcfolder "$stage" -format UDZO dist/PageDock.dmg
+fi
 echo "Built $app"

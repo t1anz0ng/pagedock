@@ -28,12 +28,12 @@ jobs:
         with:
           go-version-file: daemon/go.mod
           cache-dependency-path: daemon/go.sum
-      - run: scripts/build-app.sh
-      - run: ditto -c -k --keepParent dist/PageDock.app dist/PageDock.zip
+      - run: scripts/build-app.sh --package
+      - run: lipo -archs dist/PageDock.app/Contents/MacOS/PageDock && lipo -archs dist/PageDock.app/Contents/Helpers/pagedock && ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: PageDock
-          path: dist/PageDock.zip
+          path: dist/PageDock.dmg
       - run: scripts/screenshots.sh
         continue-on-error: true
       - uses: actions/upload-artifact@v4
@@ -41,6 +41,3 @@ jobs:
           name: screenshots
           path: dist/screenshots
           if-no-files-found: ignore
-      - name: print screenshots
-        run: |
-          for f in dist/screenshots/*.png; do sips -s format jpeg -s formatOptions 75 -Z 1700 "$f" --out /tmp/s.jpg >/dev/null; echo "SHOT $(basename $f .png)"; base64 -b 4000 -i /tmp/s.jpg | sed 's/^/B64 /'; done

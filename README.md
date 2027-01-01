@@ -16,6 +16,9 @@ scripts/build-app.sh
 open dist/PageDock.app
 ```
 
+`scripts/build-app.sh --package` makes `dist/PageDock.dmg` for Apple silicon and Intel. It isn't notarized,
+so on first open macOS blocks it: choose **Open Anyway** in System Settings > Privacy & Security.
+
 ## Put pages in
 
 - Drop HTML files, folders or zips on the window, or paste HTML with ⇧⌘V.
