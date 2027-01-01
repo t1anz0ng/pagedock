@@ -77,7 +77,7 @@ func (s Site) handlers() []any {
 	routes = append(routes, obj{"handle": []any{files}})
 	return []any{
 		obj{"handler": "pagedock_activity", "page": s.ID, "entry": s.Entry},
-		obj{"handler": "headers", "response": obj{"set": obj{"Cache-Control": []string{"no-cache"}}}},
+		obj{"handler": "headers", "response": obj{"set": obj{"Cache-Control": []string{"no-cache"}, "Content-Security-Policy-Report-Only": []string{loadsPolicy}}}},
 		obj{"handler": "subroute", "routes": routes},
 	}
 }
@@ -104,7 +104,10 @@ func Config(p Plan) ([]byte, error) {
 		}
 		servers["page-"+s.ID] = obj{
 			"listen": listen(s.Port, p.LAN), "automatic_https": https, "protocols": []string{"h1"},
-			"routes": []any{obj{"handle": s.handlers()}},
+			"routes": []any{
+				obj{"match": []any{obj{"path": []string{loadsPath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_loads", "page": s.ID}}},
+				obj{"handle": s.handlers()},
+			},
 		}
 	}
 	routes = append(routes, obj{"handle": []any{obj{"handler": "pagedock_index"}}})

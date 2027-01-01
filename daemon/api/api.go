@@ -55,6 +55,7 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 
 	mux.HandleFunc("GET /v1/state", func(w http.ResponseWriter, r *http.Request) { reply(w, m.State(), nil) })
 	mux.HandleFunc("GET /v1/requests", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Requests(), nil) })
+	mux.HandleFunc("GET /v1/activity", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Activities(), nil) })
 	mux.HandleFunc("GET /v1/search", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Search(r.URL.Query().Get("q")), nil) })
 	mux.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) { events(w, r, m) })
 
@@ -112,6 +113,18 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 			skill(w)
 		})
 	}
+
+	mux.HandleFunc("GET /v1/claude-cache", func(w http.ResponseWriter, r *http.Request) {
+		found, err := m.ClaudeCache()
+		reply(w, found, err)
+	})
+	change("POST /v1/claude-cache", func(r *http.Request, d *json.Decoder) error {
+		var b struct{ IDs []string }
+		if err := decode(d, &b); err != nil {
+			return err
+		}
+		return m.ImportClaudeCache(r.Context(), b.IDs)
+	})
 
 	type category struct {
 		Name, Symbol, Color *string

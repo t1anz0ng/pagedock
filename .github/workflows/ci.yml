@@ -30,6 +30,11 @@ jobs:
           go-version-file: daemon/go.mod
           cache-dependency-path: daemon/go.sum
       - run: scripts/build-app.sh
+      - name: Use a large screen with transparency for the screenshots
+        continue-on-error: true
+        run: |
+          defaults write com.apple.universalaccess reduceTransparency -bool false
+          swift scripts/screen-size.swift 1600 1200
       - run: scripts/screenshots.sh
         continue-on-error: true
       - uses: actions/upload-artifact@v4
@@ -37,20 +42,3 @@ jobs:
           name: screenshots
           path: dist/screenshots
           if-no-files-found: ignore
-      - name: try clicks
-        continue-on-error: true
-        run: |
-          defaults read com.apple.universalaccess reduceTransparency || true
-          cat > /tmp/m.swift <<'X'
-          import CoreGraphics
-          let o = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
-          for m in CGDisplayCopyAllDisplayModes(CGMainDisplayID(), o) as! [CGDisplayMode] { print("MODE", m.width, m.height, m.pixelWidth) }
-          X
-          swift /tmp/m.swift | sort -u
-          open -n dist/PageDock.app --args -setupSeen YES; sleep 8
-          c() { osascript -e "tell application \"System Events\" to click at {$1, $2}"; sleep 1; screencapture -x dist/screenshots/click-$3.png; }
-          c 640 57 info; c 175 57 sidebar; c 965 57 expand
-          pkill -x PageDock
-      - name: print screenshots
-        run: |
-          for f in dist/screenshots/*.png; do sips -s format jpeg -s formatOptions 75 -Z 1700 "$f" --out /tmp/s.jpg >/dev/null; echo "SHOT $(basename $f .png)"; base64 -b 4000 -i /tmp/s.jpg | sed 's/^/B64 /'; done

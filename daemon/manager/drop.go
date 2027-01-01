@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,10 @@ func (m *Manager) writeConfig() error {
 	data, _ := json.MarshalIndent(Config{DropDir: s.DropDir, NotifyURL: base + host.NotifyPath, BaseURL: base}, "", "  ")
 	file := filepath.Join(m.home, ".pagedock", "config.json")
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	// Kept in a file because a link that opens an agent can't hold all of it.
+	if err := os.WriteFile(filepath.Join(m.home, ".pagedock", "migrate.md"), []byte(MigratePrompt), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(file, append(data, '\n'), 0o644)
@@ -184,8 +189,8 @@ func fingerprint(path string) (string, time.Time, error) {
 
 // Scan reads the drop folder and publishes what is new or changed. Files written less than
 // settle ago are left for the next scan; again says there were some. It returns the ids of
-// published pages and the problems found, keyed by relative path.
-func (m *Manager) Scan(ctx context.Context, settle time.Duration) (ids []string, problems map[string]string, again bool) {
+// published pages and the problems found, keyed by relative path. kind says who asked: "agent" or "file".
+func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (ids []string, problems map[string]string, again bool) {
 	m.scan.Lock()
 	defer m.scan.Unlock()
 	m.mu.RLock()
@@ -198,6 +203,14 @@ func (m *Manager) Scan(ctx context.Context, settle time.Duration) (ids []string,
 	}
 	m.mu.RUnlock()
 	problems = map[string]string{}
+	fail := func(rel string, err error) {
+		problems[rel] = err.Error()
+		// The same file is tried again on every scan, but is worth mentioning once.
+		if last := m.failed[rel]; last != err.Error() {
+			m.failed[rel] = err.Error()
+			m.note(Activity{Kind: kind, Detail: rel + ": " + err.Error(), Result: "failed"})
+		}
+	}
 	for _, it := range findDrops(dir, nil) {
 		old, seen := known[it.rel]
 		if seen && old.DropHash == it.hash {
@@ -211,18 +224,44 @@ func (m *Manager) Scan(ctx context.Context, settle time.Duration) (ids []string,
 		if !seen {
 			var err error
 			if r.CategoryID, r.FolderID, err = m.ensurePlace(it.place); err != nil {
-				problems[it.rel] = err.Error()
+				fail(it.rel, err)
 				continue
 			}
 		}
 		id, err := m.Publish(ctx, r)
 		if err != nil {
-			problems[it.rel] = err.Error()
+			fail(it.rel, err)
 			continue
 		}
+		delete(m.failed, it.rel)
 		ids = append(ids, id)
+		a := Activity{Kind: kind, Detail: it.rel, Result: "added", PageID: id}
+		if seen {
+			a.Result = "updated"
+		}
+		m.mu.Lock()
+		if p := m.lib.Page(id); p != nil {
+			a.Source = p.Source
+		}
+		if !seen {
+			m.arrived(id)
+		}
+		m.mu.Unlock()
+		m.note(a)
 	}
 	return ids, problems, again
+}
+
+// arrived adds a page to the import in progress, or starts a new one. The caller holds mu.
+func (m *Manager) arrived(id string) {
+	now := time.Now().UTC()
+	if now.Sub(m.batch.Time) > importGap {
+		m.batch.PageIDs = nil
+	}
+	m.batch.Time = now
+	if !slices.Contains(m.batch.PageIDs, id) {
+		m.batch.PageIDs = append(m.batch.PageIDs, id)
+	}
 }
 
 // ensurePlace turns folder names into a category and folder, adding those that are missing.
@@ -286,11 +325,14 @@ type notifyPage struct {
 	Link    string `json:"link"`
 	Version int    `json:"version"`
 	File    string `json:"file"`
+	// Online says what the page still needs the internet for.
+	Online       []library.Need `json:"online"`
+	MissingFiles []string       `json:"missingFiles"`
 }
 
 // notify handles a call from an agent: read the drop folder now and report the pages' addresses.
 func (m *Manager) notify(path string) any {
-	ids, problems, _ := m.Scan(context.Background(), 0)
+	ids, problems, _ := m.Scan(context.Background(), "agent", 0)
 	m.mu.RLock()
 	dir := m.lib.Settings.DropDir
 	m.mu.RUnlock()
@@ -309,7 +351,10 @@ func (m *Manager) notify(path string) any {
 			match = match || id == p.ID
 		}
 		if match {
-			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath)})
+			if !slices.Contains(ids, p.ID) {
+				m.note(Activity{Kind: "agent", Source: p.Source, Detail: p.DropPath, Result: "unchanged", PageID: p.ID})
+			}
+			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath), Online: p.Online, MissingFiles: p.MissingFiles})
 		}
 	}
 	return map[string]any{"ok": len(problems) == 0, "pages": pages, "problems": problems}
@@ -382,7 +427,7 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 			}
 			timer.Reset(settle)
 		case <-timer.C:
-			_, problems, again := m.Scan(ctx, settle)
+			_, problems, again := m.Scan(ctx, "file", settle)
 			for p, msg := range problems {
 				log.Printf("drop folder: %s: %s", p, msg)
 			}

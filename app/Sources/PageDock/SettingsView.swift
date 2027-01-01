@@ -9,9 +9,9 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             general.tabItem { Label("General", systemImage: "gearshape") }
-            SetupView().padding(24).tabItem { Label("AI Tools", systemImage: "wand.and.stars") }
+            SetupView().padding(ui(20, 25)).tabItem { Label("AI Tools", systemImage: "wand.and.stars") }
         }
-        .frame(width: 560)
+        .frame(width: 510)
     }
 
     @ViewBuilder private var general: some View {

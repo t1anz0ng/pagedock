@@ -55,6 +55,9 @@ type walker struct {
 
 	saved    map[string]string // address to file name; "" when it failed
 	external []string
+	locals   []string        // the page's own files that it loads
+	embeds   []string        // pages shown inside the page
+	code     strings.Builder // inline scripts
 	title    string
 	meta     map[string]string
 }
@@ -132,6 +135,12 @@ func (w *walker) html(data []byte, prefix string) []byte {
 				text = w.js(text, nil, prefix)
 			case in == "script" && inType == "importmap":
 				text = w.importMap(text, prefix)
+			case in == "script" && strings.Contains(inType, "babel"): // JSX that is compiled in the browser
+				text = w.js(text, nil, prefix)
+			}
+			if in == "script" {
+				w.code.Write(text)
+				w.code.WriteByte('\n')
 			}
 		case html.EndTagToken:
 			in = ""
@@ -154,6 +163,9 @@ func (w *walker) tag(text []byte, name string, attr map[string]string, prefix st
 	replace := func(key string, k kind) {
 		val := strings.TrimSpace(attr[key])
 		if !external(val) {
+			if val != "" && !strings.Contains(strings.SplitN(val, "/", 2)[0], ":") && !strings.HasPrefix(val, "#") {
+				w.locals = append(w.locals, val)
+			}
 			return
 		}
 		file := w.fetch(val, k)
@@ -171,7 +183,27 @@ func (w *walker) tag(text []byte, name string, attr map[string]string, prefix st
 			text = bytes.Replace(text, []byte(sum), nil, 1)
 		}
 	}
+	if val := attr["style"]; strings.Contains(val, "url(") {
+		for _, m := range cssRef.FindAllStringSubmatch(val, -1) {
+			attr["style url"] = m[1] + m[2] + m[3]
+			replace("style url", raw)
+		}
+	}
+	for _, part := range strings.Fields(attr["srcset"]) { // addresses and sizes, separated by commas
+		if attr["srcset url"] = strings.TrimSuffix(part, ","); external(attr["srcset url"]) {
+			replace("srcset url", raw)
+		}
+	}
 	switch name {
+	case "iframe", "embed", "object":
+		for _, key := range []string{"src", "data"} {
+			if external(attr[key]) {
+				w.embeds = append(w.embeds, attr[key])
+			}
+		}
+	case "image": // in an inline SVG
+		replace("href", raw)
+		replace("xlink:href", raw)
 	case "script":
 		if strings.EqualFold(attr["type"], "module") {
 			replace("src", module)
@@ -186,7 +218,9 @@ func (w *walker) tag(text []byte, name string, attr map[string]string, prefix st
 		case slices.Contains(rel, "modulepreload"):
 			replace("href", module)
 		case slices.Contains(rel, "icon"), slices.Contains(rel, "apple-touch-icon"):
-			replace("href", raw)
+			if external(strings.TrimSpace(attr["href"])) { // a missing icon isn't worth a warning
+				replace("href", raw)
+			}
 		}
 	case "meta":
 		if key, ok := strings.CutPrefix(strings.ToLower(attr["name"]), "pagedock:"); ok && w.meta != nil {
@@ -398,24 +432,29 @@ func Text(file string) string {
 	}
 	defer f.Close()
 	data, _ := io.ReadAll(io.LimitReader(f, 2<<20))
-	var out strings.Builder
+	var out, code strings.Builder
 	z := html.NewTokenizer(bytes.NewReader(data))
-	hidden := false
+	in := ""
 	for {
 		switch z.Next() {
 		case html.ErrorToken:
 			s := strings.Join(strings.Fields(out.String()), " ")
 			if len(s) < 200 { // script-rendered pages keep their words in the code
-				s += " " + strings.Join(strings.Fields(string(data)), " ")
+				s += " " + strings.Join(strings.Fields(code.String()), " ")
 			}
 			return s
 		case html.StartTagToken:
 			n, _ := z.TagName()
-			hidden = string(n) == "script" || string(n) == "style"
+			in = string(n)
 		case html.EndTagToken:
-			hidden = false
+			in = ""
 		case html.TextToken:
-			if !hidden {
+			switch in {
+			case "style":
+			case "script":
+				code.Write(z.Text())
+				code.WriteByte(' ')
+			default:
 				out.Write(z.Text())
 				out.WriteByte(' ')
 			}

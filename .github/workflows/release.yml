@@ -1,6 +1,11 @@
 name: Release
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish it as a GitHub release. Otherwise the DMG is only attached to this run.
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -19,6 +24,11 @@ jobs:
         working-directory: daemon
       - run: scripts/build-app.sh --package
       - run: lipo -archs dist/PageDock.app/Contents/MacOS/PageDock && hdiutil verify dist/PageDock.dmg && shasum -a 256 dist/PageDock.dmg
-      - run: gh release create "v$VERSION" dist/PageDock.dmg --target "$GITHUB_SHA" --title "PageDock $VERSION" --notes-file scripts/release-notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/PageDock.dmg
+          archive: false
+      - if: inputs.publish
+        run: gh release create "v$VERSION" dist/PageDock.dmg --target "$GITHUB_SHA" --title "PageDock $VERSION" --notes-file scripts/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

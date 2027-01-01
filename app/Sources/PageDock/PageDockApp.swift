@@ -7,7 +7,7 @@ struct PageDockApp: App {
 
     var body: some Scene {
         Window("PageDock", id: "main") {
-            MainView().environment(store).frame(minWidth: 900, minHeight: 560)
+            MainView().environment(store).frame(minWidth: 980, minHeight: 600)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 820)
@@ -15,13 +15,20 @@ struct PageDockApp: App {
 
         Settings { SettingsView().environment(store) }
 
-        MenuBarExtra("PageDock", systemImage: "square.stack.3d.up") { MenuBarItems().environment(store) }
+        MenuBarExtra("PageDock", systemImage: "square.stack.3d.up") { MenuPanel().environment(store) }
+            .menuBarExtraStyle(.window)
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.regular)
+        // Otherwise Quit does nothing while a sheet is open.
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
+            }
+        }
         Task { await Store.shared.start() }
     }
 
@@ -38,30 +45,31 @@ struct MainView: View {
     var body: some View {
         @Bindable var store = store
         HStack(spacing: 0) {
-            if !sidebarHidden { Sidebar().frame(width: max(ui(224), 204)) }
-            content.padding(.vertical, 8).padding(.trailing, 8).padding(.leading, sidebarHidden ? 8 : 0)
-                .padding(.top, sidebarHidden ? 24 : 0)
+            if !sidebarHidden && !store.reading { Sidebar().frame(width: ui(196, 224)).transition(Motion.fromLeft) }
+            content
         }
-        .font(.system(size: pt(13)))
+        .font(.system(size: ui(13, 14)))
         .controlSize(Display.shared.size.controls)
-        .animation(Motion.layout, value: Display.shared.size)
+        .tint(.accent)
+        .animation(Motion.popup, value: Display.shared.size)
         .ignoresSafeArea()
-        .background(Color.canvas.ignoresSafeArea())
+        .background(WindowButtons(barHeight: ui(52, 64)))
         .overlay {
-            ZStack {
-                if store.findOpen { QuickFind() }
-                if let page = store.filing { PlacePicker(page: page) }
-            }
-            .animation(Motion.quick, value: store.findOpen)
-            .animation(Motion.quick, value: store.filing)
+            if store.findOpen { QuickFind() }
+            if let page = store.filing { PlacePicker(page: page) }
         }
-        .animation(Motion.layout, value: store.pageID == nil)
+        .animation(Motion.popup, value: store.findOpen)
+        .animation(Motion.popup, value: store.filing)
         .sheet(isPresented: $store.setupOpen, onDismiss: { Task { await store.finishSetup() } }) {
-            VStack(alignment: .trailing, spacing: 20) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Connect your AI tools").font(.system(size: ui(16, 18), weight: .semibold))
                 SetupView()
-                Button("Done") { store.setupOpen = false }.keyboardShortcut(.defaultAction)
+                HStack {
+                    Spacer()
+                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction)
+                }
             }
-            .padding(24).frame(width: 560)
+            .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530))
         }
         .alert(store.naming?.title ?? "", isPresented: Binding(get: { store.naming != nil }, set: { if !$0 { store.naming = nil } }), presenting: store.naming) { naming in
             TextField("Name", text: Binding(get: { store.naming?.text ?? "" }, set: { store.naming?.text = $0 }))
@@ -75,27 +83,72 @@ struct MainView: View {
 
     @ViewBuilder private var content: some View {
         if let failure = store.failure {
-            VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: pt(28))).foregroundStyle(.orange)
+            message {
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 28)).foregroundStyle(Color.bad)
                 Text(failure).multilineTextAlignment(.center).textSelection(.enabled)
-                Button("Start Again") { Task { await store.start() } }
+                Button("Start again") { Task { await store.start() } }.buttonStyle(Pill(primary: true))
             }
-            .padding(40).frame(maxWidth: .infinity, maxHeight: .infinity).panel()
         } else if store.state == nil {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).panel()
+            message { ProgressView() }
         } else if store.place == .activity {
-            ActivityView()
+            ActivityView().transition(.opacity)
+        } else if store.state?.pages.isEmpty == true {
+            EmptyLibrary().overlay(alignment: .topLeading) {
+                if sidebarHidden { ShowSidebarButton().padding(.leading, WindowButtons.width).frame(height: ui(52, 64)) }
+            }
         } else {
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
+                if !store.reading { LibraryView().frame(width: ui(296, 344)).transition(Motion.fromLeft) }
                 if let page = store.pageID.flatMap(store.page) {
-                    LibraryView().frame(width: min(ui(340), 350))
                     DetailView(page: page)
                 } else {
-                    LibraryView()
+                    message { Text("Choose a page to see it here").foregroundStyle(Color.dim) }
                 }
             }
         }
     }
+
+    private func message(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 12, content: content).padding(40).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)
+    }
+}
+
+/// Centres the window's close, minimise and zoom buttons in the taller title bar.
+struct WindowButtons: NSViewRepresentable {
+    /// Space to leave for the buttons at the left of a bar.
+    static let width: CGFloat = 84
+    var barHeight: CGFloat
+
+    final class Finder: NSView {
+        var barHeight: CGFloat = 52 { didSet { place() } }
+        private var watching: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            watching.forEach(NotificationCenter.default.removeObserver)
+            watching = []
+            guard let window else { return }
+            for name in [NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didExitFullScreenNotification] {
+                watching.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.place() }
+                })
+            }
+            DispatchQueue.main.async { [weak self] in self?.place() }
+        }
+
+        private func place() {
+            guard let window, !window.styleMask.contains(.fullScreen),
+                  let close = window.standardWindowButton(.closeButton), let bar = close.superview, let container = bar.superview else { return }
+            container.frame = NSRect(x: 0, y: window.frame.height - barHeight, width: container.frame.width, height: barHeight)
+            bar.frame.size.height = barHeight
+            for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+                guard let button = window.standardWindowButton(kind) else { continue }
+                button.setFrameOrigin(NSPoint(x: 18 + CGFloat(i) * 20, y: (barHeight - button.frame.height) / 2))
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) { view.barHeight = barHeight }
 }
 
 struct PageCommands: Commands {
@@ -115,8 +168,8 @@ struct PageCommands: Commands {
             Button("Connect AI Tools…") { store.setupOpen = true }
         }
         CommandGroup(after: .textEditing) {
-            Button("Quick Find") { store.findOpen.toggle() }.keyboardShortcut("k")
-            Button("Search List") { NotificationCenter.default.post(name: .focusSearch, object: nil) }.keyboardShortcut("f")
+            Button("Quick Open") { store.findOpen.toggle() }.keyboardShortcut("k")
+            Button("Find Pages…") { store.findOpen = true }.keyboardShortcut("f")
         }
         CommandGroup(replacing: .sidebar) {
             Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { withAnimation(Motion.layout) { sidebarHidden.toggle() } }
@@ -125,13 +178,15 @@ struct PageCommands: Commands {
             Divider()
             Button("All Pages") { store.place = .all }.keyboardShortcut("1")
             Button("Inbox") { store.place = .inbox }.keyboardShortcut("2")
-            Button("Favorites") { store.place = .favorites }.keyboardShortcut("3")
-            Button("Activity") { store.place = .activity }.keyboardShortcut("4")
+            Button("Recent") { store.place = .recent }.keyboardShortcut("3")
+            Button("Favorites") { store.place = .favorites }.keyboardShortcut("4")
+            Button("Activity") { store.place = .activity }.keyboardShortcut("5")
         }
         CommandMenu("Page") {
             Group {
                 Button("Open in Browser") { if let page { store.open(page) } }.keyboardShortcut("o")
-                Button("Copy Link") { if let page { store.copy(page.link) } }.keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Copy Link") { if let page = store.foundPage ?? page { store.copy(page.link) } }.keyboardShortcut("c", modifiers: [.command, .shift])
+                Button(store.reading ? "Back to Library" : "Read") { withAnimation(Motion.layout) { store.reading.toggle() } }
                 Button("Reload Preview") { NotificationCenter.default.post(name: .reloadPreview, object: nil) }.keyboardShortcut("r")
                 Divider()
                 Button("Move to…") { store.filing = page }.keyboardShortcut("m", modifiers: [.command, .shift])
@@ -144,28 +199,99 @@ struct PageCommands: Commands {
     }
 }
 
-private struct MenuBarItems: View {
+/// What the menu bar icon shows.
+private struct MenuPanel: View {
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        if let s = store.state {
-            Text(s.running ? "Hosting at localhost:\(String(s.settings.port))" : s.error.isEmpty ? "Hosting is paused" : s.error)
-            Button(s.settings.hosting ? "Pause Hosting" : "Start Hosting") { store.send("PATCH", "settings", ["hosting": !s.settings.hosting]) }
-            Divider()
-            let favorites = store.pages(in: .favorites)
-            Section(favorites.isEmpty ? "Recent" : "Favorites") {
-                ForEach((favorites.isEmpty ? store.pages(in: .all) : favorites).prefix(8)) { p in Button(p.name) { store.open(p) } }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 9) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 24, height: 24).accessibilityHidden(true)
+                Text("PageDock").font(.system(size: 15, weight: .semibold))
+                Spacer()
+                IconButton("gearshape", "Settings", color: .dim) { NSApp.activate(); openSettings(); dismiss() }
             }
-            Button("New Page from Clipboard") { show(); store.addFromClipboard() }
-            Divider()
+            .padding(.horizontal, 6)
+            if let s = store.state {
+                let status = ServerStatus(s)
+                HStack(spacing: 8) {
+                    status.dot
+                    Text(status == .running ? "localhost:\(String(s.settings.port))" : status == .failed ? s.error : "Server").lineLimit(2)
+                    Spacer()
+                    Button(status == .running ? "Stop" : status == .failed ? "Retry" : "Start") {
+                        if status == .failed { store.send("POST", "retry") } else { store.send("PATCH", "settings", ["hosting": status == .stopped]) }
+                    }
+                    .buttonStyle(Pill())
+                }
+                .font(.system(size: 12)).foregroundStyle(Color.dim).padding(.horizontal, 6).padding(.vertical, 6)
+                let pages = store.pages(in: .all).prefix(4)
+                if !pages.isEmpty {
+                    Text("Latest").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dim).padding(.leading, 6).padding(.bottom, 2)
+                    ForEach(pages) { page in MenuPage(page: page) { store.open(page); dismiss() } }
+                }
+            }
+            Color.line.frame(height: 1).padding(.vertical, 6)
+            MenuLine(title: "Open library", symbol: "square.grid.2x2") { show() }
+            MenuLine(title: "Quick open", symbol: "magnifyingglass") { show(); store.findOpen = true }
+            MenuLine(title: "New page from clipboard", symbol: "doc.on.clipboard") { show(); store.addFromClipboard() }
+            MenuLine(title: "Quit PageDock", symbol: "power") { NSApp.terminate(nil) }
         }
-        Button("Open PageDock") { show() }
-        Button("Quit PageDock") { NSApp.terminate(nil) }
+        .foregroundStyle(Color.ink)
+        .padding(10).frame(width: 300)
     }
 
     private func show() {
         openWindow(id: "main")
         NSApp.activate()
+        dismiss()
+    }
+}
+
+private struct MenuPage: View {
+    @Environment(Store.self) private var store
+    var page: Page
+    var open: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Thumb(page: page, width: 46, height: 34, radius: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    if let news = store.news(page) { Badge(text: news.rawValue, color: news == .new ? .accent : .good) }
+                }
+                Text(store.location(of: page)).font(.system(size: 11)).foregroundStyle(Color.dim).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            IconButton("doc.on.doc", "Copy Link", color: .dim) { store.copy(page.link) }
+        }
+        .padding(.horizontal, 6).frame(height: 49)
+        .background(hover ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(Rectangle()).onTapGesture(perform: open).onHover { hover = $0 }
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+private struct MenuLine: View {
+    var title, symbol: String
+    var action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).frame(width: 18)
+                Text(title)
+                Spacer()
+            }
+            .font(.system(size: 13)).padding(.horizontal, 6).frame(height: 30)
+            .background(hover ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hover = $0 }
     }
 }

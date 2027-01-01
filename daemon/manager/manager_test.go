@@ -4,14 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/t1anz0ng/pagedock/daemon/claudecache"
 	"github.com/t1anz0ng/pagedock/daemon/library"
 )
 
@@ -274,6 +277,20 @@ func TestDropFolder(t *testing.T) {
 		t.Fatal(s.Pages[1].Path)
 	}
 
+	time.Sleep(200 * time.Millisecond) // the watcher notes a change just after saving it
+	var log []string
+	for _, a := range m.Activities() {
+		log = append(log, strings.Join([]string{a.Kind, a.Source, a.Detail, a.Result}, " "))
+	}
+	for _, line := range []string{"agent gemini Work/Reports/sales.html added", "agent gemini Work/Reports/sales.html unchanged", "file gemini Work/Reports/sales.html updated", "file  Home/trip added"} {
+		if !slices.Contains(log, line) {
+			t.Errorf("no %q in %q", line, log)
+		}
+	}
+	if !strings.HasPrefix(log[0], "server  localhost:") || s.StartedAt == nil {
+		t.Errorf("no server start in %q", log)
+	}
+
 	// Deleting a page moves its dropped file away too, so it does not come back.
 	if err := m.Delete(func(l *library.Library) ([]string, error) { return l.DeletePage(s.Pages[0].ID) }); err != nil {
 		t.Fatal(err)
@@ -294,7 +311,7 @@ func TestMigratedPagesKeepTheirDate(t *testing.T) {
 	if err := os.Chtimes(f, old, old); err != nil {
 		t.Fatal(err)
 	}
-	m.Scan(context.Background(), 0)
+	m.Scan(context.Background(), "file", 0)
 	s := m.State()
 	if len(s.Pages) != 1 || !s.Pages[0].CreatedAt.Equal(old) || !s.Pages[0].UpdatedAt.Equal(old) {
 		t.Fatalf("%+v", s.Pages)
@@ -338,10 +355,18 @@ func TestPagesAreSeparateOrigins(t *testing.T) {
 
 	// A port taken while PageDock was closed is replaced.
 	m.Close()
-	srv := &http.Server{Addr: "127.0.0.1:" + strconv.Itoa(a.Port)}
-	go srv.ListenAndServe()
-	defer srv.Close()
-	time.Sleep(50 * time.Millisecond)
+	var other net.Listener
+	var err2 error
+	for range 40 { // the port can take a moment to come free
+		if other, err2 = net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(a.Port)); err2 == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	defer other.Close()
 	m2, err := Open(m.dir, home)
 	if err != nil {
 		t.Fatal(err)
@@ -398,5 +423,136 @@ func TestSharingOnNetwork(t *testing.T) {
 		if (err == nil) != lan {
 			t.Fatalf("lan=%v: reachable from the network: %v", lan, err == nil)
 		}
+	}
+}
+
+func TestWhatNeedsInternet(t *testing.T) {
+	m, home := open(t)
+	drop := m.State().Settings.DropDir
+	write(t, filepath.Join(drop, "Work", "still.html"), `<title>Still</title><p>hi`)
+	write(t, filepath.Join(drop, "Work", "live.html"), `<title>Live</title><script>fetch("https://api.test.com/")</script>`)
+	m.Scan(context.Background(), "agent", 0)
+	find := func(name string) PageView {
+		for _, p := range m.State().Pages {
+			if p.Name == name {
+				return p
+			}
+		}
+		t.Fatalf("no page %s", name)
+		return PageView{}
+	}
+	if s := m.State(); s.Import == nil || len(s.Import.PageIDs) != 2 {
+		t.Fatalf("import: %+v", s.Import)
+	}
+	if n := find("Live").Online; len(n) != 1 || n[0].Kind != "data" {
+		t.Fatalf("live: %v", n)
+	}
+	still := find("Still")
+	if len(still.Online) != 0 {
+		t.Fatalf("still: %v", still.Online)
+	}
+
+	// What a browser reports is added, and survives a restart.
+	report := func(address string) {
+		body := `{"csp-report":{"blocked-uri":"` + address + `","effective-directive":"script-src-elem"}}`
+		res, err := http.Post(still.URL+"_pagedock/loads", "application/csp-report", strings.NewReader(body))
+		if err != nil || res.StatusCode != 204 {
+			t.Fatal(err, res)
+		}
+		res.Body.Close()
+	}
+	report("inline")
+	report("http://192.168.1.4/x.js")
+	report("https://cdn.test.com/late.js")
+	for i := 0; len(find("Still").Online) == 0; i++ {
+		if i > 100 {
+			t.Fatal("the report was lost")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := find("Still").Online; len(n) != 1 || n[0].Kind != "files" || !slices.Equal(n[0].Hosts, []string{"cdn.test.com"}) {
+		t.Fatalf("%v", n)
+	}
+	m.Close()
+	m2, err := Open(filepath.Join(home, "data"), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m2.Close()
+	if n := m2.Page(still.ID).Online; len(n) != 1 {
+		t.Fatalf("after reopening: %v", n)
+	}
+}
+
+func TestImportFromClaudeCache(t *testing.T) {
+	m, home := open(t)
+	if _, err := m.ClaudeCache(); err == nil || !strings.Contains(err.Error(), "no saved pages") {
+		t.Fatalf("without the Claude app: %v", err)
+	}
+	dir := filepath.Join(home, claudecache.Dirs[0])
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	add := func(n, body string) {
+		key := "1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-00000000000" + n + ".frame.claudeusercontent.com/_f/179784199" + n + "-a/index.html"
+		if _, err := claudecache.WriteForTest(dir, key, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("1", "<title>Plain</title><p>hello")
+	add("2", `<title>Stored</title><script>window.claude.use("db")</script>`)
+	add("3", `<title>Partial</title><img src="img/a.png"><img src="data:image/png;base64,x">`)
+	list, err := m.ClaudeCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]CachedArtifact{}
+	for _, it := range list.Items {
+		got[it.Title] = it
+	}
+	if got["Plain"].State != "ready" || got["Stored"].State != "account" || got["Partial"].State != "incomplete" {
+		t.Fatalf("%+v", list)
+	}
+	if err := m.ImportClaudeCache(context.Background(), []string{got["Plain"].ID}); err != nil {
+		t.Fatal(err)
+	}
+	s := m.State()
+	p := s.Pages[0]
+	if len(s.Pages) != 1 || p.Name != "Plain" || p.Source != "claude" || p.SourceURL != got["Plain"].ID || p.CreatedAt.Unix() != 1797841991 || s.Import == nil {
+		t.Fatalf("%+v", s)
+	}
+	want(t, p.URL, 200, "hello")
+	if list, _ = m.ClaudeCache(); !slices.ContainsFunc(list.Items, func(i CachedArtifact) bool { return i.Title == "Plain" && i.State == "imported" }) {
+		t.Fatalf("%+v", list)
+	}
+	if err := m.ImportClaudeCache(context.Background(), []string{"https://claude.ai/artifact/gone"}); err == nil {
+		t.Fatal("a missing page was reported as imported")
+	}
+	// An incomplete page says so, until an agent brings the whole artifact in. It stays one page.
+	if err := m.ImportClaudeCache(context.Background(), []string{got["Partial"].ID}); err != nil {
+		t.Fatal(err)
+	}
+	partial := func() PageView {
+		for _, p := range m.State().Pages {
+			if p.SourceURL == got["Partial"].ID {
+				return p
+			}
+		}
+		t.Fatal("no page")
+		return PageView{}
+	}
+	before := partial()
+	if !slices.Equal(before.MissingFiles, []string{"img/a.png"}) {
+		t.Fatalf("%v", before.MissingFiles)
+	}
+	dst := filepath.Join(m.State().Settings.DropDir, "Work", "partial")
+	write(t, filepath.Join(dst, "img", "a.png"), "PNG")
+	write(t, filepath.Join(dst, "index.html"), `<title>Partial</title><meta name="pagedock:source-url" content="`+before.SourceURL+`"><img src="img/a.png">`)
+	m.Scan(context.Background(), "agent", 0)
+	if after := partial(); after.ID != before.ID || after.Current != 2 || len(after.MissingFiles) != 0 || after.Path != "/work/partial" || len(m.State().Pages) != 2 {
+		t.Fatalf("%+v", after)
+	}
+	if left, _ := filepath.Glob(filepath.Join(home, "data", "cache-*")); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
 	}
 }

@@ -30,24 +30,41 @@ type Manager struct {
 	home   string
 	server host.Server
 
-	scan  sync.Mutex // one drop folder scan at a time
-	watch chan struct{}
+	scan   sync.Mutex        // one drop folder scan at a time
+	failed map[string]string // files that couldn't be read, and why; guarded by scan
+	watch  chan struct{}
 
 	// write serialises changes; mu guards the fields below.
 	write    sync.Mutex
 	mu       sync.RWMutex
 	lib      library.Library
 	hostErr  string
-	text     map[string]string // page id to searchable text
+	text     map[string]string         // page id to searchable text
+	needs    map[string][]library.Need // page id to what its code uses from the internet
+	absent   map[string][]string       // page id to its own files that aren't there
+	batch    Import
 	requests []host.Request
+	activity []Activity
+	started  time.Time // when hosting last started; zero while it isn't running
 	subs     map[chan Event]bool
 	dirty    bool
 }
 
 // Event is pushed to connected clients.
 type Event struct {
-	Type    string        `json:"type"` // "request" or "changed"
-	Request *host.Request `json:"request,omitempty"`
+	Type     string        `json:"type"` // "request", "activity" or "changed"
+	Request  *host.Request `json:"request,omitempty"`
+	Activity *Activity     `json:"activity,omitempty"`
+}
+
+// Activity is something that happened other than a request.
+type Activity struct {
+	Time   time.Time `json:"time"`
+	Kind   string    `json:"kind"`   // "agent", "file" or "server"
+	Source string    `json:"source"` // the tool that made the page, when it is known
+	Detail string    `json:"detail"`
+	Result string    `json:"result"` // "added", "updated", "unchanged", "started", "stopped" or "failed"
+	PageID string    `json:"pageId"`
 }
 
 // PageView is a page plus what the client would otherwise have to work out.
@@ -59,7 +76,20 @@ type PageView struct {
 	Link    string `json:"link"`
 	Root    string `json:"root"`
 	Missing bool   `json:"missing"`
+	// Online lists why the page isn't fully offline. It is empty when nothing was found.
+	Online []library.Need `json:"online"`
+	// MissingFiles lists the page's own files that it loads but that aren't there.
+	MissingFiles []string `json:"missingFiles"`
 }
+
+// Import is a group of pages that arrived through the drop folder around the same time.
+type Import struct {
+	Time    time.Time `json:"time"` // when the last one arrived
+	PageIDs []string  `json:"pageIds"`
+}
+
+// importGap is how long the drop folder stays quiet between two imports.
+const importGap = 5 * time.Minute
 
 type State struct {
 	Settings   library.Settings   `json:"settings"`
@@ -68,16 +98,18 @@ type State struct {
 	BaseURL    string             `json:"baseUrl"`
 	LANURL     string             `json:"lanUrl"`
 	DataDir    string             `json:"dataDir"`
+	StartedAt  *time.Time         `json:"startedAt"`
 	Categories []library.Category `json:"categories"`
 	Folders    []library.Folder   `json:"folders"`
 	Pages      []PageView         `json:"pages"`
+	Import     *Import            `json:"import"`
 }
 
 func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -100,9 +132,9 @@ func Open(dir, home string) (*Manager, error) {
 	m.clean()
 	for i := range m.lib.Pages {
 		p := &m.lib.Pages[i]
-		m.text[p.ID] = m.readText(p)
+		m.setText(p)
 	}
-	host.SetHooks(host.Hooks{OnRequest: m.record, Index: m.index, Notify: m.notify})
+	host.SetHooks(host.Hooks{OnRequest: m.record, Index: m.index, Notify: m.notify, Loads: m.sawLoad})
 	m.apply()
 	if err := m.writeConfig(); err != nil {
 		return nil, err
@@ -112,6 +144,10 @@ func Open(dir, home string) (*Manager, error) {
 
 // clean removes version folders left behind by an import that was interrupted.
 func (m *Manager) clean() {
+	left, _ := filepath.Glob(filepath.Join(m.dir, "cache-*"))
+	for _, d := range left {
+		_ = os.RemoveAll(d)
+	}
 	dirs, _ := filepath.Glob(filepath.Join(m.dir, "pages", "*", "*"))
 	for _, d := range dirs {
 		p := m.lib.Page(filepath.Base(filepath.Dir(d)))
@@ -226,8 +262,25 @@ func (m *Manager) apply() {
 		msg = err.Error()
 	}
 	m.mu.Lock()
+	failed, was := msg != "" && msg != m.hostErr, !m.started.IsZero()
 	m.hostErr = msg
+	running := plan != nil && msg == ""
+	if running != was {
+		m.started = time.Time{}
+		if running {
+			m.started = time.Now().UTC()
+		}
+	}
+	address := "localhost:" + strconv.Itoa(m.lib.Settings.Port)
 	m.mu.Unlock()
+	switch {
+	case failed:
+		m.note(Activity{Kind: "server", Detail: msg, Result: "failed"})
+	case running && !was:
+		m.note(Activity{Kind: "server", Detail: address, Result: "started"})
+	case was && !running:
+		m.note(Activity{Kind: "server", Detail: address, Result: "stopped"})
+	}
 }
 
 // firstPagePort starts a range that common developer tools and macOS itself leave alone.
@@ -285,6 +338,14 @@ func (m *Manager) State() State {
 		BaseURL:    "http://localhost:" + strconv.Itoa(l.Settings.Port),
 		Categories: append([]library.Category{}, l.Categories...), Folders: append([]library.Folder{}, l.Folders...), Pages: []PageView{},
 	}
+	if !m.started.IsZero() {
+		at := m.started
+		s.StartedAt = &at
+	}
+	if len(m.batch.PageIDs) > 0 {
+		b := Import{Time: m.batch.Time, PageIDs: slices.Clone(m.batch.PageIDs)}
+		s.Import = &b
+	}
 	ip := ""
 	if l.Settings.LAN {
 		if ip = lanIP(); ip != "" {
@@ -296,6 +357,7 @@ func (m *Manager) State() State {
 		v := PageView{Page: *p, Path: l.PagePath(p), Root: m.root(p), Link: s.BaseURL + "/p/" + p.ID}
 		_, err := os.Stat(filepath.Join(v.Root, p.CurrentVersion().Entry))
 		v.Missing = err != nil
+		v.Online, v.MissingFiles = m.online(p), append([]string{}, m.absent[p.ID]...)
 		v.URL = "http://localhost:" + strconv.Itoa(p.Port) + "/"
 		if ip != "" {
 			v.LANURL = "http://" + ip + ":" + strconv.Itoa(p.Port) + "/"
@@ -379,6 +441,11 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		} else {
 			info, err = ingest.CopyPath(r.Path, staged)
 		}
+		if err == nil {
+			if err = ingest.BakeData(staged, info.Entry); err == nil {
+				info, err = ingest.Inspect(staged)
+			}
+		}
 		if err == nil && offline && len(info.Externals) > 0 {
 			info, err = m.offline(ctx, staged, info)
 		}
@@ -396,6 +463,19 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 	r.Tags = append(r.Tags, strings.Split(info.Meta["tags"], ",")...)
 	if source == "" {
 		source = library.SourceFrom(r.SourceURL)
+	}
+	if r.PageID == "" && r.dropPath != "" && r.SourceURL != "" {
+		// An agent brought in an artifact that came from the Claude app's cache before. Keep one page.
+		m.mu.RLock()
+		for _, p := range m.lib.Pages {
+			if p.SourceURL == r.SourceURL && p.DropPath == "" && p.LinkPath == "" {
+				id, r.PageID = p.ID, p.ID
+				if p.CategoryID != "" {
+					r.CategoryID, r.FolderID = p.CategoryID, p.FolderID
+				}
+			}
+		}
+		m.mu.RUnlock()
 	}
 
 	err = m.Update(func(l *library.Library) error {
@@ -439,6 +519,11 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			}
 			if p.Source == "" {
 				p.Source = source
+			}
+			if r.dropPath != "" && p.CategoryID == "" && r.CategoryID != "" && p.DropPath == "" {
+				if err := l.PlacePage(p, p.Name, r.CategoryID, r.FolderID); err != nil {
+					return err
+				}
 			}
 			p.Tags = library.CleanTags(append(p.Tags, r.Tags...))
 		}
@@ -501,10 +586,76 @@ func (m *Manager) prune(p *library.Page, keep int) {
 }
 
 func (m *Manager) setText(p *library.Page) {
-	t := m.readText(p)
+	t, n, a := m.readText(p), ingest.Needs(m.root(p)), ingest.Missing(m.root(p), p.CurrentVersion().Entry)
 	m.mu.Lock()
-	m.text[p.ID] = t
+	m.text[p.ID], m.needs[p.ID], m.absent[p.ID] = t, n, a
 	m.mu.Unlock()
+}
+
+// online combines the files that couldn't be saved, what the code shows and what browsers reported.
+func (m *Manager) online(p *library.Page) []library.Need {
+	v := p.CurrentVersion()
+	out := library.MergeNeeds(m.needs[p.ID], v.Loads)
+	for _, u := range v.Externals {
+		out = ingest.AddNeed(out, "files", u)
+	}
+	return out
+}
+
+// maxLoadHosts keeps a page from filling the library with made-up reports.
+const maxLoadHosts = 30
+
+// sawLoad remembers that a page asked the internet for something while it ran.
+func (m *Manager) sawLoad(id, address, use string) {
+	kind := "files"
+	switch {
+	case strings.HasPrefix(use, "connect-"):
+		kind = "data"
+	case strings.HasPrefix(use, "frame-"), strings.HasPrefix(use, "child-"), strings.HasPrefix(use, "object-"):
+		kind = "embed"
+	}
+	seen := ingest.AddNeed(nil, kind, address)
+	if len(seen) == 0 {
+		return
+	}
+	known := func(l *library.Library) (*library.Version, bool) {
+		p := l.Page(id)
+		if p == nil {
+			return nil, true
+		}
+		for i := range p.Versions {
+			if v := &p.Versions[i]; v.Number == p.Current {
+				for _, n := range v.Loads {
+					if n.Kind == kind && (slices.Contains(n.Hosts, seen[0].Hosts[0]) || len(n.Hosts) >= maxLoadHosts) {
+						return v, true
+					}
+				}
+				return v, false
+			}
+		}
+		return nil, true
+	}
+	m.mu.RLock()
+	_, done := known(&m.lib)
+	m.mu.RUnlock()
+	if done {
+		return
+	}
+	// The report came through the server, which a change may be waiting to reload, so it isn't held up here.
+	go func() {
+		m.write.Lock()
+		defer m.write.Unlock()
+		m.mu.Lock()
+		v, done := known(&m.lib)
+		if !done {
+			v.Loads = library.MergeNeeds(v.Loads, seen)
+			m.dirty = true
+		}
+		m.mu.Unlock()
+		if !done {
+			m.publish(Event{Type: "changed"})
+		}
+	}()
 }
 
 func (m *Manager) offline(ctx context.Context, dir string, info ingest.Info) (ingest.Info, error) {
@@ -539,7 +690,8 @@ func (m *Manager) MakeOffline(ctx context.Context, id string) error {
 		}
 		for i := range lp.Versions {
 			if v := &lp.Versions[i]; v.Number == p.Current {
-				v.Externals, v.Files, v.Bytes = info.Externals, info.Files, info.Bytes
+				v.Externals, v.Files, v.Bytes, v.Loads = info.Externals, info.Files, info.Bytes, nil
+				m.setText(lp)
 			}
 		}
 		return nil
@@ -717,6 +869,9 @@ func (m *Manager) Delete(fn func(*library.Library) ([]string, error)) error {
 		}
 		m.mu.Lock()
 		delete(m.text, id)
+		delete(m.needs, id)
+		delete(m.absent, id)
+		m.batch.PageIDs = slices.DeleteFunc(m.batch.PageIDs, func(b string) bool { return b == id })
 		m.mu.Unlock()
 	}
 	return err
@@ -779,6 +934,9 @@ func (m *Manager) Search(query string) []Hit {
 			case strings.Contains(low, w):
 				s.score++
 				if s.Snippet == "" {
+					if phrase := strings.Join(words, " "); strings.Contains(low, phrase) {
+						w = phrase
+					}
 					s.Snippet = snippet(text, low, w)
 				}
 			default:
@@ -809,7 +967,7 @@ func snippet(text, low, word string) string {
 		text = low
 	}
 	i := strings.Index(low, word)
-	from, to := max(0, i-50), min(len(text), i+len(word)+90)
+	from, to := max(0, i-24), min(len(text), i+len(word)+120)
 	s := strings.TrimSpace(strings.ToValidUTF8(text[from:to], ""))
 	if from > 0 {
 		s = "…" + s
@@ -839,6 +997,25 @@ func (m *Manager) Requests() []host.Request {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return append([]host.Request{}, m.requests...)
+}
+
+// note records something that happened and tells connected clients.
+func (m *Manager) note(a Activity) {
+	a.Time = time.Now().UTC()
+	m.mu.Lock()
+	m.activity = append(m.activity, a)
+	if len(m.activity) > maxRequests {
+		m.activity = slices.Clone(m.activity[len(m.activity)-maxRequests:])
+	}
+	m.mu.Unlock()
+	m.publish(Event{Type: "activity", Activity: &a})
+}
+
+// Activities returns what happened recently, oldest first.
+func (m *Manager) Activities() []Activity {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]Activity{}, m.activity...)
 }
 
 func (m *Manager) Subscribe() (<-chan Event, func()) {

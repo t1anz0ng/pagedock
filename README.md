@@ -7,13 +7,13 @@ versions and where they came from, search inside them, and open them without int
 The app is SwiftUI. Behind it runs a small Go control plane with [Caddy](https://caddyserver.com)
 built in, so pages are served by the same file server as `caddy file-server`.
 
-![The page library: categories on the left, pages by date in the middle, a live preview on the right](docs/images/library.jpg)
+![The page library: categories on the left, pages by date in the middle, a live preview on the right](docs/images/library.png)
 
 | Quick open with ⌘K | What agents, files and requests are doing | Dark mode |
 |---|---|---|
-| ![Quick open](docs/images/quick-open.jpg) | ![Activity](docs/images/activity.jpg) | ![The library in dark mode](docs/images/dark.jpg) |
+| ![Quick open](docs/images/quick-open.png) | ![Activity](docs/images/activity.png) | ![The library in dark mode](docs/images/dark.png) |
 
-*These pictures preview the design that is being built. Version 0.0.1 has an earlier look.*
+*PageDock with sample pages.*
 
 ## Install
 
@@ -32,6 +32,7 @@ open dist/PageDock.app
 
 `scripts/build-app.sh --package` makes `dist/PageDock.dmg` for Apple silicon and Intel.
 To publish a release, set a new version in `scripts/Info.plist` and run the **Release** workflow.
+It builds the DMG for a look first. Then run **Publish** to release that same file.
 
 ## Put pages in
 
@@ -49,8 +50,8 @@ The request is optional, because PageDock also watches the folder. `~/.pagedock/
 holds the current folder and address. The full instructions for agents are in
 [`SKILL.md`](daemon/manager/SKILL.md).
 
-To bring in pages you already have, use **Copy Prompt** in the same place and paste it into an agent.
-It lists what it finds, waits for your answer, then copies. The originals stay where they are.
+To bring in pages you already have, use **Bring in existing pages** in the same place. An agent can find pages on your Mac and artifacts in your Claude account, or you can choose from the artifacts you have opened in the Claude desktop app.
+You see a list first, and only what you approve is copied. The originals stay where they are.
 
 ## Good to know
 
@@ -70,7 +71,8 @@ It lists what it finds, waits for your answer, then copies. The originals stay w
 | --- | --- |
 | `app/` | The SwiftUI app. Colours and panel style are in `Theme.swift`. |
 | `daemon/library` | Data model and organising rules |
-| `daemon/ingest` | Reads files, folders and zips, and saves web files for offline use |
+| `daemon/claudecache` | Finds artifacts in the Claude desktop app's cache, when asked to |
+| `daemon/ingest` | Reads files, folders and zips, saves web files for offline use, and finds what still needs the internet |
 | `daemon/host` | Caddy configuration and the request log |
 | `daemon/manager` | Library on disk, versions, search, drop folder, skill |
 | `daemon/api` | Local API for the app, protected by a token that changes at each launch |
