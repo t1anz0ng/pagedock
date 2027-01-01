@@ -3,10 +3,10 @@ import SwiftUI
 /// Connects AI agents: the drop folder, and the skill that teaches agents to use it.
 struct SetupView: View {
     /// Whether the list of artifacts from the Claude app is open, below the Import row.
-    @Binding var importing: Bool
+    @Binding var importing: ImportStage
     @Environment(Store.self) private var store
     @State private var skill: SkillInfo?
-    @State private var finished = "" // which button says for a moment that it is done
+    @State private var copied = "" // which copy button was pressed last
     @State private var explaining = false // what Claude Code will do
 
     var body: some View {
@@ -28,15 +28,13 @@ struct SetupView: View {
                 copyButton("skill", "Copy Skill", "Copy the skill, to paste into another agent's instructions", skill?.text)
             }
             row("tray.and.arrow.down.fill", .orange, "Import", "You see a list first, and choose. Originals stay where they are.", last: true) {
-                Button { importing.toggle() } label: {
-                    label("import", "Imported") {
-                        HStack(spacing: 4) {
-                            Text("Claude app")
-                            Image(systemName: importing ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
-                        }
+                Button { importing = importing == .closed ? .choosing : .closed } label: {
+                    HStack(spacing: 4) {
+                        Text("Claude app")
+                        Image(systemName: importing == .closed ? "chevron.down" : "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
                     }
                 }
-                .accessibilityValue(importing ? "Open" : "Closed")
+                .accessibilityValue(importing == .closed ? "Closed" : "Open")
                 .help("Artifacts you have opened in the Claude desktop app on this Mac. No agent needed.")
                 if let link = AgentLink.claudeCode {
                     Button("Claude Code…") { explaining = true }
@@ -50,19 +48,14 @@ struct SetupView: View {
                 }
                 copyButton("prompt", "Copy Prompt", "Copy the import prompt, for another agent", skill?.migratePrompt)
             }
-            if importing {
-                CachedArtifactsView { imported in
-                    importing = false
-                    if imported { confirm("import") }
-                }
-            }
+            if importing != .closed { CachedArtifactsView(stage: $importing) }
         }
         .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .font(.system(size: ui(12, 13)))
         .controlSize(.small)
         .buttonStyle(Pill(small: true))
         .foregroundStyle(Color.ink)
-        .onDisappear { importing = false }
+        .onDisappear { if importing != .copying { importing = .closed } } // an import goes on
         .task { skill = await store.skill() }
     }
 
@@ -81,27 +74,19 @@ struct SetupView: View {
     private func copyButton(_ id: String, _ title: String, _ help: String, _ text: String?) -> some View {
         Button {
             store.copy(text ?? "")
-            confirm(id)
+            copied = id
+            Task {
+                try? await Task.sleep(for: .seconds(2.6))
+                if copied == id { copied = "" }
+            }
         } label: {
-            label(id, "Copied") { Text(title) }
+            ZStack { // the button keeps its width when the text changes
+                Text(title).opacity(copied == id ? 0 : 1)
+                Text("Copied").foregroundStyle(Color.good).opacity(copied == id ? 1 : 0)
+            }
         }
         .help(help)
         .disabled(text == nil)
-    }
-
-    private func label(_ id: String, _ done: String, @ViewBuilder _ normal: () -> some View) -> some View {
-        ZStack { // the button keeps its width when the text changes
-            normal().opacity(finished == id ? 0 : 1)
-            Text(done).foregroundStyle(Color.good).opacity(finished == id ? 1 : 0)
-        }
-    }
-
-    private func confirm(_ id: String) {
-        finished = id
-        Task {
-            try? await Task.sleep(for: .seconds(2.6))
-            if finished == id { finished = "" }
-        }
     }
 
     private func set(_ id: String, _ on: Bool) {

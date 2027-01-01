@@ -12,71 +12,104 @@ import SwiftUI
     }
 }
 
+/// How far importing from the Claude app is. The view around the list needs to know, for its own buttons.
+enum ImportStage {
+    case closed, choosing, copying, finished
+    /// The list's buttons are in use, so Return belongs to them.
+    var active: Bool { self == .choosing || self == .copying }
+}
+
 /// Lists the artifacts in the Claude desktop app's cache, and imports the ticked ones. It opens below the Import row.
 struct CachedArtifactsView: View {
-    /// Closes the list. True once the ticked pages are imported.
-    var close: (Bool) -> Void
+    @Binding var stage: ImportStage
 
-    /// Outlives the view, so that an import can finish after the window closes.
-    private final class Run { var stopped = false, closed = false }
+    /// Outlives the view, so that an import can go on after the window closes.
+    private final class Run { var stopped = false, gone = false }
 
     @Environment(Store.self) private var store
     @State private var found: CachedArtifacts?
-    @State private var problem = ""
+    @State private var problem = "" // with the search
+    @State private var failure = "" // with the last import
+    @State private var attempt = 0 // at searching
     @State private var picked: Set<String> = []
     @State private var offered: Set<String> = [] // ticked once already, so unticking holds
+    @State private var opened: Set<String> = [] // designs that show their boards
     @State private var slow = false
     @State private var run: Run?
     @State private var done = 0 // pages handled so far while importing
     @State private var total = 0
 
-    private var working: Bool { run != nil }
     private var looking: Bool { found?.done != true && problem.isEmpty }
 
     var body: some View {
-        let rows = found?.rows ?? []
         VStack(alignment: .leading, spacing: 8) {
             Color.line.frame(height: 1)
-            Text("Opened in the Claude app on this Mac. For your whole account, use Claude Code.")
-                .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1).minimumScaleFactor(0.9)
-            if !rows.isEmpty {
-                // Half a row at the end shows that there is more.
-                let height = ui(24, 29)
-                ScrollView {
-                    VStack(spacing: 0) { ForEach(rows) { row($0).frame(height: height) } }
-                }
-                .frame(height: height * min(CGFloat(rows.count), 7.5))
-            }
-            if let text = notice(empty: rows.isEmpty) {
-                Text(text).foregroundStyle(problem.isEmpty ? Color.dim : .bad).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
-                status.foregroundStyle(Color.dim).monospacedDigit().lineLimit(1)
-                Spacer(minLength: 0)
-                Button(working ? "Stop" : "Cancel") { if let run { run.stopped = true } else { close(false) } }
-                    .keyboardShortcut(.cancelAction)
-                Button(picked.isEmpty ? "Import" : "Import \(picked.count)") { bringIn() }
-                    .buttonStyle(Pill(primary: true, small: true)).keyboardShortcut(.defaultAction).disabled(picked.isEmpty || working || looking)
-            }
+            if stage == .finished { summary } else { results }
         }
         .padding(.horizontal, 10).padding(.bottom, 10)
-        .task { await load() }
-        .onDisappear { run?.closed = true }
+        .task(id: attempt) { await load() }
+        .onDisappear {
+            run?.gone = true
+            if stage == .closed { run?.stopped = true }
+        }
     }
 
-    private func notice(empty: Bool) -> String? {
-        if !problem.isEmpty { return problem }
-        if looking {
-            return slow && (found?.checked ?? 0) == 0
-                ? "This is taking long. macOS may be asking whether PageDock can read Claude's files. Look for its window and choose Allow." : nil
+    private var summary: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.good).accessibilityHidden(true)
+            Text("Import complete").fontWeight(.medium)
+            Text("Imported \(total) page\(total == 1 ? "" : "s") to Inbox.").foregroundStyle(Color.dim)
+            Spacer(minLength: 0)
+            Button("Close") { stage = .closed }.keyboardShortcut(.cancelAction)
         }
-        return empty ? "Nothing here yet. Open an artifact in the Claude desktop app, then come back." : nil
+        .lineLimit(1)
+    }
+
+    @ViewBuilder private var results: some View {
+        let rows = found?.rows ?? []
+        Text("Opened in the Claude app on this Mac. For your whole account, use Claude Code.")
+            .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1).minimumScaleFactor(0.9)
+        if !rows.isEmpty {
+            let height = ui(24, 29)
+            let lines = rows.count + rows.filter { opened.contains($0.id) }.map(\.items.count).reduce(0, +)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(rows) { row in
+                        if row.boards { design(row).frame(height: height) } else { page(row.items[0]).frame(height: height) }
+                        if row.boards, opened.contains(row.id) {
+                            ForEach(row.items) { page($0, in: row).padding(.leading, 40).frame(height: height) }
+                        }
+                    }
+                }
+            }
+            .frame(height: min(height * CGFloat(lines), ui(210, 230)))
+        }
+        ForEach([failure, problem, note(empty: rows.isEmpty)].filter { !$0.isEmpty }, id: \.self) { text in
+            Text(text).foregroundStyle(text == failure || text == problem ? Color.bad : .dim).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 8) {
+            status.foregroundStyle(Color.dim).monospacedDigit().lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Cancel") { stage = .closed }.keyboardShortcut(.cancelAction)
+            if !looking, rows.isEmpty || !problem.isEmpty { Button("Try again") { attempt += 1 } }
+            if !rows.isEmpty || looking {
+                Button(run != nil ? "Importing…" : picked.isEmpty ? "Import" : "Import \(picked.count)") { bringIn() }
+                    .buttonStyle(Pill(primary: true, small: true)).keyboardShortcut(.defaultAction).disabled(picked.isEmpty || run != nil || looking)
+            }
+        }
+    }
+
+    private func note(empty: Bool) -> String {
+        if looking {
+            return slow && (found?.checked ?? 0) == 0 ? "macOS may be asking for access to Claude's files. Look for its window and choose Allow." : ""
+        }
+        return empty && problem.isEmpty ? "Nothing here yet. Open an artifact in the Claude desktop app, then try again." : ""
     }
 
     @ViewBuilder private var status: some View {
-        if working {
+        if run != nil {
             ProgressView().controlSize(.small)
-            Text("Imported \(done) of \(total)")
+            Text("Importing \(min(done + 1, total)) of \(total). Cancel keeps finished pages.")
         } else if looking {
             ProgressView().controlSize(.small)
             if let f = found, f.total > 0 {
@@ -89,28 +122,50 @@ struct CachedArtifactsView: View {
         }
     }
 
-    private func row(_ row: CachedArtifacts.Row) -> some View {
-        let left = row.left
-        let year = Calendar.current.isDate(row.items[0].updated, equalTo: .now, toGranularity: .year)
-        let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
-        return Toggle(sources: (left.isEmpty ? row.items : left).map(ticked), isOn: \.self) {
-            HStack(spacing: 8) {
-                Text(row.title).fontWeight(.medium).lineLimit(1).truncationMode(.tail)
-                if row.boards { Text("\(row.items.count) boards").foregroundStyle(Color.dim).fixedSize() }
-                Spacer(minLength: 0)
-                if left.isEmpty {
-                    Badge(text: "In PageDock", color: .good)
-                } else if left.contains(where: { $0.state == "account" }) {
-                    Badge(text: "Needs an agent").help("Its content is on claude.ai. Use Claude Code or Copy Prompt to bring it in.")
-                } else if !looking, left.contains(where: { $0.state == "incomplete" }) {
-                    Badge(text: "Files missing", color: .bad).help("The Claude app didn't keep some of its files. Open it there again, or use Claude Code.")
+    /// One checkbox for all boards of a design. Its title shows them.
+    private func design(_ row: CachedArtifacts.Row) -> some View {
+        let left = row.left, open = opened.contains(row.id)
+        return HStack(spacing: 6) {
+            Toggle(sources: (left.isEmpty ? row.items : left).map(ticked), isOn: \.self) { Text(row.title) }
+                .labelsHidden().toggleStyle(.checkbox).disabled(left.isEmpty || looking || run != nil)
+            Button { if open { opened.remove(row.id) } else { opened.insert(row.id) } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
+                        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
+                    Text(row.title).fontWeight(.medium).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if left.isEmpty { Badge(text: "In PageDock", color: .good) }
+                    Text("\(row.items.count) boards").foregroundStyle(Color.dim).fixedSize()
                 }
-                Text(row.items[0].updated.formatted(year ? day : day.year())).foregroundStyle(Color.dim).monospacedDigit().fixedSize()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(row.title).accessibilityValue(open ? "Open" : "Closed")
+        }
+        .font(.system(size: ui(12, 13)))
+    }
+
+    private func page(_ item: CachedArtifacts.Item, in row: CachedArtifacts.Row? = nil) -> some View {
+        let prefix = item.design + " · "
+        let title = row != nil && item.title.hasPrefix(prefix) ? String(item.title.dropFirst(prefix.count)) : item.title
+        let year = Calendar.current.isDate(item.updated, equalTo: .now, toGranularity: .year)
+        let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return Toggle(isOn: ticked(item)) {
+            HStack(spacing: 8) {
+                Text(title).fontWeight(row == nil ? .medium : .regular).lineLimit(1)
+                Spacer(minLength: 0)
+                switch item.state {
+                case "imported": Badge(text: "In PageDock", color: .good)
+                case "account": Badge(text: "Needs an agent").help("Its content is on claude.ai. Use Claude Code or Copy Prompt to bring it in.")
+                case "incomplete" where !looking:
+                    Badge(text: "Files missing", color: .bad).help("The Claude app didn't keep some of its files. Open it there again, or use Claude Code.")
+                default: EmptyView()
+                }
+                if row == nil { Text(item.updated.formatted(year ? day : day.year())).foregroundStyle(Color.dim).monospacedDigit().fixedSize() }
             }
             .font(.system(size: ui(12, 13)))
         }
-        .toggleStyle(.checkbox).disabled(left.isEmpty || working)
-        .help(row.boards ? row.items.map(\.title).joined(separator: "\n") : row.title)
+        .toggleStyle(.checkbox).disabled(item.state == "imported" || looking || run != nil)
+        .help(item.title)
     }
 
     private func ticked(_ item: CachedArtifacts.Item) -> Binding<Bool> {
@@ -118,6 +173,7 @@ struct CachedArtifactsView: View {
     }
 
     private func load() async {
+        if run == nil { stage = .choosing } // the view may be new while an earlier import goes on
         found?.done = false
         slow = false
         problem = ""
@@ -132,7 +188,7 @@ struct CachedArtifactsView: View {
                 if list.done { picked.formIntersection(list.items.filter { $0.state != "imported" }.map(\.id)) }
                 if !list.error.isEmpty { problem = list.error }
             }
-            if found?.done != true, !Task.isCancelled { problem = "The search stopped early. Close this list and try again." }
+            if found?.done != true, !Task.isCancelled { problem = "The search stopped early. Try again." }
         } catch {
             if !Task.isCancelled { problem = error.localizedDescription }
         }
@@ -141,29 +197,33 @@ struct CachedArtifactsView: View {
     private func bringIn() {
         let run = Run(), ids = (found?.items ?? []).map(\.id).filter(picked.contains)
         self.run = run
+        stage = .copying
         done = 0
         total = ids.count
-        problem = ""
+        failure = ""
         Task {
-            var failed = ""
+            var failed = 0, reason = ""
             // One at a time, because saving a page's web files can take a while.
             for id in ids where !run.stopped {
                 if await store.change("POST", "claude-cache", ["ids": [id]]) {
                     picked.remove(id)
                 } else {
-                    failed = store.message ?? ""
+                    failed += 1
+                    reason = store.message ?? ""
                     store.message = nil
                 }
                 done += 1
             }
             self.run = nil
-            if run.closed {
-                if !failed.isEmpty { store.message = failed }
-            } else if failed.isEmpty, !run.stopped {
-                close(true)
+            if run.gone {
+                if failed > 0 { store.message = reason }
+                if !run.stopped, stage == .copying { stage = .closed }
+            } else if failed == 0 {
+                stage = .finished
             } else {
-                await load()
-                if problem.isEmpty { problem = failed }
+                failure = "Imported \(ids.count - failed), \(failed) failed. \(reason)"
+                stage = .choosing
+                attempt += 1
             }
         }
     }
