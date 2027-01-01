@@ -32,11 +32,12 @@ type Config struct {
 func (m *Manager) writeConfig() error {
 	m.mu.RLock()
 	s := m.lib.Settings
+	port := m.shared()
 	m.mu.RUnlock()
 	if err := os.MkdirAll(s.DropDir, 0o755); err != nil {
 		return err
 	}
-	base := fmt.Sprintf("http://localhost:%d", s.Port)
+	base := fmt.Sprintf("http://localhost:%d", port)
 	data, _ := json.MarshalIndent(Config{DropDir: s.DropDir, NotifyURL: base + host.NotifyPath, BaseURL: base}, "", "  ")
 	file := filepath.Join(m.home, ".pagedock", "config.json")
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

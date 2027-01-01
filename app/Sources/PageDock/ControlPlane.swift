@@ -54,6 +54,11 @@ struct API: Decodable {
     }
 }
 
+/// Another copy of the app, with this process id, is already running with the same library.
+struct OpenElsewhere: Error, Decodable {
+    var openIn: Int32
+}
+
 /// Starts the bundled control plane and keeps it tied to the app's lifetime.
 final class ControlPlane {
     private var process: Process?
@@ -88,6 +93,7 @@ final class ControlPlane {
         self.process = process
         self.input = input
         for try await line in output.fileHandleForReading.bytes.lines {
+            if let other = try? JSONDecoder().decode(OpenElsewhere.self, from: Data(line.utf8)) { throw other }
             return try API.decoder.decode(API.self, from: Data(line.utf8))
         }
         throw APIError(message: "The PageDock server didn't start. \(tail.lastLine)")

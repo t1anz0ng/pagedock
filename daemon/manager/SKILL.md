@@ -58,7 +58,7 @@ curl -sS -m 60 -X POST "<notifyUrl>" -H 'Content-Type: application/json' -d '{"p
 The answer holds the page's address:
 
 ```json
-{"ok":true,"pages":[{"name":"Quarterly sales dashboard","url":"http://localhost:42000/","link":"http://localhost:8080/p/abc123","version":1,"file":"..."}],"problems":{}}
+{"ok":true,"pages":[{"name":"Quarterly sales dashboard","url":"http://abc123.localhost:8080/","link":"http://localhost:8080/p/abc123","version":1,"file":"..."}],"problems":{}}
 ```
 
 Give the user `link`, which keeps working if the page is renamed or moved. If `problems` isn't

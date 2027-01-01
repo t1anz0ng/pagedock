@@ -6,6 +6,8 @@ struct LibraryState: Decodable {
     var settings: HostSettings
     var running: Bool
     var error: String
+    /// Why another port than the chosen one is in use, or empty.
+    var portNote: String
     var baseUrl: String
     var lanUrl: String
     var dataDir: String

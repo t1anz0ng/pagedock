@@ -85,6 +85,14 @@ final class Store {
                 UserDefaults.standard.set(true, forKey: "setupSeen")
                 setupOpen = true
             }
+        } catch let other as OpenElsewhere {
+            plane.stop()
+            guard let app = NSRunningApplication(processIdentifier: other.openIn) else {
+                failure = "PageDock is already open with this library."
+                return
+            }
+            app.activate()
+            NSApp.terminate(nil)
         } catch {
             plane.stop()
             failure = error.localizedDescription
@@ -149,6 +157,11 @@ final class Store {
         let arrived = state.map { old in Set(s.pages.map(\.id)).subtracting(old.pages.map(\.id)) } ?? []
         withAnimation(arrived.isEmpty ? nil : Motion.arrive) { state = s }
         Alerts.shared.server(was: before, now: s.error)
+        // Said once for each port, because the other app may hold it every day.
+        if !s.portNote.isEmpty, UserDefaults.standard.string(forKey: "portNote") != s.portNote {
+            UserDefaults.standard.set(s.portNote, forKey: "portNote")
+            message = s.portNote + " Until then, pages have another address and start without the data they saved in a browser. That comes back with the port."
+        }
         markOpened()
         Thumbs.shared.keep(s)
         if let id = pageID, page(id) == nil { pageID = nil }

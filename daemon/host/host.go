@@ -3,12 +3,17 @@ package host
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
+	"os/exec"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/caddyserver/caddy/v2"
 	_ "github.com/caddyserver/caddy/v2/modules/caddyhttp/fileserver"
@@ -25,15 +30,30 @@ type Site struct {
 	Entry  string
 	SPA    bool
 	Browse bool
-	Port   int
+	// Port is a port that only this page uses, or 0. It is needed for other devices, and for
+	// browsers that can't open the page's name on the shared port.
+	Port int
+	// OldPort is where the page was before it had a name on the shared port, or 0. Browsers may
+	// still keep data of the page there.
+	OldPort int
 }
 
 // Plan is everything Caddy should be serving.
 type Plan struct {
-	Port     int
-	LAN      bool
+	Port int
+	LAN  bool
+	// Names serves each page as <id>.localhost on the shared port.
+	Names bool
+	// Former are the shared ports used before this one.
+	Former   []Former
 	Sites    []Site
 	CaddyDir string
+}
+
+// Former is a shared port that was given up at some time.
+type Former struct {
+	Port int   `json:"port"`
+	Left int64 `json:"left"` // Unix time
 }
 
 type obj = map[string]any
@@ -82,32 +102,79 @@ func (s Site) handlers() []any {
 	}
 }
 
+// loopback are the names of this computer that don't belong to one page.
+var loopback = []string{"localhost", "127.0.0.1", "::1"}
+
 // Config builds the Caddy JSON for a plan.
 func Config(p Plan) ([]byte, error) {
-	routes := []any{obj{"match": []any{obj{"path": []string{NotifyPath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_notify"}}}}
+	routes := []any{}
 	servers := obj{}
 	https := obj{"disable": true}
+	forward := func(origin, rest string) obj {
+		return obj{"handler": "static_response", "status_code": 307, "headers": obj{
+			"Location":      []string{origin + rest},
+			"Cache-Control": []string{"no-store"},
+		}}
+	}
+	loads := func(s Site) obj {
+		return obj{"match": []any{obj{"path": []string{loadsPath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_loads", "page": s.ID}}}
+	}
+	if p.Names {
+		for _, s := range p.Sites {
+			from := []Source{}
+			for _, f := range slices.Backward(p.Former) { // the last one has what was collected before
+				from = append(from, Source{Key: fmt.Sprintf("%d-%d", f.Port, f.Left), Origin: PageOrigin(s.ID, f.Port), Open: f.Port, Left: f.Left})
+			}
+			if s.OldPort != 0 {
+				from = append(from, Source{Key: strconv.Itoa(s.OldPort), Origin: "http://localhost:" + strconv.Itoa(s.OldPort), Own: true})
+			}
+			routes = append(routes, obj{"match": []any{obj{"host": []string{s.ID + ".localhost"}}}, "terminal": true, "handle": []any{obj{"handler": "subroute", "routes": []any{
+				loads(s),
+				obj{"handle": append([]any{obj{"handler": "pagedock_collect", "page": s.ID, "home": PageOrigin(s.ID, p.Port), "from": from}}, s.handlers()...)},
+			}}}})
+		}
+		// A name that belongs to no page, or to one that is off.
+		routes = append(routes, obj{"match": []any{obj{"host": []string{"*.localhost"}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_index", "missing": "http://localhost:" + strconv.Itoa(p.Port) + "/"}}})
+	}
+	routes = append(routes, obj{"match": []any{obj{"path": []string{NotifyPath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_notify"}}})
 	for _, s := range p.Sites {
 		// The library's address only forwards to a page. Serving it there would put every page in
 		// one origin, where the scripts of one page could read all the others.
-		forward := func(rest string) obj {
-			return obj{"handler": "static_response", "status_code": 307, "headers": obj{
-				"Location":      []string{"http://{http.request.host}:" + strconv.Itoa(s.Port) + rest},
-				"Cache-Control": []string{"no-store"},
-			}}
-		}
 		for _, prefix := range []string{s.Path, "/p/" + s.ID} { // the second survives renaming and moving
-			routes = append(routes,
-				obj{"match": []any{obj{"path": []string{prefix}}}, "terminal": true, "handle": []any{forward("/{http.request.uri.prefixed_query}")}},
-				obj{"match": []any{obj{"path": []string{prefix + "/*"}}}, "terminal": true, "handle": []any{
-					obj{"handler": "rewrite", "strip_path_prefix": EscapePath(prefix)}, forward("{http.request.uri}")}})
+			to := func(match obj, origin string) {
+				with := func(path string) []any {
+					m := obj{"path": []string{path}}
+					for k, v := range match {
+						m[k] = v
+					}
+					return []any{m}
+				}
+				routes = append(routes,
+					obj{"match": with(prefix), "terminal": true, "handle": []any{forward(origin, "/{http.request.uri.prefixed_query}")}},
+					obj{"match": with(prefix + "/*"), "terminal": true, "handle": []any{
+						obj{"handler": "rewrite", "strip_path_prefix": EscapePath(prefix)}, forward(origin, "{http.request.uri}")}})
+			}
+			if p.Names {
+				to(obj{"host": loopback}, PageOrigin(s.ID, p.Port))
+			}
+			if s.Port != 0 {
+				to(nil, "http://{http.request.host}:"+strconv.Itoa(s.Port))
+			}
 		}
-		servers["page-"+s.ID] = obj{
-			"listen": listen(s.Port, p.LAN), "automatic_https": https, "protocols": []string{"h1"},
-			"routes": []any{
-				obj{"match": []any{obj{"path": []string{loadsPath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_loads", "page": s.ID}}},
-				obj{"handle": s.handlers()},
-			},
+		for _, port := range s.ports() {
+			own := []any{loads(s)}
+			if p.Names {
+				home := PageOrigin(s.ID, p.Port)
+				own = append(own,
+					obj{"match": []any{obj{"path": []string{movePath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_move", "home": home}}},
+					// A browser with data that can't be copied has this cookie, and uses the page here.
+					obj{"match": []any{obj{"host": loopback, "not": []any{obj{"header_regexp": obj{"Cookie": obj{"pattern": "(^|; )pagedock-stay-" + s.ID + "=1"}}}}}},
+						"terminal": true, "handle": []any{forward(home, "{http.request.uri}")}})
+			}
+			servers[fmt.Sprintf("page-%s-%d", s.ID, port)] = obj{
+				"listen": listen(port, p.LAN && port == s.Port), "automatic_https": https, "protocols": []string{"h1"},
+				"routes": append(own, obj{"handle": s.handlers()}),
+			}
 		}
 	}
 	routes = append(routes, obj{"handle": []any{obj{"handler": "pagedock_index"}}})
@@ -120,10 +187,21 @@ func Config(p Plan) ([]byte, error) {
 	})
 }
 
+// ports are those that only this page uses.
+func (s Site) ports() []int {
+	var out []int
+	for _, p := range []int{s.Port, s.OldPort} {
+		if p != 0 && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (p Plan) ports() []int {
 	out := []int{p.Port}
 	for _, s := range p.Sites {
-		out = append(out, s.Port)
+		out = append(out, s.ports()...)
 	}
 	return out
 }
@@ -157,6 +235,19 @@ func (s *Server) Holds(port int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.ports[port]
+}
+
+// PortOwner names the app that listens on a port, or returns "" when that isn't known.
+func PortOwner(port int) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, "lsof", "-nP", "-iTCP:"+strconv.Itoa(port), "-sTCP:LISTEN", "-Fc").Output()
+	for line := range strings.Lines(string(out)) {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "c"); ok {
+			return name
+		}
+	}
+	return ""
 }
 
 // Apply makes Caddy serve the plan; nil stops it.
