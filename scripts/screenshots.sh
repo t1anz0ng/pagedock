@@ -116,7 +116,6 @@ id() { python3 -c "import json;print(next(p['id'] for p in json.load(open('$home
 shot first-run -setupSeen NO
 shot library -lastPlace all -lastPage "$(id sales)"
 shot comfortable -displaySize comfortable -lastPlace all -lastPage "$(id sales)"
-shot narrow -displaySize comfortable -lastPlace all -lastPage "$(id sales)"
 shot info -detailTab info -groupBy category -lastPlace all -lastPage "$(id sales)"
 shot inbox -lastPlace inbox -lastPage "$(id untitled)"
 shot quick-open -lastPlace all -lastPage "$(id sales)"
@@ -200,6 +199,7 @@ for under in setup dialog; do # Quit must work while a sheet is open
   ui 'keystroke "q" using command down'; sleep 3
   if pkill -x PageDock; then echo "quit under $under: still running"; else echo "quit under $under: ok"; fi; sleep 1
 done
+shot narrow -displaySize comfortable -lastPlace all -lastPage "$(id sales)" # last, because the app remembers its window size
 mv "$home" "$home-full"; mkdir "$home"; trap 'rm -rf "$home" "$home-full"' EXIT
 shot empty
 

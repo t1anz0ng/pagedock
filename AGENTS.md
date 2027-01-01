@@ -1,6 +1,8 @@
 # Working on PageDock
 
 [README.md](README.md) says what PageDock is, how to build it and what each folder holds.
+For work on the interface, read [DESIGN.md](DESIGN.md) first. The table at its end lists where the app differs. Those are
+proposals, so don't change the app for them unless asked.
 
 ## Work in parallel
 
