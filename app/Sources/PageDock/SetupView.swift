@@ -2,14 +2,13 @@ import SwiftUI
 
 /// Connects AI agents: the drop folder, and the skill that teaches agents to use it.
 struct SetupView: View {
-    /// Whether the list of artifacts from the Claude app is open, below the Import row.
-    @Binding var importing: ImportStage
     @Environment(Store.self) private var store
     @State private var skill: SkillInfo?
     @State private var copied = "" // which copy button was pressed last
     @State private var explaining = false // what Claude Code will do
 
     var body: some View {
+        let importing = store.cacheImport
         VStack(spacing: 0) {
             row("folder.fill", .blue, "Drop folder", "Agents write pages here. Folders inside become categories and folders in PageDock.") {
                 let dir = store.state?.settings.dropDir ?? ""
@@ -27,14 +26,14 @@ struct SetupView: View {
                 }
                 copyButton("skill", "Copy Skill", "Copy the skill, to paste into another agent's instructions", skill?.text)
             }
-            row("tray.and.arrow.down.fill", .orange, "Import", "You see a list first, and choose. Originals stay where they are.", last: true) {
-                Button { importing = importing == .closed ? .choosing : .closed } label: {
+            row("tray.and.arrow.down.fill", .orange, "Import", "You see a list first, and choose. Originals stay where they are.") {
+                Button { if importing.stage == .closed { importing.open() } else { importing.close() } } label: {
                     HStack(spacing: 4) {
                         Text("Claude app")
-                        Image(systemName: importing == .closed ? "chevron.down" : "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
+                        Image(systemName: importing.stage == .closed ? "chevron.down" : "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
                     }
                 }
-                .accessibilityValue(importing == .closed ? "Closed" : "Open")
+                .accessibilityValue(importing.stage == .closed ? "Closed" : "Open")
                 .help("Artifacts you have opened in the Claude desktop app on this Mac. No agent needed.")
                 if let link = AgentLink.claudeCode {
                     Button("Claude Code…") { explaining = true }
@@ -48,18 +47,17 @@ struct SetupView: View {
                 }
                 copyButton("prompt", "Copy Prompt", "Copy the import prompt, for another agent", skill?.migratePrompt)
             }
-            if importing != .closed { CachedArtifactsView(stage: $importing) }
+            if importing.stage != .closed { CachedArtifactsView(model: importing) }
         }
-        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .groupPaper()
         .font(.system(size: ui(12, 13)))
         .controlSize(.small)
         .buttonStyle(Pill(small: true))
         .foregroundStyle(Color.ink)
-        .onDisappear { if importing != .copying { importing = .closed } } // an import goes on
         .task { skill = await store.skill() }
     }
 
-    private func row(_ symbol: String, _ color: Color, _ title: String, _ detail: String, last: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+    private func row(_ symbol: String, _ color: Color, _ title: String, _ detail: String, @ViewBuilder content: () -> some View) -> some View {
         HStack(spacing: 8) {
             Tile(symbol: symbol, color: color, size: ui(18, 20))
             Text(title).fontWeight(.medium).fixedSize().help(detail)
@@ -67,8 +65,7 @@ struct SetupView: View {
             content()
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading) // a long row must not widen the window
-        .padding(.horizontal, 10).frame(height: ui(39, 47))
-        .overlay(alignment: .bottom) { if !last { Color.line.frame(height: 1).padding(.leading, 36) } }
+        .padding(.horizontal, 10).frame(height: ui(39, 42))
     }
 
     private func copyButton(_ id: String, _ title: String, _ help: String, _ text: String?) -> some View {
