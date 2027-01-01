@@ -235,6 +235,7 @@ private struct HostStatus: View {
                             .onTapGesture { if let u = URL(string: s.baseUrl) { NSWorkspace.shared.open(u) } }
                             .help("Open the library in your browser")
                     }
+                    .layoutPriority(1)
                     Spacer(minLength: 0)
                     IconButton("gearshape", "Settings") { openSettings() }
                     Toggle("Hosting", isOn: Binding(get: { s.settings.hosting }, set: { store.send("PATCH", "settings", ["hosting": $0]) }))

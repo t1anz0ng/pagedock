@@ -38,7 +38,7 @@ struct MainView: View {
     var body: some View {
         @Bindable var store = store
         HStack(spacing: 0) {
-            if !sidebarHidden { Sidebar().frame(width: ui(224)) }
+            if !sidebarHidden { Sidebar().frame(width: max(ui(224), 204)) }
             content.padding(.vertical, 8).padding(.trailing, 8).padding(.leading, sidebarHidden ? 8 : 0)
                 .padding(.top, sidebarHidden ? 24 : 0)
         }
@@ -88,7 +88,7 @@ struct MainView: View {
         } else {
             HStack(spacing: 8) {
                 if let page = store.pageID.flatMap(store.page) {
-                    LibraryView().frame(width: ui(340))
+                    LibraryView().frame(width: min(ui(340), 350))
                     DetailView(page: page)
                 } else {
                     LibraryView()

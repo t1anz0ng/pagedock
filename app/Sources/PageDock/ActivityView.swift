@@ -118,6 +118,7 @@ struct ActivityView: View {
             TableColumn("Took") { r in Text("\(r.millis.formatted(.number.precision(.fractionLength(1)))) ms").monospacedDigit() }.width(70)
             TableColumn("From") { r in Text(["127.0.0.1", "::1"].contains(r.client) ? "This Mac" : r.client) }.width(min: 70, ideal: 90)
         }
+        .font(.system(size: pt(12.5)))
         .scrollContentBackground(.hidden)
         .padding(.horizontal, -10)
     }
