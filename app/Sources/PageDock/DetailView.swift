@@ -47,9 +47,9 @@ struct DetailView: View {
                 IconButton("arrow.up.forward.square", "Open in Browser (⌘O)", glass: true) { store.open(page) }
             } else {
                 Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }
-                    .buttonStyle(Pill()).help("Open in browser (⌘O)")
+                    .buttonStyle(Pill()).tip("Open in browser (⌘O)")
             }
-            IconButton("arrow.up.left.and.arrow.down.right", "Read (Return)", glass: true) { withAnimation(Motion.layout) { store.reading = true } }
+            IconButton("arrow.up.left.and.arrow.down.right", "Read (Return)", about: "Shows the page without the library.", glass: true) { withAnimation(Motion.layout) { store.reading = true } }
         }
     }
 
@@ -70,8 +70,8 @@ struct DetailView: View {
             store.patch(page, ["favorite": !page.favorite])
         }
         IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copy(page.link) }
-        IconButton("wand.and.stars", "Copy for Agent (⌥⌘C)") { store.copyForAgent(page) }
-        IconButton("qrcode", "Open on Your Phone") { showQR = true }
+        IconButton("wand.and.stars", "Copy for Agent (⌥⌘C)", about: "Copies the link and file path, so that an AI tool can edit this page.") { store.copyForAgent(page) }
+        IconButton("qrcode", "Open on Your Phone", about: "Shows a QR code to scan.") { showQR = true }
             .popover(isPresented: $showQR, arrowEdge: .bottom) { PhonePopover(page: page) }
     }
 
@@ -86,7 +86,7 @@ struct DetailView: View {
             .padding(.horizontal, ui(11, 15)).frame(height: ui(28, 32)).contentShape(Capsule())
             if on { label.capsuleGlass() } else { label }
         }
-        .buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).tip(symbolOnly ? title : "").accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var heading: some View {

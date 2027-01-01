@@ -193,14 +193,16 @@ struct Source: Identifiable {
 struct IconButton: View {
     var symbol: String
     var help: String
+    var about: String
     var color: Color
     var glass: Bool
     var action: () -> Void
     @State private var hover = false
 
-    init(_ symbol: String, _ help: String, color: Color = .ink, glass: Bool = false, action: @escaping () -> Void) {
+    init(_ symbol: String, _ help: String, about: String = "", color: Color = .ink, glass: Bool = false, action: @escaping () -> Void) {
         self.symbol = symbol
         self.help = help
+        self.about = about
         self.color = color
         self.glass = glass
         self.action = action
@@ -219,7 +221,7 @@ struct IconButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help(help)
+        .tip(help, about)
         .accessibilityLabel(help)
     }
 }
@@ -267,7 +269,7 @@ struct Segments<Value: Hashable>: View {
                     }
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain).help(title).accessibilityLabel(title)
+                .buttonStyle(.plain).tip(iconsOnly ? title : "").accessibilityLabel(title)
                 .accessibilityAddTraits(picked ? .isSelected : [])
             }
         }

@@ -73,7 +73,7 @@ struct LibraryView: View {
                     Image(systemName: "line.3.horizontal.decrease").font(.system(size: ui(12, 14))).foregroundStyle(Color.dim)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(Color.dim)
-                .help("Group pages").accessibilityLabel("Group pages")
+                .tip("Group pages").accessibilityLabel("Group pages")
             }
             .padding(.leading, ui(18, 24)).padding(.trailing, ui(16, 22)).padding(.top, ui(8, 12)).padding(.bottom, ui(4, 8))
 
@@ -186,6 +186,7 @@ private struct VaultCard: View {
             HStack(spacing: 6) {
                 Image(systemName: "folder").foregroundStyle(Color.accent)
                 Text("Pages are in the Vault").lineLimit(1)
+                    .help("Every page now has a file in this folder. To back up or move your pages, copy the folder.")
                 Spacer(minLength: 0)
                 Button("Show") {
                     NSWorkspace.shared.open(URL(filePath: state.settings.dropDir))
@@ -198,7 +199,6 @@ private struct VaultCard: View {
             .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 4)
             .background(Color.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: ui(10, 12), style: .continuous))
             .padding(.horizontal, ui(9, 12)).padding(.vertical, 4)
-            .help("Every page now has a file in this folder. To back up or move your pages, copy the folder.")
             .transition(.opacity)
         }
     }

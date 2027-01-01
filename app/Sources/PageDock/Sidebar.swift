@@ -107,6 +107,7 @@ struct Sidebar: View {
                         .rotationEffect(.degrees(isClosed ? 0 : 90)).frame(width: 18, height: ui(30, 37)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .tip(isClosed ? "Show folders" : "Hide folders")
                 .accessibilityLabel(isClosed ? "Show folders in \(c.name)" : "Hide folders in \(c.name)")
             }
         }
@@ -266,7 +267,7 @@ struct AddMenu: View {
         .menuIndicator(.hidden)
         .tint(Color.dim)
         .frame(width: ui(24, 28), height: ui(24, 28))
-        .help("Add")
+        .tip("Add", "Pages, folders and categories.")
         .accessibilityLabel("Add")
     }
 }
