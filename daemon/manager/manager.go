@@ -41,6 +41,7 @@ type Manager struct {
 	hostErr  string
 	text     map[string]string         // page id to searchable text
 	needs    map[string][]library.Need // page id to what its code uses from the internet
+	absent   map[string][]string       // page id to its own files that aren't there
 	batch    Import
 	requests []host.Request
 	activity []Activity
@@ -77,6 +78,8 @@ type PageView struct {
 	Missing bool   `json:"missing"`
 	// Online lists why the page isn't fully offline. It is empty when nothing was found.
 	Online []library.Need `json:"online"`
+	// MissingFiles lists the page's own files that it loads but that aren't there.
+	MissingFiles []string `json:"missingFiles"`
 }
 
 // Import is a group of pages that arrived through the drop folder around the same time.
@@ -106,7 +109,7 @@ func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -129,7 +132,7 @@ func Open(dir, home string) (*Manager, error) {
 	m.clean()
 	for i := range m.lib.Pages {
 		p := &m.lib.Pages[i]
-		m.text[p.ID], m.needs[p.ID] = m.readText(p), ingest.Needs(m.root(p))
+		m.setText(p)
 	}
 	host.SetHooks(host.Hooks{OnRequest: m.record, Index: m.index, Notify: m.notify, Loads: m.sawLoad})
 	m.apply()
@@ -354,7 +357,7 @@ func (m *Manager) State() State {
 		v := PageView{Page: *p, Path: l.PagePath(p), Root: m.root(p), Link: s.BaseURL + "/p/" + p.ID}
 		_, err := os.Stat(filepath.Join(v.Root, p.CurrentVersion().Entry))
 		v.Missing = err != nil
-		v.Online = m.online(p)
+		v.Online, v.MissingFiles = m.online(p), append([]string{}, m.absent[p.ID]...)
 		v.URL = "http://localhost:" + strconv.Itoa(p.Port) + "/"
 		if ip != "" {
 			v.LANURL = "http://" + ip + ":" + strconv.Itoa(p.Port) + "/"
@@ -461,6 +464,19 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 	if source == "" {
 		source = library.SourceFrom(r.SourceURL)
 	}
+	if r.PageID == "" && r.dropPath != "" && r.SourceURL != "" {
+		// An agent brought in an artifact that came from the Claude app's cache before. Keep one page.
+		m.mu.RLock()
+		for _, p := range m.lib.Pages {
+			if p.SourceURL == r.SourceURL && p.DropPath == "" && p.LinkPath == "" {
+				id, r.PageID = p.ID, p.ID
+				if p.CategoryID != "" {
+					r.CategoryID, r.FolderID = p.CategoryID, p.FolderID
+				}
+			}
+		}
+		m.mu.RUnlock()
+	}
 
 	err = m.Update(func(l *library.Library) error {
 		now := time.Now().UTC()
@@ -503,6 +519,11 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			}
 			if p.Source == "" {
 				p.Source = source
+			}
+			if r.dropPath != "" && p.CategoryID == "" && r.CategoryID != "" && p.DropPath == "" {
+				if err := l.PlacePage(p, p.Name, r.CategoryID, r.FolderID); err != nil {
+					return err
+				}
 			}
 			p.Tags = library.CleanTags(append(p.Tags, r.Tags...))
 		}
@@ -565,9 +586,9 @@ func (m *Manager) prune(p *library.Page, keep int) {
 }
 
 func (m *Manager) setText(p *library.Page) {
-	t, n := m.readText(p), ingest.Needs(m.root(p))
+	t, n, a := m.readText(p), ingest.Needs(m.root(p)), ingest.Missing(m.root(p), p.CurrentVersion().Entry)
 	m.mu.Lock()
-	m.text[p.ID], m.needs[p.ID] = t, n
+	m.text[p.ID], m.needs[p.ID], m.absent[p.ID] = t, n, a
 	m.mu.Unlock()
 }
 
@@ -849,6 +870,7 @@ func (m *Manager) Delete(fn func(*library.Library) ([]string, error)) error {
 		m.mu.Lock()
 		delete(m.text, id)
 		delete(m.needs, id)
+		delete(m.absent, id)
 		m.batch.PageIDs = slices.DeleteFunc(m.batch.PageIDs, func(b string) bool { return b == id })
 		m.mu.Unlock()
 	}

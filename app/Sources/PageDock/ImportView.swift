@@ -24,12 +24,11 @@ struct CachedArtifactsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Artifacts from the Claude app").font(.system(size: ui(16, 18), weight: .bold))
-                Text("These were opened in the Claude desktop app on this Mac. The list can include ones that others shared with you.")
-                    .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Artifacts from the Claude app").font(.system(size: ui(16, 18), weight: .semibold))
+                Text("Opened on this Mac, including ones shared with you.").foregroundStyle(Color.dim)
             }
-            list.frame(height: 300).frame(maxWidth: .infinity)
+            list.frame(height: min(280, max(110, CGFloat(found?.items.count ?? 0) * 46))).frame(maxWidth: .infinity)
                 .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             if !problem.isEmpty, found?.items.isEmpty == false {
                 Text(problem).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true)
@@ -49,7 +48,7 @@ struct CachedArtifactsView: View {
             }
         }
         .font(.system(size: ui(12, 13))).foregroundStyle(Color.ink)
-        .padding(20).frame(width: 480)
+        .padding(ui(16, 20)).frame(width: ui(430, 480))
         .task { await load() }
     }
 
@@ -73,8 +72,8 @@ struct CachedArtifactsView: View {
 
     private func row(_ item: CachedArtifacts.Item) -> some View {
         let note = switch item.state {
-        case "account": "Its content is on claude.ai. Import it with an agent to keep that too."
-        case "incomplete": "Some of its files aren't on this Mac."
+        case "account": "Content is on claude.ai, use an agent"
+        case "incomplete": "Some files are missing"
         default: ""
         }
         return Toggle(isOn: Binding(get: { picked.contains(item.id) }, set: { if $0 { picked.insert(item.id) } else { picked.remove(item.id) } })) {
@@ -82,14 +81,14 @@ struct CachedArtifactsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).fontWeight(.medium).lineLimit(1)
                     Text(item.updated.formatted(date: .abbreviated, time: .shortened) + (note.isEmpty ? "" : " · " + note))
-                        .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(2)
+                        .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if item.state == "imported" { Badge(text: "In PageDock", color: .good) }
             }
         }
         .toggleStyle(.checkbox).disabled(item.state == "imported")
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, 10).padding(.vertical, 6)
     }
 
     private func load() async {

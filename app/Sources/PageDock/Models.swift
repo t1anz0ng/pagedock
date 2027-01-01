@@ -78,6 +78,7 @@ struct Page: Decodable, Identifiable, Hashable {
     var lastOpenedAt: Date?
     var path, url, lanUrl, link, root: String
     var online: [Need]
+    var missingFiles: [String] // the page's own files that aren't there
 
     var version: PageVersion? { versions.first { $0.number == current } }
     var externals: [String] { version?.externals ?? [] }

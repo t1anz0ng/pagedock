@@ -528,6 +528,30 @@ func TestImportFromClaudeCache(t *testing.T) {
 	if err := m.ImportClaudeCache(context.Background(), []string{"https://claude.ai/artifact/gone"}); err == nil {
 		t.Fatal("a missing page was reported as imported")
 	}
+	// An incomplete page says so, until an agent brings the whole artifact in. It stays one page.
+	if err := m.ImportClaudeCache(context.Background(), []string{got["Partial"].ID}); err != nil {
+		t.Fatal(err)
+	}
+	partial := func() PageView {
+		for _, p := range m.State().Pages {
+			if p.SourceURL == got["Partial"].ID {
+				return p
+			}
+		}
+		t.Fatal("no page")
+		return PageView{}
+	}
+	before := partial()
+	if !slices.Equal(before.MissingFiles, []string{"img/a.png"}) {
+		t.Fatalf("%v", before.MissingFiles)
+	}
+	dst := filepath.Join(m.State().Settings.DropDir, "Work", "partial")
+	write(t, filepath.Join(dst, "img", "a.png"), "PNG")
+	write(t, filepath.Join(dst, "index.html"), `<title>Partial</title><meta name="pagedock:source-url" content="`+before.SourceURL+`"><img src="img/a.png">`)
+	m.Scan(context.Background(), "agent", 0)
+	if after := partial(); after.ID != before.ID || after.Current != 2 || len(after.MissingFiles) != 0 || after.Path != "/work/partial" || len(m.State().Pages) != 2 {
+		t.Fatalf("%+v", after)
+	}
 	if left, _ := filepath.Glob(filepath.Join(home, "data", "cache-*")); len(left) != 0 {
 		t.Fatalf("left behind: %v", left)
 	}

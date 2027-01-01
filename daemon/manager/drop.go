@@ -258,7 +258,10 @@ func (m *Manager) arrived(id string) {
 	if now.Sub(m.batch.Time) > importGap {
 		m.batch.PageIDs = nil
 	}
-	m.batch.Time, m.batch.PageIDs = now, append(m.batch.PageIDs, id)
+	m.batch.Time = now
+	if !slices.Contains(m.batch.PageIDs, id) {
+		m.batch.PageIDs = append(m.batch.PageIDs, id)
+	}
 }
 
 // ensurePlace turns folder names into a category and folder, adding those that are missing.
@@ -323,7 +326,8 @@ type notifyPage struct {
 	Version int    `json:"version"`
 	File    string `json:"file"`
 	// Online says what the page still needs the internet for.
-	Online []library.Need `json:"online"`
+	Online       []library.Need `json:"online"`
+	MissingFiles []string       `json:"missingFiles"`
 }
 
 // notify handles a call from an agent: read the drop folder now and report the pages' addresses.
@@ -350,7 +354,7 @@ func (m *Manager) notify(path string) any {
 			if !slices.Contains(ids, p.ID) {
 				m.note(Activity{Kind: "agent", Source: p.Source, Detail: p.DropPath, Result: "unchanged", PageID: p.ID})
 			}
-			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath), Online: p.Online})
+			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath), Online: p.Online, MissingFiles: p.MissingFiles})
 		}
 	}
 	return map[string]any{"ok": len(problems) == 0, "pages": pages, "problems": problems}

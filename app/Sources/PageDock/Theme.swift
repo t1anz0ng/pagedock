@@ -207,14 +207,15 @@ struct IconButton: View {
 /// A capsule button: blue when it is the main action, glass otherwise.
 struct Pill: ButtonStyle {
     var primary = false
+    var small = false // inside a row of settings
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
             .font(.system(size: ui(12, 13), weight: .medium)).lineLimit(1).fixedSize()
             .foregroundStyle(primary ? Color.white : .ink)
-            .padding(.horizontal, ui(11, 14))
-            .frame(height: primary ? ui(28, 34) : ui(28, 32))
+            .padding(.horizontal, small ? ui(9, 11) : ui(11, 14))
+            .frame(height: small ? ui(23, 27) : primary ? ui(28, 34) : ui(28, 32))
             .contentShape(Capsule())
         Group {
             if primary { label.background(Color.button, in: Capsule()) } else { label.capsuleGlass() }

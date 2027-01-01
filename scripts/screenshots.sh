@@ -71,10 +71,13 @@ shot() { # name, arguments for the app
     ui 'keystroke "re"'; sleep 1
     ui 'key code 125' ;;
   reading) ui 'key code 36' ;;
+  settings)
+    ui 'keystroke "," using command down'; sleep 2
+    osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1 ;;
   claude-app*)
-    if [ "$name" = claude-app ]; then press 686 531; sleep 3; open dist/PageDock.app; sleep 1; fi
-    press 835 597; sleep 2
-    if [ "$name" = claude-app-done ]; then ui 'key code 36'; sleep 4; ui 'key code 36'; sleep 2; fi ;;
+    if [ "$name" = claude-app ]; then press 755 426; sleep 3; open dist/PageDock.app; sleep 1; fi
+    press 630 426; sleep 2
+    if [ "$name" = claude-app-done ]; then press 445 420; press 445 466; ui 'key code 36'; sleep 4; ui 'key code 36'; sleep 2; fi ;;
   server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
   sleep 1
@@ -145,4 +148,15 @@ shot setup -setupSeen NO
 shot claude-app -setupSeen NO
 echo "link: $(cat "$home/link.txt")"
 shot claude-app-done -setupSeen NO
-for n in import online setup claude-app claude-app-done; do sips -s format jpeg -Z 1400 "$out/$n.png" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n"; base64 -b 4000 -i "/tmp/$n.jpg" | sed "s/^/B64 /"; done # temporary
+shot setup-comfortable -setupSeen NO -displaySize comfortable
+shot incomplete -lastPlace all -lastPage "$(id photo || true)"
+shot settings -lastPlace all
+for under in setup dialog; do # Quit must work while a sheet is open
+  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen NO; sleep 6
+  [ $under = dialog ] && press 630 426 && sleep 2
+  ui 'keystroke "q" using command down'; sleep 3
+  if pkill -x PageDock; then echo "quit under $under: still running"; else echo "quit under $under: ok"; fi; sleep 1
+done
+mv "$home" "$home-full"; mkdir "$home"; trap 'rm -rf "$home" "$home-full"' EXIT
+shot empty
+for n in setup setup-comfortable claude-app claude-app-done incomplete settings empty; do sips -s format jpeg -Z 1400 "$out/$n.png" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n"; base64 -b 4000 -i "/tmp/$n.jpg" | sed "s/^/B64 /"; done # temporary

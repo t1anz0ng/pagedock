@@ -236,8 +236,8 @@ struct EmptyLibrary: View {
     var body: some View {
         let folder = (store.state?.settings.dropDir ?? "").replacingOccurrences(of: NSHomeDirectory(), with: "~")
         VStack(spacing: ui(12, 16)) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
-            Text("No pages yet").font(.system(size: ui(20, 24), weight: .semibold))
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: ui(52, 72), height: ui(52, 72)).accessibilityHidden(true)
+            Text("No pages yet").font(.system(size: ui(16, 22), weight: .semibold))
             Text("Save an HTML file in this folder, or drop one here.\nYou can also ask your agent to save it.")
                 .font(.system(size: ui(12, 13))).lineSpacing(4).foregroundStyle(Color.dim).multilineTextAlignment(.center)
             Button { NSWorkspace.shared.open(URL(filePath: store.state?.settings.dropDir ?? "/")) } label: {
@@ -311,6 +311,8 @@ private struct PageRow: View {
                         .foregroundStyle(selected ? Color.accent : .ink)
                     if page.missing {
                         Badge(text: "Missing", color: .bad)
+                    } else if !page.missingFiles.isEmpty {
+                        Badge(text: "Incomplete", color: .bad)
                     } else if !page.enabled {
                         Badge(text: "Off")
                     } else if let news {

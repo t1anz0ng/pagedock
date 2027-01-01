@@ -125,6 +125,14 @@ private struct PreviewPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             if !page.online.isEmpty && !store.reading { OfflineNotice(page: page) }
+            if !page.missingFiles.isEmpty && !store.reading {
+                let n = page.missingFiles.count
+                Notice(symbol: "exclamationmark.triangle", color: .bad,
+                       text: "\(n == 1 ? "A file is" : "\(n) files are") missing." + (page.sourceUrl.hasPrefix("https://claude.ai/") ? " Import it with an agent to get everything." : "")) {
+                    if page.sourceUrl.hasPrefix("https://claude.ai/") { Button("Import…") { store.setupOpen = true }.buttonStyle(Pill()) }
+                }
+                .help(page.missingFiles.joined(separator: "\n"))
+            }
             if waiting {
                 Notice(symbol: "arrow.triangle.2.circlepath", color: .accent, text: "A new version is ready. Your typing was left alone.") {
                     Button("Show it") { reload += 1 }.buttonStyle(Pill())

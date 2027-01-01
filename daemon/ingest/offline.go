@@ -218,7 +218,9 @@ func (w *walker) tag(text []byte, name string, attr map[string]string, prefix st
 		case slices.Contains(rel, "modulepreload"):
 			replace("href", module)
 		case slices.Contains(rel, "icon"), slices.Contains(rel, "apple-touch-icon"):
-			replace("href", raw)
+			if external(strings.TrimSpace(attr["href"])) { // a missing icon isn't worth a warning
+				replace("href", raw)
+			}
 		}
 	case "meta":
 		if key, ok := strings.CutPrefix(strings.ToLower(attr["name"]), "pagedock:"); ok && w.meta != nil {

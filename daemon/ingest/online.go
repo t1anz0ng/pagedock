@@ -106,7 +106,7 @@ func Missing(root, entry string) []string {
 	var out []string
 	for _, ref := range w.locals {
 		u, err := url.Parse(ref)
-		if err != nil || u.Path == "" {
+		if err != nil || u.Path == "" || strings.ContainsAny(ref, "{}$<>") { // a template fills it in
 			continue
 		}
 		name := filepath.FromSlash(strings.TrimPrefix(path.Clean("/"+u.Path), "/"))

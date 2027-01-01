@@ -23,6 +23,12 @@ struct PageDockApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.regular)
+        // Otherwise Quit does nothing while a sheet is open.
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
+            }
+        }
         Task { await Store.shared.start() }
     }
 
@@ -55,11 +61,15 @@ struct MainView: View {
         .animation(Motion.popup, value: store.findOpen)
         .animation(Motion.popup, value: store.filing)
         .sheet(isPresented: $store.setupOpen, onDismiss: { Task { await store.finishSetup() } }) {
-            VStack(alignment: .trailing, spacing: 20) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Connect your AI tools").font(.system(size: ui(16, 18), weight: .semibold))
                 SetupView()
-                Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction)
+                HStack {
+                    Spacer()
+                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction)
+                }
             }
-            .padding(24).frame(width: 540)
+            .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530))
         }
         .alert(store.naming?.title ?? "", isPresented: Binding(get: { store.naming != nil }, set: { if !$0 { store.naming = nil } }), presenting: store.naming) { naming in
             TextField("Name", text: Binding(get: { store.naming?.text ?? "" }, set: { store.naming?.text = $0 }))
