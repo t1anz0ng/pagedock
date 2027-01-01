@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"hash/crc32"
 	"io"
@@ -57,6 +58,30 @@ type Artifact struct {
 	Files map[string]string
 
 	version string
+	canvas  string // the cache file with the design's and its boards' titles, if there is one
+	file    string // the board's file name in the design
+}
+
+// Title is the title of a design's board, such as "Shop · Checkout". It is empty for a page.
+func (a Artifact) Title() string {
+	if a.Board == "" || a.canvas == "" {
+		return a.Board
+	}
+	var canvas struct {
+		Title  string `json:"title"`
+		Boards map[string]struct {
+			Title string `json:"title"`
+		} `json:"boards"`
+	}
+	data, err := Read(a.canvas)
+	if err != nil || json.Unmarshal(data, &canvas) != nil {
+		return a.Board
+	}
+	board := cmp.Or(strings.TrimSpace(canvas.Boards[a.file].Title), a.Board)
+	if design := strings.TrimSpace(canvas.Title); design != "" && design != board {
+		return design + " · " + board
+	}
+	return board
 }
 
 var (
@@ -349,7 +374,8 @@ func (a Artifact) split() []Artifact {
 		if !ok || !strings.HasPrefix(name, "project/") {
 			continue
 		}
-		b := Artifact{ID: a.ID, Board: path.Base(board), Updated: a.Updated, version: a.version, Files: map[string]string{"index.html": file}}
+		b := Artifact{ID: a.ID, Board: path.Base(board), Updated: a.Updated, version: a.version, Files: map[string]string{"index.html": file},
+			canvas: a.Files["project/canvas.json"], file: strings.TrimPrefix(name, "project/")}
 		for other, f := range a.Files {
 			if rel, ok := strings.CutPrefix(other, path.Dir(name)+"/"); ok && !strings.HasSuffix(other, boardEnd) && rel != "index.html" {
 				b.Files[rel] = f

@@ -169,7 +169,7 @@ func (m *Manager) describe(a claudecache.Artifact) CachedArtifact {
 func cachedTitle(a claudecache.Artifact, info ingest.Info) string {
 	switch {
 	case a.Board != "":
-		return a.Board
+		return a.Title()
 	case info.Title != "":
 		return info.Title
 	}
