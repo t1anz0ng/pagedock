@@ -10,7 +10,9 @@ PageDock hosts HTML pages and AI artifacts on your Mac, sorted into categories a
 - **Edit categories and folders with the pencil** in the sidebar or next to the title: name, color, icon, order and place.
 - **Categories can have an emoji as their icon.** Search all of them by name, or type one.
 - **React pages in the Vault stay current.** When you edit the code, the `index.html` beside it is made again too. PageDock doesn't replace one that you changed yourself.
-- **The collapsed sidebar is narrower.**
+- **Drag the edges of the sidebar and the page list** to change their widths. Double-click an edge for the normal width.
+- **The page list has the whole window until you open a page.** Close a page with Esc in the list, or with the button at the end of its toolbar.
+- **Collapsing and expanding is animated**, and the collapsed sidebar is narrower.
 
 ### Opening it the first time
 
