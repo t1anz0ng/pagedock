@@ -52,17 +52,20 @@ Still open, so ask before you build on them:
 
 ## Working rules
 
-- Start work that doesn't depend on other work right away, in its own branch and worktree, for example `git worktree add ../pagedock-toasts -b toasts`. Don't wait for a release.
-- Work that depends on another piece starts from that piece's branch. Say so in the pull request.
+- Work on a Mac, not in the cloud: write, build and test there.
+- Each piece of work gets its own branch and worktree inside the repository, for example `git worktree add .worktree/toasts -b toasts`. Git ignores `.worktree/`. Start work that doesn't depend on other work right away, without waiting for a release.
+- When the checks below pass, put the change on `main` as one commit and push it, without force. Don't wait for a pull request or for CI, which only runs alongside. If `main` has moved, rebase and check again.
+- After that, remove the worktree and its local branch: `git worktree remove .worktree/toasts && git branch -D toasts`.
+- Work that depends on another piece starts from that piece's branch.
 - Keep changes to files that other branches also edit small.
 - Every commit has this author and committer: `t1anz0ng <3898642+t1anz0ng@users.noreply.github.com>`.
 - Commits, pull requests and release notes carry no AI attribution: no `Co-Authored-By`, no "Generated with" line and no session links.
-- Don't merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit. Someone with push access puts the finished change on `main` as one commit with the identity above, then closes the pull request.
+- Never merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit. If someone sends a pull request, put it on `main` the same way, then close it.
 - Only the branch that is being released changes `scripts/Info.plist` and `scripts/release-notes.md`. Release only when the maintainer says so.
 - This repository is public. Never commit secrets, private details, or the content of anyone's artifacts. Tests use made-up pages.
 
 ## Before you push
 
 - Run `go vet ./... && go test ./...` in `daemon`.
-- The app builds only on macOS, with `scripts/build-app.sh`. If you can't build it, CI does on each pull request and takes pictures of every screen. Look at them in both sizes and in dark mode.
+- The app builds only on macOS, with `scripts/build-app.sh`. Look at the screens you changed in both sizes and in dark mode. CI also takes pictures of every screen.
 - Never test with a real library. Start the app with `PAGEDOCK_DATA` and `PAGEDOCK_HOME` set to throwaway folders. Don't run `scripts/screenshots.sh` on a Mac that someone is using, because it takes over the screen and changes system settings.

@@ -20,7 +20,7 @@ cd daemon
 go vet ./... && go test ./...
 ```
 
-On each pull request, CI also builds the app and takes pictures of each screen with `scripts/screenshots.sh`.
+CI also builds the app and takes pictures of each screen with `scripts/screenshots.sh`. Changes don't wait for it: [AGENTS.md](AGENTS.md) says how they get onto `main`.
 The pictures in the README show its sample pages.
 
 ## Code
