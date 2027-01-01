@@ -6,8 +6,9 @@ struct SetupView: View {
     @State private var skill: SkillInfo?
     @State private var copied = "" // which copy button was pressed last
     @State private var choosing = false // artifacts from the Claude app
+    @State private var explaining = false // what Claude Code will do
 
-    private static let example = "Make a one-page HTML dashboard with sample data and save it to PageDock."
+    private static let example = "Save a sample dashboard to PageDock."
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,22 +22,30 @@ struct SetupView: View {
                 ForEach(skill?.targets ?? []) { t in
                     Toggle(t.id == "claude" ? t.name : "Other agents", isOn: Binding(get: { t.installed }, set: { set(t.id, $0) }))
                         .toggleStyle(.checkbox).fixedSize().help("\(t.name)\n\(t.path)")
-                    if t.outdated { Button("Update") { set(t.id, true) } }
                 }
-                copyIcon("skill", "Copy the skill, to paste into another agent's instructions", skill?.text)
+                if let old = skill?.targets.filter(\.outdated), !old.isEmpty {
+                    Button("Update") { Task { for t in old { if let next = await store.skill("PUT", t.id) { skill = next } } } }.help("The installed skill is from an older version of PageDock.")
+                }
+                copyButton("skill", "Copy Skill", "Copy the skill, to paste into another agent's instructions", skill?.text)
             }
             row("tray.and.arrow.down.fill", .orange, "Import", "You see a list first, and choose. Originals stay where they are.") {
-                Button("From Claude app…") { choosing = true }
+                Button("Claude app…") { choosing = true }
                     .help("Artifacts you have opened in the Claude desktop app on this Mac. No agent needed.")
                 if let link = AgentLink.claudeCode {
-                    Button("With Claude Code") { NSWorkspace.shared.open(link) }
-                        .help("Finds pages on this Mac and the artifacts in your Claude account. Claude Code opens with the prompt filled in. Press Return there to start.")
+                    Button("Claude Code…") { explaining = true }
+                        .help("Pages on this Mac, and all artifacts in your Claude account.")
+                        .alert("Import with Claude Code", isPresented: $explaining) {
+                            Button("Open Claude Code") { NSWorkspace.shared.open(link) }.keyboardShortcut(.defaultAction)
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Finds pages on this Mac, and all artifacts in your Claude account. Claude Code opens with the prompt filled in. Press Return there to start.")
+                        }
                 }
-                copyIcon("prompt", "Copy the import prompt, for another agent", skill?.migratePrompt)
+                copyButton("prompt", "Copy Prompt", "Copy the import prompt, for another agent", skill?.migratePrompt)
             }
             row("paperplane.fill", .green, "Try it", "Ask your agent this.", last: true) {
                 Text(Self.example).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.tail).help(Self.example)
-                copyIcon("example", "Copy", Self.example)
+                copyButton("example", "Copy", "Copy this request", Self.example)
             }
         }
         .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -55,19 +64,26 @@ struct SetupView: View {
             Spacer(minLength: 8)
             content()
         }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading) // a long row must not widen the window
         .padding(.horizontal, 10).frame(height: ui(39, 47))
         .overlay(alignment: .bottom) { if !last { Color.line.frame(height: 1).padding(.leading, 36) } }
     }
 
-    private func copyIcon(_ id: String, _ help: String, _ text: String?) -> some View {
-        IconButton(copied == id ? "checkmark" : "doc.on.doc", copied == id ? "Copied" : help, color: copied == id ? .good : .dim) {
+    private func copyButton(_ id: String, _ title: String, _ help: String, _ text: String?) -> some View {
+        Button {
             store.copy(text ?? "")
             copied = id
             Task {
                 try? await Task.sleep(for: .seconds(2.6))
                 if copied == id { copied = "" }
             }
+        } label: {
+            ZStack { // the button keeps its width when the text changes
+                Text(title).opacity(copied == id ? 0 : 1)
+                Text("Copied").foregroundStyle(Color.good).opacity(copied == id ? 1 : 0)
+            }
         }
+        .help(help)
         .disabled(text == nil)
     }
 

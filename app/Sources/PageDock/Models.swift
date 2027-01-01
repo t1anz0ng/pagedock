@@ -125,14 +125,16 @@ struct PublishResult: Decodable {
     var state: LibraryState
 }
 
-/// Artifacts found in the Claude desktop app's cache.
+/// Artifacts found in the Claude desktop app's cache so far. The list is complete when `done` is true.
 struct CachedArtifacts: Decodable {
     struct Item: Decodable, Identifiable {
         var id, title, state: String
         var updated: Date
     }
     var items: [Item]
-    var unread: Int
+    var unread, checked, total: Int
+    var done: Bool
+    var error: String
 }
 
 struct SkillInfo: Decodable {

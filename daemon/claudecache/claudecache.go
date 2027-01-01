@@ -5,12 +5,15 @@ package claudecache
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
+	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"hash/crc32"
 	"io"
+	"io/fs"
 	"maps"
 	"math/big"
 	"net/url"
@@ -21,6 +24,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -90,42 +95,210 @@ func short(id string) string {
 	return string(out)
 }
 
-// Find lists the artifacts in a cache folder, newest first. It reads the key of every entry,
-// and nothing else of entries that aren't artifacts.
-func Find(dir string) ([]Artifact, error) {
-	list, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
+// entry is what the key of one cache file says. Only entries that belong to an artifact are kept.
+type entry struct {
+	id, version, name string // name is empty when the file doesn't belong to an artifact
+	blob              bool
+	file              string
+}
+
+// stamp tells whether a cache file is still the one that was checked before.
+type stamp struct {
+	size int64
+	mod  int64
+}
+
+// Scanner looks for artifacts. It remembers which files it has checked, by their cache name,
+// size and date, so that looking again is quick. It keeps nothing about files that aren't artifacts.
+type Scanner struct {
+	mu      sync.Mutex
+	checked map[string]stamp
+	found   map[string]entry
+}
+
+// Progress is how far a scan is.
+type Progress struct {
+	Checked, Total int
+	Artifacts      []Artifact // found so far, newest first
+}
+
+// readers is how many files are read at the same time.
+const readers = 8
+
+// Scan goes through the cache folders and calls report now and then, and once at the end.
+// It stops when ctx ends. Folders that don't exist are left out; if all are missing, or none
+// could be read, it returns an error.
+func (s *Scanner) Scan(ctx context.Context, dirs []string, report func(Progress)) error {
+	var files []string
+	var problem error
+	seen := false
+	for _, dir := range dirs {
+		f, err := os.Open(dir)
+		if err == nil {
+			var names []string
+			names, err = f.Readdirnames(-1)
+			_ = f.Close()
+			for _, n := range names {
+				if entryName.MatchString(n) {
+					files = append(files, filepath.Join(dir, n))
+				}
+			}
+		}
+		if err == nil {
+			seen = true
+		} else if problem == nil || errors.Is(problem, fs.ErrNotExist) {
+			problem = err
+		}
 	}
+	if !seen {
+		return problem
+	}
+	s.mu.Lock()
+	if s.checked == nil {
+		s.checked, s.found = map[string]stamp{}, map[string]entry{}
+	}
+	before, known := s.checked, s.found
+	s.mu.Unlock()
+
+	var done atomic.Int64
+	var denied atomic.Bool
+	stamps, entries := make([]stamp, len(files)), make([]entry, len(files)) // one slot for each file, so no locks
+	ready := make([]atomic.Bool, len(files))
+	finish := func(i int) { ready[i].Store(true); done.Add(1) }
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		// Files that were checked before need no reading.
+		todo := make([]bool, len(files))
+		parallel(ctx, len(files), func(i int, _ []byte) {
+			stamps[i] = look(files[i])
+			if old, ok := before[files[i]]; ok && old == stamps[i] {
+				entries[i] = known[files[i]]
+			} else if stamps[i].mod != 0 {
+				todo[i] = true
+				return
+			}
+			finish(i)
+		})
+		// The newest come first, because that is where artifacts are most likely.
+		var order []int
+		for i, t := range todo {
+			if t {
+				order = append(order, i)
+			}
+		}
+		slices.SortFunc(order, func(a, b int) int { return cmp.Compare(stamps[b].mod, stamps[a].mod) })
+		parallel(ctx, len(order), func(n int, buf []byte) {
+			i := order[n]
+			key, err := readKey(files[i], buf)
+			if errors.Is(err, fs.ErrPermission) {
+				denied.Store(true)
+				stamps[i] = stamp{} // worth another try next time
+			} else if err == nil {
+				entries[i] = parse(key, files[i])
+			}
+			finish(i)
+		})
+	}()
+	list := func() []Artifact {
+		var all []entry
+		for i := range files {
+			if ready[i].Load() && entries[i].name != "" {
+				all = append(all, entries[i])
+			}
+		}
+		return group(all)
+	}
+	tick := time.NewTicker(200 * time.Millisecond)
+	defer tick.Stop()
+	for running := true; running; {
+		select {
+		case <-finished:
+			running = false
+		case <-tick.C:
+			report(Progress{Checked: int(done.Load()), Total: len(files), Artifacts: list()})
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	checked, found := make(map[string]stamp, len(files)), map[string]entry{}
+	for i, f := range files {
+		if stamps[i].mod != 0 {
+			checked[f] = stamps[i]
+		}
+		if entries[i].name != "" {
+			found[f] = entries[i]
+		}
+	}
+	s.mu.Lock()
+	s.checked, s.found = checked, found
+	s.mu.Unlock()
+	out := list()
+	if len(out) == 0 && denied.Load() {
+		return fs.ErrPermission
+	}
+	report(Progress{Checked: len(files), Total: len(files), Artifacts: out})
+	return nil
+}
+
+// parallel calls work for 0 to n-1, several at a time, until ctx ends.
+func parallel(ctx context.Context, n int, work func(i int, buf []byte)) {
+	var next atomic.Int64
+	var all sync.WaitGroup
+	for range readers {
+		all.Go(func() {
+			buf := make([]byte, 1024)
+			for ctx.Err() == nil {
+				i := int(next.Add(1)) - 1
+				if i >= n {
+					return
+				}
+				work(i, buf)
+			}
+		})
+	}
+	all.Wait()
+}
+
+// look returns a file's size and date, or nothing if it isn't there any more.
+func look(file string) stamp {
+	st, err := os.Lstat(file)
+	if err != nil || !st.Mode().IsRegular() {
+		return stamp{}
+	}
+	return stamp{st.Size(), st.ModTime().UnixNano()}
+}
+
+func parse(key, file string) entry {
+	m := pageKey.FindStringSubmatch(key)
+	if m == nil {
+		return entry{}
+	}
+	if m[4] != "" {
+		return entry{id: m[1], name: m[4], blob: true, file: file}
+	}
+	name, err := url.PathUnescape(m[3])
+	if err != nil || !filepath.IsLocal(name) || path.Clean(name) != name {
+		return entry{}
+	}
+	return entry{id: m[1], version: m[2], name: name, file: file}
+}
+
+// group puts the files of each artifact's newest version together.
+func group(all []entry) []Artifact {
 	found := map[string]Artifact{}
 	blobs := map[string]map[string]string{} // uploads belong to every version
-	var denied error
-	for _, e := range list {
-		if !entryName.MatchString(e.Name()) || !e.Type().IsRegular() {
-			continue
-		}
-		file := filepath.Join(dir, e.Name())
-		key, err := readKey(file)
-		if errors.Is(err, os.ErrPermission) {
-			denied = err
-		}
-		m := pageKey.FindStringSubmatch(key)
-		if err != nil || m == nil {
-			continue
-		}
-		if m[4] != "" {
-			if blobs[m[1]] == nil {
-				blobs[m[1]] = map[string]string{}
+	for _, e := range all {
+		if e.blob {
+			if blobs[e.id] == nil {
+				blobs[e.id] = map[string]string{}
 			}
-			blobs[m[1]][m[4]] = file
+			blobs[e.id][e.name] = e.file
 			continue
 		}
-		name, err := url.PathUnescape(m[3])
-		if err != nil || !filepath.IsLocal(name) || path.Clean(name) != name {
-			continue
-		}
-		a := Artifact{ID: m[1], version: m[2], Files: map[string]string{}}
-		if s := seconds.FindString(m[2]); s != "" {
+		a := Artifact{ID: e.id, version: e.version, Files: map[string]string{}}
+		if s := seconds.FindString(e.version); s != "" {
 			n, _ := strconv.ParseInt(s, 10, 64)
 			a.Updated = time.Unix(n, 0).UTC()
 		}
@@ -136,7 +309,7 @@ func Find(dir string) ([]Artifact, error) {
 		if ok && old.version == a.version {
 			a = old
 		}
-		a.Files[name] = file
+		a.Files[e.name] = e.file
 		found[a.ID] = a
 	}
 	out := []Artifact{}
@@ -152,10 +325,12 @@ func Find(dir string) ([]Artifact, error) {
 		}
 		return strings.Compare(a.Address(), b.Address())
 	})
-	if len(out) == 0 && denied != nil {
-		return nil, denied
-	}
-	return out, nil
+	return out
+}
+
+// Stamp changes when the artifact does, or when more of its files are found.
+func (a Artifact) Stamp() string {
+	return a.Address() + " " + a.version + " " + strconv.Itoa(len(a.Files))
 }
 
 const (
@@ -188,13 +363,18 @@ func (a Artifact) split() []Artifact {
 	return out
 }
 
-func readKey(file string) (string, error) {
+// readKey reads only the header and the key, normally with a single read into buf.
+func readKey(file string, buf []byte) (string, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	return keyFrom(f)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return "", err
+	}
+	return keyFrom(io.MultiReader(bytes.NewReader(buf[:n]), f))
 }
 
 func keyFrom(r io.Reader) (string, error) {

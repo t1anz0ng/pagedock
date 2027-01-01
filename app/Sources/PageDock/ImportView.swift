@@ -19,14 +19,19 @@ struct CachedArtifactsView: View {
     @State private var found: CachedArtifacts?
     @State private var problem = ""
     @State private var picked: Set<String> = []
+    @State private var offered: Set<String> = [] // ticked once already, so unticking holds
+    @State private var slow = false
     @State private var done = 0 // pages handled so far while importing
     @State private var working = false
+
+    private var looking: Bool { found?.done != true && problem.isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Artifacts from the Claude app").font(.system(size: ui(16, 18), weight: .semibold))
-                Text("Opened on this Mac, including ones shared with you.").foregroundStyle(Color.dim)
+                Text("Only the ones opened on this Mac. For everything in your account, use Claude Code instead.")
+                    .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
             }
             list.frame(height: min(280, max(110, CGFloat(found?.items.count ?? 0) * 46))).frame(maxWidth: .infinity)
                 .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -34,7 +39,14 @@ struct CachedArtifactsView: View {
                 Text(problem).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                if let n = found?.unread, n > 0 {
+                if looking {
+                    ProgressView().controlSize(.small)
+                    if let f = found, f.total > 0 {
+                        Text("Checked \(f.checked.formatted()) of \(f.total.formatted()) files").monospacedDigit().foregroundStyle(Color.dim)
+                    } else {
+                        Text("Looking through Claude's files…").foregroundStyle(Color.dim)
+                    }
+                } else if let n = found?.unread, n > 0 {
                     Text("\(n) more couldn't be read.").font(.system(size: ui(11, 12))).foregroundStyle(Color.dim)
                 }
                 Spacer()
@@ -44,7 +56,7 @@ struct CachedArtifactsView: View {
                 }
                 Button("Cancel") { dismiss() }.buttonStyle(Pill()).keyboardShortcut(.cancelAction)
                 Button(picked.isEmpty ? "Import" : "Import \(picked.count)") { bringIn() }
-                    .buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction).disabled(picked.isEmpty || working)
+                    .buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction).disabled(picked.isEmpty || working || looking)
             }
         }
         .font(.system(size: ui(12, 13))).foregroundStyle(Color.ink)
@@ -62,8 +74,11 @@ struct CachedArtifactsView: View {
                     }
                 }
             }
-        } else if found == nil && problem.isEmpty {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if looking {
+            Text(slow && (found?.checked ?? 0) == 0
+                ? "This is taking long. macOS may be asking whether PageDock can read Claude's files. Look for its window and choose Allow."
+                : "Artifacts show up here as they are found.")
+                .foregroundStyle(Color.dim).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Text(problem.isEmpty ? "Nothing here yet. Open an artifact in the Claude desktop app, then come back." : problem)
                 .foregroundStyle(Color.dim).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -73,7 +88,7 @@ struct CachedArtifactsView: View {
     private func row(_ item: CachedArtifacts.Item) -> some View {
         let note = switch item.state {
         case "account": "Content is on claude.ai, use an agent"
-        case "incomplete": "Some files are missing"
+        case "incomplete" where !looking: "Some files are missing"
         default: ""
         }
         return Toggle(isOn: Binding(get: { picked.contains(item.id) }, set: { if $0 { picked.insert(item.id) } else { picked.remove(item.id) } })) {
@@ -92,12 +107,21 @@ struct CachedArtifactsView: View {
     }
 
     private func load() async {
+        found?.done = false
+        slow = false
+        let timer = Task { try await Task.sleep(for: .seconds(5)); slow = true }
+        defer { timer.cancel() }
         do {
-            let list = try await store.cachedArtifacts()
-            found = list
-            picked = Set(list.items.filter { $0.state == "ready" }.map(\.id))
+            try await store.cachedArtifacts { list in
+                found = list
+                let ready = Set(list.items.filter { $0.state == "ready" }.map(\.id))
+                picked.formUnion(ready.subtracting(offered))
+                offered.formUnion(ready)
+                if !list.error.isEmpty { problem = list.error }
+            }
+            if found?.done != true { problem = "The search stopped early. Close this window and try again." }
         } catch {
-            problem = error.localizedDescription
+            if !Task.isCancelled { problem = error.localizedDescription }
         }
     }
 
@@ -115,7 +139,13 @@ struct CachedArtifactsView: View {
                 done += 1
             }
             working = false
-            if problem.isEmpty { dismiss() } else { await load() }
+            if problem.isEmpty { dismiss(); return }
+            let failed = problem
+            picked = []
+            offered = []
+            problem = ""
+            await load()
+            if problem.isEmpty { problem = failed }
         }
     }
 }
