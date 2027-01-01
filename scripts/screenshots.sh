@@ -34,12 +34,12 @@ PY
 page "Work/Reports/sales.html" "Quarterly sales" "Sample data, October to December" claude "sales, dashboard" "#1f4fc4" "#7fb0ff" chart
 page "Work/Reports/funnel.html" "Signup funnel" "Sample data by week" chatgpt "growth" "#10644c" "#62cfa6" chart
 page "Work/roadmap.html" "Roadmap 2027" "Themes for the year" gemini "planning" "#5a35b8" "#b79bff" cards
-page "学习/物理/wave.html" "波的干涉演示" "两个波源" claude "物理, 演示" "#a84a2b" "#ffb896" waves
-page "学习/flashcards.html" "Flashcards" "Forty words a day" kimi "" "#25344f" "#8fa9d6" cards
+page "Study/Physics/wave.html" "Wave patterns" "Two sources, one pond" claude "physics, demo" "#a84a2b" "#ffb896" waves
+page "Study/flashcards.html" "Flashcards" "Forty words a day" kimi "" "#25344f" "#8fa9d6" cards
 page "Travel/trip.html" "Autumn on foot" "Four days in the hills" claude "trip" "#b4532a" "#3f6b57" hills
 page "Games/tiles.html" "Tile puzzle" "Clear the board" cursor "game" "#23252b" "#f0913a" grid
 page "note.html" "Untitled experiment" "First draft" "" "" "#5f6773" "#b9c2cf" grid
-touch -t "$(date -v-1d +%Y%m%d1830)" "$home/PageDock/Work/roadmap.html" "$home/PageDock/学习/flashcards.html"
+touch -t "$(date -v-1d +%Y%m%d1830)" "$home/PageDock/Work/roadmap.html" "$home/PageDock/Study/flashcards.html"
 touch -t "$(date -v-4d +%Y%m%d1110)" "$home/PageDock/Games/tiles.html"
 
 ui() { osascript -e "tell application \"System Events\" to $1"; }
@@ -180,7 +180,7 @@ import gzip, hashlib, json, os, struct, sys, zlib
 os.makedirs(sys.argv[1])
 pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Spring launch campaign · Photo wall</title><img src="a.png">']
 files = [(i, "index.html", page) for i, page in enumerate(pages)]
-for i, design, boards in (3, "Coffee shop redesign: warm and quiet or bright and bold", ["Home", "Menu", "Checkout"]), (4, "旅行手帐", ["封面", "行程"]):
+for i, design, boards in (3, "Coffee shop redesign: warm and quiet or bright and bold", ["Home", "Menu", "Checkout"]), (4, "Travel journal", ["Cover", "Itinerary"]):
     files += [(i, f"project/{n}.dc.html", f"<h1>{b}</h1>") for n, b in enumerate(boards)]
     files.append((i, "project/canvas.json", json.dumps({"title": design, "boards": {f"{n}.dc.html": {"title": b} for n, b in enumerate(boards)}})))
 files += [(i + 5, "index.html", f"<title>{t}</title><h1>{t}</h1>") for i, t in enumerate(["Reading list", "Budget planner", "Garden plan", "Weekly menu", "Chess clock"])]

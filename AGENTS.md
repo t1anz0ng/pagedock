@@ -43,7 +43,8 @@ The reasons are in [docs/architecture.md](docs/architecture.md#decisions).
 - The Claude app's cache is read only when the person asks, read-only, and only for artifacts. Never log what else is in it.
 - Pages are open to this Mac only until the person turns sharing on.
 - Changes show at once while the app is active. In the background PageDock slows down after 5 minutes without changes.
-- The interface is in English, and Compact by default. Shorten a label before you widen a window.
+- The interface, samples and pictures are in English only.
+- The interface is Compact by default. Shorten a label before you widen a window.
 - Settings is one page inside the main window, with Activity at the bottom. No tabs and no window of its own.
 
 Still open, so ask before you build on them:
