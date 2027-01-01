@@ -14,7 +14,7 @@ struct SettingsView: View {
             SetupView(importing: $importing).padding(20).tabItem { Label("AI Tools", systemImage: "wand.and.stars") }.tag("tools")
             ActivityView().tabItem { Label("Activity", systemImage: "waveform.path.ecg") }.tag("activity")
         }
-        .frame(width: 510)
+        .frame(width: tab == "activity" ? 620 : 510)
     }
 
     @ViewBuilder private var general: some View {

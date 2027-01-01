@@ -28,7 +28,7 @@ struct ActivityView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in content(now: context.date) }
-            .padding(20).frame(height: ui(480, 540))
+            .padding(.horizontal, 20).padding(.vertical, 18).frame(height: ui(460, 510))
             .foregroundStyle(Color.ink)
     }
 
@@ -39,25 +39,34 @@ struct ActivityView: View {
         let more = requests.count >= 500 ? "+" : ""
         let average = requests.isEmpty ? 0 : requests.reduce(0) { $0 + $1.millis } / Double(requests.count)
         return VStack(alignment: .leading, spacing: 0) {
-            if let s = store.state { server(s, now) }
-            heading("Last hour").padding(.top, ui(14, 16)).padding(.bottom, 8)
-            HStack(spacing: 16) {
-                Metric(title: "Agent notices", value: String(store.activity.filter { $0.kind == "agent" && $0.time > hour }.count),
-                       times: store.activity.filter { $0.kind == "agent" }.map { ($0.time, 1) }, now: now, color: Color(light: 0x2F7DE1, dark: 0x5B9DF5))
-                Metric(title: "File events", value: String(store.activity.filter { $0.kind == "file" && $0.time > hour }.count),
-                       times: store.activity.filter { $0.kind == "file" }.map { ($0.time, 1) }, now: now, color: Color(light: 0x1F9D72, dark: 0x3DBB8E))
-                Metric(title: "Requests", value: "\(requests.count)\(more)", times: requests.map { ($0.time, 1) }, now: now, color: Color(light: 0x8A63D2, dark: 0xA685E6))
-                Metric(title: "Avg. response", value: requests.isEmpty ? "–" : "\(average.formatted(.number.precision(.fractionLength(average < 10 ? 1 : 0)))) ms",
-                       times: requests.map { ($0.time, $0.millis) }, now: now, color: Color(light: 0x6B7A90, dark: 0x93A1B5), average: true)
+            if let s = store.state {
+                server(s, now).frame(height: 32)
+                let folder = s.settings.dropDir.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                HStack(spacing: 16) {
+                    heading("Last hour")
+                    Spacer()
+                    Text("Watching \(folder)").foregroundStyle(Color.dim).lineLimit(1).truncationMode(.middle).help(folder)
+                }
+                .font(.system(size: ui(12, 13))).padding(.top, 8).padding(.bottom, 8)
             }
+            HStack(spacing: 16) {
+                Metric(title: "Agent notifications", value: String(store.activity.filter { $0.kind == "agent" && $0.time > hour }.count),
+                       times: store.activity.filter { $0.kind == "agent" }.map { ($0.time, 1) }, now: now, color: Color(light: 0x327DEE, dark: 0x5B9DF5))
+                Metric(title: "File events", value: String(store.activity.filter { $0.kind == "file" && $0.time > hour }.count),
+                       times: store.activity.filter { $0.kind == "file" }.map { ($0.time, 1) }, now: now, color: Color(light: 0x21A382, dark: 0x3DBB8E))
+                Metric(title: "Requests", value: "\(requests.count)\(more)", times: requests.map { ($0.time, 1) }, now: now, color: Color(light: 0x8E70CE, dark: 0xA685E6))
+                Metric(title: "Avg. response", value: requests.isEmpty ? "–" : "\(average.formatted(.number.precision(.fractionLength(average < 10 ? 1 : 0)))) ms",
+                       times: requests.map { ($0.time, $0.millis) }, now: now, color: Color(light: 0x758AA5, dark: 0x93A1B5), average: true)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12).background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             HStack {
-                heading("Events")
+                heading("Recent events")
                 Spacer()
                 Segments(label: "Show", value: $filter, options: [
                     ("all", "All", ""), ("agent", "Agent", ""), ("file", "File", ""), ("request", "Request", ""), ("server", "Server", ""), ("errors", "Errors", ""),
                 ])
             }
-            .padding(.top, ui(16, 18)).padding(.bottom, 8)
+            .padding(.top, 12).padding(.bottom, 8)
             table
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -69,20 +78,29 @@ struct ActivityView: View {
 
     private func server(_ s: LibraryState, _ now: Date) -> some View {
         let status = ServerStatus(s)
-        var parts = ["Server \(status.name.lowercased())", "localhost:\(s.settings.port)", s.settings.lan ? "Local network" : "This Mac only"]
-        if let start = s.startedAt {
+        var parts = ["Server \(status.name.lowercased())"]
+        if status == .failed {
+            parts.append(s.error)
+        } else {
+            parts += [s.settings.lan ? "Local network" : "This Mac", "localhost:\(s.settings.port)"]
+        }
+        if status == .running, let start = s.startedAt {
             let seconds = max(now.timeIntervalSince(start), 60)
             parts.append("Up for " + Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2)))
         }
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 7) {
-                status.dot
-                Text(parts.joined(separator: "  ·  "))
+        let text = parts.joined(separator: "  ·  ")
+        return HStack(spacing: 7) {
+            status.dot
+            Text(text).lineLimit(1).help(text)
+            Spacer()
+            if status == .stopped {
+                Button("Start") { store.send("PATCH", "settings", ["hosting": true]) }
+            } else if status == .failed {
+                Button("Use another port") { store.send("PATCH", "settings", ["nextPort": true]) }
+                Button("Retry") { store.send("POST", "retry") }
             }
-            Text("Watching " + s.settings.dropDir.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                .foregroundStyle(Color.dim).truncationMode(.middle).padding(.leading, 14)
         }
-        .font(.system(size: ui(12, 13))).lineLimit(1)
+        .font(.system(size: ui(12, 13))).buttonStyle(Pill(small: true))
     }
 
     private var table: some View {
@@ -90,7 +108,7 @@ struct ActivityView: View {
         return VStack(spacing: 0) {
             line("Time", "Type", "Source", "Details", "Result").foregroundStyle(Color.dim)
             if rows.isEmpty {
-                Text(filter == "errors" ? "No errors" : "Nothing yet").foregroundStyle(Color.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(store.requests.isEmpty && store.activity.isEmpty ? "No events yet" : "No matching events").foregroundStyle(Color.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -104,20 +122,20 @@ struct ActivityView: View {
                 }
             }
         }
-        .font(.system(size: ui(11, 12)))
-        .padding(.horizontal, 10)
-        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .font(.system(size: ui(12, 13)))
+        .padding(.horizontal, 14)
+        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
     private func line(_ time: String, _ kind: String, _ source: String, _ detail: String, _ result: String, tint: Color? = nil) -> some View {
         HStack(spacing: 8) {
-            Text(time).monospacedDigit().frame(width: ui(70, 76), alignment: .leading)
-            Text(kind).frame(width: ui(46, 50), alignment: .leading)
-            Text(source).frame(width: ui(70, 76), alignment: .leading)
+            Text(time).monospacedDigit().frame(width: ui(76, 84), alignment: .leading)
+            Text(kind).frame(width: 72, alignment: .leading)
+            Text(source).frame(width: 100, alignment: .leading)
             Text(verbatim: detail).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).help(tint == nil ? "" : detail)
-            Text(result).monospacedDigit().foregroundStyle(tint ?? .dim)
+            Text(result).monospacedDigit().foregroundStyle(tint ?? .dim).frame(width: 76, alignment: .trailing)
         }
-        .lineLimit(1).frame(height: ui(26, 30))
+        .lineLimit(1).frame(height: tint == nil ? 30 : ui(40, 46))
     }
 }
 
@@ -158,11 +176,11 @@ private struct Metric: View {
         let pick = hovered.flatMap { bars.indices.contains($0) ? $0 : nil }
         VStack(alignment: .leading, spacing: 2) {
             Text(pick.map { now.addingTimeInterval(Double($0 - 29) * 120).formatted(date: .omitted, time: .shortened) } ?? title)
-                .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1)
+                .font(.system(size: ui(12, 13))).foregroundStyle(Color.dim).lineLimit(1)
             Text(pick.map { average ? "\(bars[$0].formatted(.number.precision(.fractionLength(1)))) ms" : String(Int(bars[$0])) } ?? value)
-                .font(.system(size: ui(17, 20), weight: .semibold)).monospacedDigit().lineLimit(1)
+                .font(.system(size: ui(20, 24), weight: .semibold)).monospacedDigit().lineLimit(1)
             Chart(Array(bars.enumerated()), id: \.offset) { i, v in
-                BarMark(x: .value("Time", i), y: .value(title, max(v, 0)), width: .fixed(2))
+                BarMark(x: .value("Time", i), y: .value(title, max(v, 0)), width: .fixed(3))
                     .foregroundStyle(color.opacity(pick == nil || pick == i ? 1 : 0.4))
                     .clipShape(Capsule())
             }
@@ -170,7 +188,7 @@ private struct Metric: View {
             .chartXScale(domain: -0.5...29.5)
             .chartYScale(domain: 0...max(bars.max() ?? 0, average ? 1 : 3))
             .chartXSelection(value: $hovered)
-            .frame(height: ui(26, 32))
+            .frame(height: 32)
             .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
             .accessibilityHidden(true)
         }

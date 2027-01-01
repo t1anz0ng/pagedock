@@ -326,7 +326,7 @@ struct ServerPopover: View {
                 .font(.system(size: 12)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.bad.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            ActivityButton(title: "Show Activity").buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
+            ActivityButton(title: "Show activity").buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
         }
         .padding(16).frame(width: 234)
     }

@@ -105,7 +105,7 @@ shot() { # name, arguments for the app
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1 ;;
   server-activity) # from the server's popover to Activity
     osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}'; sleep 2
-    osascript -e 'tell application "System Events" to tell process "PageDock"' -e 'repeat with e in (entire contents of window 1)' -e 'try' -e 'if role of e is "AXButton" and (name of e is "Show Activity" or description of e is "Show Activity") then' -e 'click e' -e 'return "opened from the server"' -e 'end if' -e 'end try' -e 'end repeat' -e 'return "no Show Activity button"' -e 'end tell' || true
+    osascript -e 'tell application "System Events" to tell process "PageDock"' -e 'repeat with e in (entire contents of window 1)' -e 'try' -e 'if role of e is "AXButton" and (name of e is "Show activity" or description of e is "Show activity") then' -e 'click e' -e 'return "opened from the server"' -e 'end if' -e 'end try' -e 'end repeat' -e 'return "no Show activity button"' -e 'end tell' || true
     sleep 1 ;;
   setup-import*)
     if [ "$name" = setup-import ]; then press 290 145; sleep 2; screencapture -x "$out/claude-code.png"; ui 'key code 36'; sleep 3; open dist/PageDock.app; sleep 1; fi
