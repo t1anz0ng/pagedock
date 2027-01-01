@@ -47,7 +47,7 @@ ui() { osascript -e "tell application \"System Events\" to $1"; }
 windows="library quick-open activity dark import online" # pictures of the window alone
 
 shot() { # name, arguments for the app
-  [[ " setup claude-app claude-app-done " == *" $1 "* ]] || return 0 # temporary
+  [[ " first-run import setup claude-app claude-app-done " == *" $1 "* ]] || return 0 # temporary
   local name=$1; shift
   open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
   sleep 7
