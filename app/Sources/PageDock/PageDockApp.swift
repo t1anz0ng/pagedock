@@ -84,7 +84,7 @@ struct MainView: View {
         .ignoresSafeArea()
         // Clicks don't reach what is behind the palette. A notice stays above it, so the palette isn't modal.
         .accessibilityElement(children: store.findOpen || store.filing != nil ? .ignore : .contain).accessibilityHidden(store.findOpen || store.filing != nil)
-        .background(WindowButtons(barHeight: ui(52, 64)))
+        .background(WindowButtons(barHeight: ui(52, 64), tight: sidebarHidden && (!store.reading || store.showsSettings)))
         .overlay {
             if store.findOpen { QuickFind() }
             if let page = store.filing { PlacePicker(page: page) }
@@ -153,8 +153,11 @@ struct WindowButtons: NSViewRepresentable {
     /// Space to leave for the buttons at the left of a bar.
     static let width: CGFloat = 84
     var barHeight: CGFloat
+    /// Above the strip of icons the buttons are closer together and nearer the edge.
+    var tight: Bool
 
     final class Finder: NSView {
+        var tight = false { didSet { if tight != oldValue { place(moving: !Motion.reduced) } } }
         var barHeight: CGFloat = 52 { didSet { place() } }
         private var watching: [NSObjectProtocol] = []
 
@@ -170,20 +173,28 @@ struct WindowButtons: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.place() }
         }
 
-        private func place() {
+        private func place(moving: Bool = false) {
             guard let window, !window.styleMask.contains(.fullScreen),
                   let close = window.standardWindowButton(.closeButton), let bar = close.superview, let container = bar.superview else { return }
             container.frame = NSRect(x: 0, y: window.frame.height - barHeight, width: container.frame.width, height: barHeight)
             bar.frame.size.height = barHeight
             for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
                 guard let button = window.standardWindowButton(kind) else { continue }
-                button.setFrameOrigin(NSPoint(x: 18 + CGFloat(i) * 20, y: (barHeight - button.frame.height) / 2))
+                let origin = NSPoint(x: tight ? 7 + CGFloat(i) * 18 : 18 + CGFloat(i) * 20, y: (barHeight - button.frame.height) / 2)
+                if moving {
+                    NSAnimationContext.runAnimationGroup { $0.duration = 0.24; button.animator().setFrameOrigin(origin) }
+                } else {
+                    button.setFrameOrigin(origin)
+                }
             }
         }
     }
 
     func makeNSView(context: Context) -> Finder { Finder() }
-    func updateNSView(_ view: Finder, context: Context) { view.barHeight = barHeight }
+    func updateNSView(_ view: Finder, context: Context) {
+        view.barHeight = barHeight
+        view.tight = tight
+    }
 }
 
 struct PageCommands: Commands {

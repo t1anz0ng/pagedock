@@ -6,8 +6,8 @@ struct Sidebar: View {
     @AppStorage("closedCategories") private var closed = ""
     @AppStorage("sidebarHidden") private var narrow = false
 
-    /// The strip has the window's buttons in its middle, above the icons.
-    static func width(narrow: Bool) -> CGFloat { narrow ? 90 : ui(196, 224) }
+    /// The strip is only as wide as the window's buttons above the icons, which move together for it.
+    static func width(narrow: Bool) -> CGFloat { narrow ? 64 : ui(196, 224) }
 
     private var closedIDs: Set<String> { Set(closed.split(separator: ",").map(String.init)) }
 
@@ -229,7 +229,7 @@ private struct SidebarRow<Icon: View>: View {
         .foregroundStyle(selected ? Color.accent : .ink)
         .padding(.leading, narrow ? 0 : depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
         .padding(.trailing, narrow ? 0 : ui(10, 12))
-        .frame(width: narrow ? ui(44, 48) : nil, height: depth > 0 ? ui(27, 32) : ui(30, 37))
+        .frame(width: narrow ? ui(40, 44) : nil, height: depth > 0 ? ui(27, 32) : ui(30, 37))
         .background { SidebarHighlight(selected: selected, hover: hover, targeted: targeted) }
         .contentShape(Rectangle())
         .onTapGesture { store.go(place) }
@@ -285,7 +285,7 @@ private struct SettingsRow: View {
                 }
             }
             .foregroundStyle(selected ? Color.accent : .ink)
-            .padding(.horizontal, narrow ? 0 : ui(8, 10)).frame(width: narrow ? ui(44, 48) : nil, height: ui(28, 32))
+            .padding(.horizontal, narrow ? 0 : ui(8, 10)).frame(width: narrow ? ui(40, 44) : nil, height: ui(28, 32))
             .background { SidebarHighlight(selected: selected, hover: hover) }
             .contentShape(Rectangle())
         }
@@ -368,7 +368,7 @@ private struct ServerRow: View {
                     }
                 }
                 .foregroundStyle(status == .failed ? Color.bad : .dim)
-                .frame(width: narrow ? ui(44, 48) : nil, height: ui(26, 29)).contentShape(Rectangle())
+                .frame(width: narrow ? ui(40, 44) : nil, height: ui(26, 29)).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .tip(narrow ? "Server · \(status.name)" : "", beside: true)
