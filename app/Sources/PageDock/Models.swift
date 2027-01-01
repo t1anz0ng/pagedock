@@ -176,7 +176,7 @@ struct CachedArtifacts: Decodable {
 struct SkillInfo: Decodable {
     struct Target: Decodable, Identifiable {
         var id, name, path: String
-        var detected, installed, outdated: Bool
+        var detected, installed, outdated, edited: Bool
     }
     var text: String
     var migratePrompt: String

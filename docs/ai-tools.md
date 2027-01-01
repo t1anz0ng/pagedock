@@ -114,5 +114,5 @@ These make whole projects, not pages. What works in PageDock is a static build: 
 
 ## Gaps worth closing
 
-1. **Cursor canvas.** PageDock can't show one without Cursor's renderer. The skill could tell agents to make an HTML version when a canvas should be kept.
+1. **Cursor canvas.** PageDock can't show one without Cursor's renderer. The skill tells agents to make an HTML page with the same content instead.
 2. **Antigravity widgets.** They are already HTML files, so an import like the one for the Claude app may be possible. Where they are stored isn't documented.

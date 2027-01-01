@@ -57,6 +57,7 @@ The pictures in the README show the pages in [`examples/`](examples).
 - Pages also get a port of their own, from 42000 up, where names don't work: on macOS 14 and 15, where Safari can't open them, and for other devices while you share on the local network.
 - Pages from before 0.0.7 keep answering on their old port, which forwards to the name. On a browser's first visit, PageDock copies what the page saved at its old address. `daemon/host/collect.go` explains how. Data that can't be copied keeps the page at its old port in that browser.
 - If another app holds the port at start, PageDock uses the next free one until hosting starts again. A PageDock server that outlived its app is stopped first. If the app is already open with the same library, that copy comes to the front.
+- PageDock updates an installed skill only if it is the unchanged text of some release, and keeps a copy that the person edited. `shippedSkills` in `daemon/manager/skill.go` lists those texts. When you change `SKILL.md`, a test tells you what to add there.
 - Files and folders whose names start with a dot are never served.
 
 ## Release

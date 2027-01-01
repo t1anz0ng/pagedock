@@ -26,7 +26,7 @@ struct SetupView: View {
             row("wand.and.stars", .purple, "Skill", "Teaches agents where to write pages and how to tell PageDock.") {
                 ForEach(skill?.targets ?? []) { t in
                     Toggle(t.id == "claude" ? t.name : "Other agents", isOn: Binding(get: { t.installed }, set: { set(t.id, $0) }))
-                        .toggleStyle(.checkbox).fixedSize().help("\(t.name)\n\(t.path)").accessibilityIdentifier("setup-skill-\(t.id)")
+                        .toggleStyle(.checkbox).fixedSize().help("\(t.name)\n\(t.path)" + (t.edited ? "\nYou edited this copy, so it isn't updated. To get the current skill, turn this off and on. Your copy is kept beside it." : "")).accessibilityIdentifier("setup-skill-\(t.id)")
                 }
                 if let old = skill?.targets.filter(\.outdated), !old.isEmpty {
                     Button("Update") { Task { for t in old { if let next = await store.skill("PUT", t.id) { skill = next } } } }.help("The installed skill is from an older version of PageDock.")
