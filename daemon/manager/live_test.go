@@ -4,9 +4,16 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+// cooled puts the app in the background, long enough ago to look less often.
+func cooled(m *Manager) {
+	m.Focus(false)
+	m.liveUntil.Store(0)
+}
 
 // within waits until ok holds and says how long that took.
 func within(t *testing.T, limit time.Duration, what string, ok func() bool) time.Duration {
@@ -45,7 +52,7 @@ func TestScanWait(t *testing.T) {
 		{"first change in the background", true, now, time.Time{}, settle},
 		{"more changes in the background", true, now, ago(5 * time.Second), 10 * time.Second},
 	} {
-		m.background.Store(c.background)
+		m.background.Store(c.background) // liveUntil is zero, so this is after the cooldown
 		if got := m.scanWait(now, c.first, c.found); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
@@ -55,7 +62,7 @@ func TestScanWait(t *testing.T) {
 func TestBackgroundHoldsUpdatesBackUntilFocus(t *testing.T) {
 	m, home := open(t)
 	follow(t, m)
-	m.Focus(false)
+	cooled(m)
 	file := filepath.Join(home, "PageDock", "a.html")
 	shows := func(text string) func() bool { return func() bool { return len(m.Search(text)) == 1 } }
 
@@ -69,12 +76,70 @@ func TestBackgroundHoldsUpdatesBackUntilFocus(t *testing.T) {
 	m.Focus(true)
 	within(t, 1500*time.Millisecond, "held back update after focus", shows("second"))
 
-	m.Focus(false)
+	cooled(m)
 	write(t, file, "<title>A</title><p>third")
 	m.notify(file)
 	if !shows("third")() {
 		t.Fatal("a request in the background was not handled at once")
 	}
+}
+
+func TestBackgroundStaysLiveForAWhile(t *testing.T) {
+	m, home := open(t)
+	index := write(t, filepath.Join(home, "site", "index.html"), "<title>Site</title><p>one")
+	p := publish(t, m, Publish{Path: filepath.Dir(index), Link: true})
+	follow(t, m)
+	m.Focus(false)
+	until := time.Unix(0, m.liveUntil.Load())
+	file := filepath.Join(home, "PageDock", "a.html")
+	for _, text := range []string{"first", "second", "third"} {
+		write(t, file, "<title>A</title><p>"+text)
+		write(t, index, "<title>Site</title><p>linked "+text)
+		within(t, 2*time.Second, text, func() bool { return len(m.Search(text)) == 2 && m.linkedText(text) })
+	}
+	if !time.Unix(0, m.liveUntil.Load()).After(until) {
+		t.Fatal("a change did not restart the cooldown")
+	}
+
+	// Once it has cooled down, changes no longer make it live again.
+	cooled(m)
+	last := m.Page(p.ID).CurrentVersion().UpdatedAt
+	write(t, index, "<title>Site</title><p>four")
+	time.Sleep(2 * time.Second)
+	if !m.Page(p.ID).CurrentVersion().UpdatedAt.Equal(last) {
+		t.Fatal("a linked folder updated right away after the cooldown")
+	}
+	if m.stayLive(); !m.cool() {
+		t.Fatal("a change ended the low rate")
+	}
+}
+
+func TestRebuiltLinkedFolder(t *testing.T) {
+	m, home := open(t)
+	site := filepath.Join(home, "app", "dist")
+	index := write(t, filepath.Join(site, "index.html"), "<title>Site</title><p>one")
+	write(t, filepath.Join(site, "js", "a.js"), "a")
+	publish(t, m, Publish{Path: site, Link: true})
+	follow(t, m)
+	for _, text := range []string{"two", "three"} {
+		if err := os.RemoveAll(site); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		write(t, index, "<title>Site</title><p>"+text)
+		within(t, 5*time.Second, text, func() bool { return m.linkedText(text) })
+	}
+}
+
+func (m *Manager) linkedText(text string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, p := range m.lib.Pages {
+		if p.LinkPath != "" && strings.Contains(m.text[p.ID], text) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestLinkedFolderIsFollowed(t *testing.T) {
@@ -107,12 +172,12 @@ func TestLinkedFolderIsFollowed(t *testing.T) {
 	write(t, index, "<title>Site</title><p>two")
 	within(t, 5*time.Second, "page is back", func() bool { return updated().After(last) })
 
-	m.Focus(false)
+	cooled(m)
 	time.Sleep(100 * time.Millisecond)
 	last = updated()
 	write(t, index, "<title>Site</title><p>three")
 	m.Focus(true)
-	within(t, 2500*time.Millisecond, "change after focus", func() bool { return updated().After(last) })
+	within(t, 1500*time.Millisecond, "change after focus", func() bool { return updated().After(last) })
 }
 
 func TestDropFolderBehindALink(t *testing.T) {

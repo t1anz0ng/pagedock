@@ -31,12 +31,14 @@ type Manager struct {
 	home   string
 	server host.Server
 
-	scan   sync.Mutex        // one drop folder scan at a time
-	failed map[string]string // files that couldn't be read, and why; guarded by scan
-	watch  chan struct{}
-	focus  chan struct{}
+	scan        sync.Mutex        // one drop folder scan at a time
+	failed      map[string]string // files that couldn't be read, and why; guarded by scan
+	watch       chan struct{}
+	focus       chan struct{}
+	focusLinked chan struct{}
 
-	background atomic.Bool // the person is using another app
+	background atomic.Bool  // the person is using another app
+	liveUntil  atomic.Int64 // when changes stop showing at once in the background, in Unix nanoseconds
 
 	// write serialises changes; mu guards the fields below.
 	write    sync.Mutex
@@ -114,7 +116,7 @@ func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), focusLinked: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err

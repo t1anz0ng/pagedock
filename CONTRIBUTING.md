@@ -45,6 +45,7 @@ The pictures in the README show its sample pages.
   curl -X POST http://localhost:8080/_pagedock/notify
   ```
 
+- Changes show at once while PageDock is the active app, and in the background until nothing has changed for 5 minutes. After that it updates at most every 15 seconds until you come back, to save power. A request always shows the page at once.
 - `~/.pagedock/config.json` always holds the current drop folder and address. The full instructions for agents are in [`SKILL.md`](daemon/manager/SKILL.md).
 - Each page has a port of its own, so a script in one page can't read another page or its saved data. Addresses such as `localhost:8080/work/reports/sales/` forward to it.
 - Files and folders whose names start with a dot are never served.
