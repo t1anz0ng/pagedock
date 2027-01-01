@@ -31,7 +31,7 @@ one quits. PageDock never ends a process that isn't the holder of this lock and 
 | `daemon/host` | Caddy configuration and the request log |
 | `daemon/manager` | Library on disk, versions, search, Vault, skill |
 | `daemon/api` | Local API for the app, protected by a token that changes at each launch |
-| `examples/` | Made-up pages that the pictures in the README show. `scripts/screenshots.sh` uses them as its library, and adds the ones in `scripts/screenshots/` on the way. |
+| `examples/` | Made-up pages that the pictures in the README show. |
 
 ## Where data lives
 
@@ -193,7 +193,7 @@ later would also move the library to another place.
 **Settings on one page of the main window.** Everything is in sight at once, in two columns that become one when the window is narrow, with Activity below.
 Activity is for checking on things now and then, so it doesn't need a place in the sidebar.
 
-**A DMG in GitHub Releases.** It is built by a workflow, for Apple silicon and Intel. Without a Developer ID, macOS blocks the first launch. Signing later won't
+**A DMG in GitHub Releases.** It is built on a Mac, for Apple silicon and Intel. Without a Developer ID, macOS blocks the first launch. Signing later won't
 touch the library, as long as the bundle identifier and the folders above stay the same.
 
 ## Keeping the window smooth
@@ -223,7 +223,6 @@ numbers. Then record the window and look at the single frames: a good frame rate
 - The Go tests cover the library, importing, hosting, the cache reader and live updates. For the cache, `claudecache.WriteForTest` makes up entries.
 - `PAGEDOCK_DATA` and `PAGEDOCK_HOME` point the app at a throwaway library and home folder. `PAGEDOCK_HELPER` points it at another helper.
 - `PAGEDOCK_NOTCH=180x32` draws a camera notch of that size on a screen without one, for the notices below it.
-- CI runs `scripts/screenshots.sh` with sample pages and keeps the pictures with the run. That script changes system settings, so use it only in CI.
 
 ## Not decided yet
 
