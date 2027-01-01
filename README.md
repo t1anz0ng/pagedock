@@ -7,6 +7,20 @@ versions and where they came from, search inside them, and open them without int
 The app is SwiftUI. Behind it runs a small Go control plane with [Caddy](https://caddyserver.com)
 built in, so pages are served by the same file server as `caddy file-server`.
 
+![The page library: categories on the left, pages by date in the middle, a live preview on the right](docs/images/library.jpg)
+
+| Quick open with ⌘K | What agents, files and requests are doing | Dark mode |
+|---|---|---|
+| ![Quick open](docs/images/quick-open.jpg) | ![Activity](docs/images/activity.jpg) | ![The library in dark mode](docs/images/dark.jpg) |
+
+*These pictures preview the design that is being built. Version 0.0.1 has an earlier look.*
+
+## Install
+
+Download `PageDock.dmg` from the [releases page](https://github.com/t1anz0ng/pagedock/releases), open it and
+drag PageDock to Applications. It needs macOS 14 or later, on Apple silicon or Intel. The app isn't notarized,
+so macOS blocks it the first time: choose **Open Anyway** in System Settings > Privacy & Security.
+
 ## Build
 
 You need macOS 14 or later, Go (see `daemon/go.mod` for the version) and Xcode or its Command Line Tools.
@@ -16,11 +30,8 @@ scripts/build-app.sh
 open dist/PageDock.app
 ```
 
-`scripts/build-app.sh --package` makes `dist/PageDock.dmg` for Apple silicon and Intel. It isn't notarized,
-so on first open macOS blocks it: choose **Open Anyway** in System Settings > Privacy & Security.
-
+`scripts/build-app.sh --package` makes `dist/PageDock.dmg` for Apple silicon and Intel.
 To publish a release, set a new version in `scripts/Info.plist` and run the **Release** workflow.
-The [releases page](https://github.com/t1anz0ng/pagedock/releases) has the built DMG.
 
 ## Put pages in
 
