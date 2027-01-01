@@ -44,9 +44,9 @@ struct LibraryView: View {
             .padding(.horizontal, ui(18)).padding(.top, ui(18)).padding(.bottom, ui(12))
 
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: text(12))).foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").font(.system(size: pt(12))).foregroundStyle(.secondary)
                 TextField("Search names, tags and page text", text: $store.query)
-                    .textFieldStyle(.plain).font(.system(size: text(13))).focused($searching)
+                    .textFieldStyle(.plain).font(.system(size: pt(13))).focused($searching)
                     .onExitCommand { store.query = ""; searching = false }
                 if !store.query.isEmpty {
                     Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
@@ -66,7 +66,7 @@ struct LibraryView: View {
                             ForEach(groups) { group in
                                 if !group.title.isEmpty {
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(group.title).font(.system(size: text(13), weight: .semibold)).foregroundStyle(Color.accentColor)
+                                        Text(group.title).font(.system(size: pt(13), weight: .semibold)).foregroundStyle(Color.accentColor)
                                         Divider()
                                     }
                                     .padding(.horizontal, ui(8)).padding(.top, ui(16)).padding(.bottom, ui(4))
@@ -138,7 +138,7 @@ struct LibraryView: View {
     private func title(_ text: String, _ tile: Tile) -> some View {
         HStack(spacing: 10) {
             tile
-            Text(text).font(.system(size: text(21), weight: .bold)).lineLimit(1)
+            Text(text).font(.system(size: pt(21), weight: .bold)).lineLimit(1)
         }
         .accessibilityAddTraits(.isHeader)
     }
@@ -149,10 +149,10 @@ struct LibraryView: View {
             if store.hits != nil {
                 Text("No pages match “\(store.query)”").foregroundStyle(.secondary)
             } else {
-                Image(systemName: "square.and.arrow.down.on.square").font(.system(size: text(30), weight: .light)).foregroundStyle(.tertiary)
-                Text("Drop HTML files, folders or zips here").font(.system(size: text(14), weight: .medium))
+                Image(systemName: "square.and.arrow.down.on.square").font(.system(size: pt(30), weight: .light)).foregroundStyle(.tertiary)
+                Text("Drop HTML files, folders or zips here").font(.system(size: pt(14), weight: .medium))
                 Text("Artifacts you download from Claude, ChatGPT or any other AI work too.")
-                    .font(.system(size: text(12))).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.system(size: pt(12))).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 HStack {
                     Button("Paste HTML") { store.addFromClipboard() }
                     Button("Connect AI Tools…") { store.setupOpen = true }
@@ -191,9 +191,9 @@ private struct FilingBar: View {
     private func key(_ key: String, _ name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Text(key).font(.system(size: text(10.5), weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                Text(key).font(.system(size: pt(10.5), weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
                     .frame(width: ui(16), height: ui(16)).background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-                Text(name).font(.system(size: text(12))).lineLimit(1)
+                Text(name).font(.system(size: pt(12))).lineLimit(1)
             }
             .contentShape(Rectangle())
         }
@@ -215,10 +215,10 @@ private struct PageRow: View {
             Source.of(page.source).tile
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(page.name).font(.system(size: text(13), weight: .medium)).lineLimit(1)
-                    if page.favorite { Image(systemName: "star.fill").font(.system(size: text(9))).foregroundStyle(.yellow).accessibilityLabel("Favorite") }
+                    Text(page.name).font(.system(size: pt(13), weight: .medium)).lineLimit(1)
+                    if page.favorite { Image(systemName: "star.fill").font(.system(size: pt(9))).foregroundStyle(.yellow).accessibilityLabel("Favorite") }
                 }
-                Text(snippet.isEmpty ? detail : snippet).font(.system(size: text(11.5))).foregroundStyle(.secondary).lineLimit(1)
+                Text(snippet.isEmpty ? detail : snippet).font(.system(size: pt(11.5))).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
             if hover {

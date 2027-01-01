@@ -1,7 +1,7 @@
 import Observation
 import SwiftUI
 
-/// How large the interface is drawn. Views read it through `text` and `ui`, so a change shows at once.
+/// How large the interface is drawn. Views read it through `pt` and `ui`, so a change shows at once.
 enum DisplaySize: String, CaseIterable, Identifiable {
     case compact, standard, large
     var id: String { rawValue }
@@ -23,7 +23,7 @@ final class Display {
 }
 
 /// A font size, given for the standard display size.
-@MainActor func text(_ points: CGFloat) -> CGFloat {
+@MainActor func pt(_ points: CGFloat) -> CGFloat {
     max(10, (points * Display.shared.size.textScale * 2).rounded() / 2)
 }
 

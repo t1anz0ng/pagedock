@@ -30,7 +30,7 @@ private struct PreviewPanel: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) {
                         name
-                        Text(verbatim: page.path).font(.system(size: text(12))).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: page.path).font(.system(size: pt(12))).foregroundStyle(.secondary).lineLimit(1)
                     }
                     name
                 }
@@ -60,7 +60,7 @@ private struct PreviewPanel: View {
                     Spacer()
                     Button("Show It") { reload += 1 }.controlSize(.small)
                 }
-                .font(.system(size: text(12))).padding(.horizontal, ui(12)).padding(.vertical, ui(6)).background(Color.accentColor.opacity(0.08))
+                .font(.system(size: pt(12))).padding(.horizontal, ui(12)).padding(.vertical, ui(6)).background(Color.accentColor.opacity(0.08))
             }
             if let problem {
                 VStack(spacing: 10) {
@@ -81,7 +81,7 @@ private struct PreviewPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: .reloadPreview)) { _ in reload += 1 }
     }
 
-    private var name: some View { Text(page.name).font(.system(size: text(13), weight: .semibold)).lineLimit(1) }
+    private var name: some View { Text(page.name).font(.system(size: pt(13), weight: .semibold)).lineLimit(1) }
 
     private var problem: String? {
         if page.missing { return "The files for this page are missing.\n\(page.root)" }
@@ -116,7 +116,7 @@ private struct OfflineNotice: View {
             }
             .controlSize(.small).disabled(working)
         }
-        .font(.system(size: text(12)))
+        .font(.system(size: pt(12)))
         .padding(.horizontal, ui(12)).padding(.vertical, ui(6))
         .background(Color.orange.opacity(0.08))
     }
@@ -131,9 +131,9 @@ private struct PhonePopover: View {
             if page.lanUrl.isEmpty {
                 Text("Share on your local network?").font(.headline)
                 Text("Phones and computers on the same Wi-Fi will be able to open every page that PageDock hosts.")
-                    .font(.system(size: text(12))).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.system(size: pt(12))).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if store.state?.settings.lan == true {
-                    Text("This Mac isn't on a local network right now.").font(.system(size: text(12)))
+                    Text("This Mac isn't on a local network right now.").font(.system(size: pt(12)))
                 } else {
                     Button("Share on Local Network") { store.send("PATCH", "settings", ["lan": true]) }
                 }
@@ -143,7 +143,7 @@ private struct PhonePopover: View {
                         .padding(8).background(.white, in: RoundedRectangle(cornerRadius: 8))
                         .accessibilityLabel("QR code for \(page.lanUrl)")
                 }
-                Text(verbatim: page.lanUrl).font(.system(size: text(11))).textSelection(.enabled).multilineTextAlignment(.center)
+                Text(verbatim: page.lanUrl).font(.system(size: pt(11))).textSelection(.enabled).multilineTextAlignment(.center)
                 Button("Copy Address") { store.copy(page.lanUrl) }
             }
         }
@@ -229,7 +229,7 @@ private struct InfoPanel: View {
                     default: details
                     }
                 }
-                .font(.system(size: text(12.5)))
+                .font(.system(size: pt(12.5)))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, ui(18)).padding(.bottom, ui(14))
             }

@@ -42,7 +42,7 @@ struct MainView: View {
             content.padding(.vertical, 8).padding(.trailing, 8).padding(.leading, sidebarHidden ? 8 : 0)
                 .padding(.top, sidebarHidden ? 24 : 0)
         }
-        .font(.system(size: text(13)))
+        .font(.system(size: pt(13)))
         .controlSize(Display.shared.size.controls)
         .animation(Motion.layout, value: Display.shared.size)
         .ignoresSafeArea()
@@ -76,7 +76,7 @@ struct MainView: View {
     @ViewBuilder private var content: some View {
         if let failure = store.failure {
             VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: text(28))).foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle").font(.system(size: pt(28))).foregroundStyle(.orange)
                 Text(failure).multilineTextAlignment(.center).textSelection(.enabled)
                 Button("Start Again") { Task { await store.start() } }
             }

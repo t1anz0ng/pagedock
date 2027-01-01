@@ -33,7 +33,7 @@ struct Sidebar: View {
 
                     let sources = sourceCounts
                     if !sources.isEmpty {
-                        Text("Made with").font(.system(size: text(11), weight: .medium)).foregroundStyle(.secondary)
+                        Text("Made with").font(.system(size: pt(11), weight: .medium)).foregroundStyle(.secondary)
                             .padding(.leading, ui(10)).padding(.top, ui(18)).padding(.bottom, ui(4))
                         ForEach(sources, id: \.0) { id, count in
                             let source = Source.of(id)
@@ -67,7 +67,7 @@ struct Sidebar: View {
 
     private func categoryRow(_ c: Category) -> some View {
         SidebarRow(place: .category(c.id), title: c.name, count: 0, indent: 0, heading: true) {
-            Image(systemName: c.symbol).font(.system(size: text(12), weight: .semibold)).foregroundStyle(Color.named(c.color)).frame(width: ui(20))
+            Image(systemName: c.symbol).font(.system(size: pt(12), weight: .semibold)).foregroundStyle(Color.named(c.color)).frame(width: ui(20))
         } trailing: {
             let isClosed = closedIDs.contains(c.id)
             Button {
@@ -75,7 +75,7 @@ struct Sidebar: View {
                 if isClosed { ids.remove(c.id) } else { ids.insert(c.id) }
                 withAnimation(Motion.quick) { closed = ids.sorted().joined(separator: ",") }
             } label: {
-                Image(systemName: "chevron.right").font(.system(size: text(9), weight: .bold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.system(size: pt(9), weight: .bold)).foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(isClosed ? 0 : 90)).frame(width: ui(16), height: ui(16)).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -109,7 +109,7 @@ struct Sidebar: View {
 
     private func folderRow(_ f: Folder, depth: Int) -> some View {
         SidebarRow(place: .folder(f.id), title: f.name, count: store.pages(in: .folder(f.id)).count, indent: CGFloat(depth) * ui(14)) {
-            Image(systemName: "folder.fill").font(.system(size: text(12))).foregroundStyle(.secondary).frame(width: ui(20))
+            Image(systemName: "folder.fill").font(.system(size: pt(12))).foregroundStyle(.secondary).frame(width: ui(20))
         }
         .contextMenu {
             Button("New Folder Inside…") { store.naming = .init(target: .newFolder(category: f.categoryId, parent: f.id)) }
@@ -153,9 +153,9 @@ private struct SidebarRow<Icon: View, Trailing: View>: View {
         let selected = store.place == place
         HStack(spacing: 8) {
             icon
-            Text(title).font(.system(size: text(13), weight: heading ? .semibold : .regular)).lineLimit(1)
+            Text(title).font(.system(size: pt(13), weight: heading ? .semibold : .regular)).lineLimit(1)
             Spacer(minLength: 4)
-            if count > 0 { Text("\(count)").font(.system(size: text(11))).monospacedDigit().foregroundStyle(.secondary) }
+            if count > 0 { Text("\(count)").font(.system(size: pt(11))).monospacedDigit().foregroundStyle(.secondary) }
             trailing
         }
         .padding(.leading, ui(6) + indent)
@@ -200,7 +200,7 @@ struct AddMenu: View {
             Button("New Category…", systemImage: "square.stack.3d.up") { store.naming = .init(target: .newCategory) }
             Button("New Folder…", systemImage: "folder.badge.plus") { store.newFolder() }
         } label: {
-            Image(systemName: "plus").font(.system(size: text(13), weight: .medium)).foregroundStyle(.secondary)
+            Image(systemName: "plus").font(.system(size: pt(13), weight: .medium)).foregroundStyle(.secondary)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -219,7 +219,7 @@ private struct HostStatus: View {
         if let s = store.state {
             VStack(alignment: .leading, spacing: 8) {
                 if !s.error.isEmpty {
-                    Text(s.error).font(.system(size: text(11))).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    Text(s.error).font(.system(size: pt(11))).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button("Try Again") { store.send("POST", "retry") }
                         Button("Use Another Port") { store.send("PATCH", "settings", ["nextPort": true]) }
@@ -229,9 +229,9 @@ private struct HostStatus: View {
                 HStack(spacing: 8) {
                     Circle().fill(s.running ? Color.green : s.error.isEmpty ? .gray : .red).frame(width: ui(7), height: ui(7))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(s.running ? "Hosting" : s.error.isEmpty ? "Paused" : "Not hosting").font(.system(size: text(12), weight: .medium))
+                        Text(s.running ? "Hosting" : s.error.isEmpty ? "Paused" : "Not hosting").font(.system(size: pt(12), weight: .medium))
                         Text(verbatim: (s.lanUrl.isEmpty ? s.baseUrl : s.lanUrl).replacingOccurrences(of: "http://", with: ""))
-                            .font(.system(size: text(11))).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.system(size: pt(11))).foregroundStyle(.secondary).lineLimit(1)
                             .onTapGesture { if let u = URL(string: s.baseUrl) { NSWorkspace.shared.open(u) } }
                             .help("Open the library in your browser")
                     }

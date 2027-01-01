@@ -122,7 +122,7 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: text(13), weight: .medium))
+                .font(.system(size: pt(13), weight: .medium))
                 .foregroundStyle(active ? Color.accentColor : .secondary)
                 .frame(width: ui(26), height: ui(24))
                 .background(.primary.opacity(hover ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 6))
@@ -140,7 +140,7 @@ struct Badge: View {
     var color: Color = .secondary
     var body: some View {
         Text(text)
-            .font(.system(size: text(10.5), weight: .medium))
+            .font(.system(size: pt(10.5), weight: .medium))
             .foregroundStyle(color)
             .padding(.horizontal, ui(6)).padding(.vertical, ui(2))
             .background(color.opacity(0.12), in: Capsule())

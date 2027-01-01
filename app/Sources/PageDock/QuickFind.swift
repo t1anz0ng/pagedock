@@ -28,15 +28,15 @@ struct Palette: View {
                         .onKeyPress(.upArrow) { index = max(index - 1, 0); return .handled }
                         .onExitCommand(perform: close)
                 }
-                .font(.system(size: text(17))).padding(.horizontal, ui(16)).frame(height: ui(50))
+                .font(.system(size: pt(17))).padding(.horizontal, ui(16)).frame(height: ui(50))
                 if !items.isEmpty {
                     Divider()
                     VStack(spacing: 1) {
                         ForEach(Array(items.prefix(10).enumerated()), id: \.element.id) { i, item in
                             HStack(spacing: 10) {
                                 item.tile
-                                Text(item.title).font(.system(size: text(13), weight: .medium)).lineLimit(1).layoutPriority(1)
-                                Text(item.detail).font(.system(size: text(12))).foregroundStyle(.secondary).lineLimit(1)
+                                Text(item.title).font(.system(size: pt(13), weight: .medium)).lineLimit(1).layoutPriority(1)
+                                Text(item.detail).font(.system(size: pt(12))).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer()
                             }
                             .padding(.horizontal, ui(10)).frame(height: ui(34))
