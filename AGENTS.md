@@ -68,6 +68,7 @@ Still open, so ask before you build on them:
 
 ## Before you push
 
-- Run `go vet ./... && go test ./...` in `daemon`.
+- While you work, run only the Go tests that your change affects, for example `go test ./manager -run Vault` in `daemon`. Skip them when nothing in `daemon` changed.
+- Before a Go change goes onto `main`, run `go vet ./... && go test ./...` once. Go reuses the results of packages that didn't change, so don't add `-count=1` or clear the cache without a reason.
 - The app builds only on macOS, with `scripts/build-app.sh`. Look at the screens you changed in both sizes and in dark mode. CI also takes pictures of every screen.
 - Never test with a real library. Start the app with `PAGEDOCK_DATA` and `PAGEDOCK_HOME` set to throwaway folders. Don't run `scripts/screenshots.sh` on a Mac that someone is using, because it takes over the screen and changes system settings.
