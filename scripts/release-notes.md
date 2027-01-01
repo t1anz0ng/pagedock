@@ -2,13 +2,13 @@ PageDock hosts HTML pages and AI artifacts on your Mac, sorted into categories a
 
 **Download `PageDock.dmg` below.** It needs macOS 14 or later and runs on Apple silicon and Intel.
 
-### New in 0.0.10
+### New in 0.0.11
 
-- **Your pages show as large cards while none is open**, so you can find one by its looks. Open a page and the cards become the list beside it. Press Esc in the list to see the cards again.
-- **Dragging a page shows a small label**, which doesn't cover the categories you can drop it on.
-- **Smoother columns.** The sidebar and the page list keep up with the pointer when you drag their edges, and the sidebar collapses and expands without stutter.
-- **The sidebar starts with your pages.** The app's icon and name above them are gone, so there is room for more categories.
-- **The close, minimize and zoom buttons stay in line** with the rest of the title bar.
+- **AI tools can tell better when to use PageDock.** The skill now covers artifacts, canvases, dashboards, reports, prototypes and React components, even if you don't mention PageDock. It also says what it isn't for, such as editing the code of a website.
+- **Changing a page keeps its link.** The skill tells agents to edit the page's file instead of making a second page.
+- **Your own changes to the skill are safe.** Update in Settings leaves a skill that you edited alone. Turning the skill off or on keeps your copy beside the new one.
+
+To get the new skill, open **Settings > AI Tools** and choose **Update** next to **Skill**, or tick your tool if you haven't added the skill yet.
 
 ### Opening it the first time
 

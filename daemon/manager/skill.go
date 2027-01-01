@@ -29,7 +29,7 @@ var shippedSkills = []string{
 	"fc31e0bb81d3541f909bbbdb6bcea50fda809ab7187a33cae488be32a491e3ab", // 0.0.1
 	"c7f7318b99b2a730199d5c6ea1a1b74aef62819bf8f6e63a28a2ce09e312f9bd", // 0.0.7
 	"c953661d4ed40cc070e1e5f379505afe3249b8c8488770a7a76aa76624d92d6b", // 0.0.8
-	"c1baacbaaefe47fb97fad78ab3e89e9db9d8ea9c06697f13b14a54f134dee44d",
+	"c1baacbaaefe47fb97fad78ab3e89e9db9d8ea9c06697f13b14a54f134dee44d", // 0.0.11
 }
 
 func skillSum(data []byte) string {
