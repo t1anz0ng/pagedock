@@ -24,6 +24,7 @@ Sort them, search inside them, and open them without internet.
 
 - **Add pages your way.** Drop HTML files, folders or zips on the window, or paste HTML with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd>.
 - **Let your agent save them.** Claude Code, Codex, Cursor, Gemini CLI and others can put a page in PageDock and give you its link.
+- **Ask for a change in any chat.** Copy for Agent copies a page's title, link and file, so an agent knows what to edit.
 - **Bring in what you already have.** Import artifacts from the Claude app, or let an agent find pages on your Mac and in your Claude account.
 
 ### Organize and find
@@ -37,6 +38,7 @@ Sort them, search inside them, and open them without internet.
 
 - **Works offline.** PageDock saves the scripts, styles, fonts and images a new page loads from the web, and tells you if the page still needs internet.
 - **Live preview** in desktop, tablet and phone sizes. It refreshes when the page changes.
+- **Know when a page arrives.** A short notice shows it, in the window or below the camera notch.
 - **A local link for every page**, which keeps working when you rename or move the page.
 - **On your phone too.** Turn on sharing, then scan a QR code on the same Wi-Fi.
 
@@ -82,7 +84,7 @@ In **Settings > AI Tools**, next to **Import**, choose where to look:
 
 | Choose | To bring in |
 | --- | --- |
-| **Claude app…** | Artifacts you have opened in the Claude desktop app on this Mac |
+| **Claude app** | Artifacts you have opened in the Claude desktop app on this Mac |
 | **Claude Code…** | Pages on this Mac, and artifacts in your Claude account |
 | **Copy Prompt** | The same as Claude Code, with another agent |
 
@@ -97,7 +99,9 @@ You see a list first and choose what to copy. The originals stay where they are.
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> | New page from the clipboard |
 | <kbd>⌘</kbd><kbd>O</kbd> | Open the page in your browser |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy the page's link |
+| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy the page for an agent |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd> | Move the page to a category or folder |
+| <kbd>⌘</kbd><kbd>,</kbd> | Open Settings |
 
 ## Good to know
 
