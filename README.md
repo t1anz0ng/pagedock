@@ -16,7 +16,7 @@ Sort them, search inside them, and open them without internet.
 
 </div>
 
-![The PageDock library: categories on the left, pages by date in the middle, a live preview on the right](docs/images/library.png)
+![The PageDock library: categories on the left, and every page as a card with its picture](docs/images/library.png)
 
 ## Features
 
@@ -33,6 +33,7 @@ Sort them, search inside them, and open them without internet.
 - **Categories and folders**, plus favorites, tags and notes. New pages without a place wait in the Inbox.
 - **Make categories your own** with a color and an icon or emoji. The pencil next to a category or folder edits it.
 - **File pages with one key.** Press <kbd>1</kbd> to <kbd>9</kbd> in the list to move a page to that category, with Undo if it was the wrong one.
+- **Browse by looks.** Your pages show as large cards, grouped by date or category. Open one, and the others stay in a list beside it.
 - **Search everything** with <kbd>⌘</kbd><kbd>K</kbd>, including the text inside your pages.
 - **See where a page came from**, such as Claude, ChatGPT, Gemini, Cursor or Kimi.
 - **All your pages in one folder.** Every page has a file in the Vault. Copy that folder to back up your pages or move them to another Mac.
@@ -55,7 +56,7 @@ Sort them, search inside them, and open them without internet.
 
 | Find any page with ⌘K | Know what still needs internet | Dark mode |
 | :---: | :---: | :---: |
-| ![Quick open, showing pages and folders that match](docs/images/quick-open.png) | ![A page marked as needing internet for live data](docs/images/needs-internet.png) | ![The library in dark mode](docs/images/dark.png) |
+| ![Quick open, showing pages and folders that match](docs/images/quick-open.png) | ![A page marked as needing internet for live data](docs/images/needs-internet.png) | ![A page open beside the list, in dark mode](docs/images/dark.png) |
 
 The pages in these pictures are in [`examples/`](examples), ready to try.
 
