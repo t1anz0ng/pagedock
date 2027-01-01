@@ -222,7 +222,7 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .onHover { hover = $0 }
         .tip(help, about)
-        .accessibilityLabel(help)
+        .accessibilityLabel(help.replacing(#/ \([^)]*\)$/#, with: "")) // the shortcut isn't part of the name
     }
 }
 
@@ -249,6 +249,7 @@ struct Pill: ButtonStyle {
 /// A row of choices in a capsule, with the chosen one raised.
 struct Segments<Value: Hashable>: View {
     var label: String
+    var id: String // for automation, with the option's own value after it
     @Binding var value: Value
     var options: [(Value, String, symbol: String)]
     var iconsOnly = false
@@ -270,13 +271,13 @@ struct Segments<Value: Hashable>: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain).tip(iconsOnly ? title : "").accessibilityLabel(title)
-                .accessibilityAddTraits(picked ? .isSelected : [])
+                .accessibilityAddTraits(picked ? .isSelected : []).accessibilityIdentifier("\(id)-\(option)")
             }
         }
         .padding(ui(2, 3))
         .background(Color.wash, in: Capsule())
         .overlay { Capsule().strokeBorder(Color.line) }
-        .accessibilityElement(children: .contain).accessibilityLabel(label)
+        .accessibilityElement(children: .contain).accessibilityLabel(label).accessibilityIdentifier(id)
     }
 }
 

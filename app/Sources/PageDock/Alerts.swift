@@ -303,7 +303,7 @@ private struct Toast: View {
         HStack(spacing: 13) {
             switch kind {
             case .server(let title, let detail):
-                Image(systemName: "exclamationmark.triangle").font(.system(size: ui(18, 20))).foregroundStyle(Color.bad)
+                Image(systemName: "exclamationmark.triangle").font(.system(size: ui(18, 20))).foregroundStyle(Color.bad).accessibilityHidden(true)
                 text(title, detail)
                 action("View")
             case .pages(let ids):
@@ -314,12 +314,12 @@ private struct Toast: View {
                     action("Open")
                 }
             }
-            IconButton("xmark", "Close", color: .dim) { Alerts.shared.dismiss() }
+            IconButton("xmark", "Close", color: .dim) { Alerts.shared.dismiss() }.accessibilityIdentifier("alert-close")
         }
         .foregroundStyle(Color.ink)
         .padding(.horizontal, ui(14, 17)).padding(.vertical, ui(11, 14))
         .onHover { Alerts.shared.hold($0) }
-        .accessibilityElement(children: .contain)
+        .accessibilityElement(children: .contain).accessibilityLabel("Alert").accessibilityIdentifier("alert")
     }
 
     private func text(_ title: String, _ detail: String) -> some View {
@@ -333,7 +333,7 @@ private struct Toast: View {
 
     private func action(_ title: String) -> some View {
         Button(title) { Alerts.shared.open(kind) }
-            .buttonStyle(.plain).font(.system(size: ui(12, 13), weight: .medium)).foregroundStyle(Color.accent)
+            .buttonStyle(.plain).font(.system(size: ui(12, 13), weight: .medium)).foregroundStyle(Color.accent).accessibilityIdentifier("alert-open")
     }
 }
 
@@ -387,7 +387,7 @@ private struct NotchAlert: View {
         switch notice.kind {
         case .server(_, let detail):
             head("chevron.right", "Show the server") { Alerts.shared.open(notice.kind) } content: {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 16)).foregroundStyle(Color(light: 0xFFB16A, dark: 0xFFB16A))
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 16)).foregroundStyle(Color(light: 0xFFB16A, dark: 0xFFB16A)).accessibilityHidden(true)
                 Text(detail.contains("already in use") ? "Server error · Port in use" : "Server error").fixedSize()
             }
             .frame(minWidth: 236)
@@ -410,12 +410,12 @@ private struct NotchAlert: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 content()
-                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Self.faint)
+                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Self.faint).accessibilityHidden(true)
             }
             .font(.system(size: ui(12, 13), weight: .medium))
             .padding(.horizontal, 16).frame(height: ui(44, 50)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityHint(hint)
+        .buttonStyle(.plain).accessibilityHint(hint).accessibilityIdentifier("alert-details")
     }
 
     private func details(_ page: Page, _ pages: [Page], _ kind: Alerts.Kind) -> some View {
@@ -428,14 +428,16 @@ private struct NotchAlert: View {
                         .font(.system(size: ui(11, 12))).foregroundStyle(Self.faint).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                IconButton("xmark", "Close", color: Self.faint) { Alerts.shared.dismiss() }
+                IconButton("xmark", "Close", color: Self.faint) { Alerts.shared.dismiss() }.accessibilityIdentifier("alert-close")
             }
             .frame(height: ui(56, 64))
             HStack(spacing: 10) {
                 if pages.count == 1 {
                     button("Copy link", "doc.on.doc", Self.text, 0x2D2E32) { store.copy(page.link); Alerts.shared.dismiss() }
+                        .accessibilityIdentifier("alert-copy-link")
                 }
                 button(pages.count == 1 ? "Open page" : "Show pages", "arrow.up.right.square", Color(light: 0x17181C, dark: 0x17181C), 0xF3F5F8) { Alerts.shared.open(kind) }
+                    .accessibilityIdentifier("alert-open")
             }
         }
         .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 17)
@@ -489,9 +491,9 @@ struct AlertSettings: View {
 
     var body: some View {
         SettingsGroup(title: "Notifications", note: "On other displays, alerts appear under the menu bar.") {
-            SettingsSwitch(title: "Show alerts below the notch", on: $notch)
-            SettingsSwitch(title: "New pages", on: $pages)
-            SettingsSwitch(title: "Server error", on: $server)
+            SettingsSwitch(id: "notch-alerts", title: "Show alerts below the notch", on: $notch)
+            SettingsSwitch(id: "page-alerts", title: "New pages", on: $pages)
+            SettingsSwitch(id: "server-alerts", title: "Server error", on: $server)
         }
     }
 }

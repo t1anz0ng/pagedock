@@ -58,7 +58,9 @@ struct MainView: View {
             let settings = store.showsSettings
             if !store.reading || settings { Sidebar().frame(width: Sidebar.width(narrow: sidebarHidden)).transition(Motion.fromLeft) }
             // The library stays below Settings, so that it is as it was when Settings closes.
-            content.opacity(settings ? 0 : 1).disabled(settings).allowsHitTesting(!settings).accessibilityHidden(settings)
+            content.opacity(settings ? 0 : 1).disabled(settings).allowsHitTesting(!settings)
+                // Hiding alone leaves the groups inside in the accessibility tree.
+                .accessibilityElement(children: settings ? .ignore : .contain).accessibilityHidden(settings)
                 .overlay { if settings { SettingsView().transition(.opacity) } }
         }
         .font(.system(size: ui(13, 14)))
@@ -66,6 +68,7 @@ struct MainView: View {
         .tint(.accent)
         .animation(Motion.popup, value: Display.shared.size)
         .ignoresSafeArea()
+        .accessibilityHidden(store.findOpen || store.filing != nil) // clicks don't reach what is behind the palette
         .background(WindowButtons(barHeight: ui(52, 64)))
         .overlay {
             if store.findOpen { QuickFind() }
@@ -81,13 +84,13 @@ struct MainView: View {
         }) {
             let importing = store.cacheImport.stage
             VStack(alignment: .leading, spacing: 12) {
-                Text("Connect your AI tools").font(.system(size: ui(16, 18), weight: .semibold))
+                Text("Connect your AI tools").font(.system(size: ui(16, 18), weight: .semibold)).accessibilityAddTraits(.isHeader)
                 SetupView()
                 HStack {
                     Spacer()
                     Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: !importing.active))
                         .keyboardShortcut(importing.active ? nil : .defaultAction) // Return imports then
-                        .disabled(importing == .copying)
+                        .disabled(importing == .copying).accessibilityIdentifier("setup-done")
                 }
             }
             .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530)).background(Color.canvas)
@@ -105,12 +108,12 @@ struct MainView: View {
     @ViewBuilder private var content: some View {
         if let failure = store.failure {
             message {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 28)).foregroundStyle(Color.bad)
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 28)).foregroundStyle(Color.bad).accessibilityHidden(true)
                 Text(failure).multilineTextAlignment(.center).textSelection(.enabled)
-                Button("Start again") { Task { await store.start() } }.buttonStyle(Pill(primary: true))
+                Button("Start again") { Task { await store.start() } }.buttonStyle(Pill(primary: true)).accessibilityIdentifier("start-again")
             }
         } else if store.state == nil {
-            message { ProgressView() }
+            message { ProgressView().accessibilityLabel("Starting") }
         } else if store.state?.pages.isEmpty == true {
             EmptyLibrary()
         } else {
@@ -235,7 +238,7 @@ private struct MenuPanel: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 24, height: 24).accessibilityHidden(true)
                 Text("PageDock").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                IconButton("gearshape", "Settings", color: .dim) { store.settings = true; show() }
+                IconButton("gearshape", "Settings", color: .dim) { store.settings = true; show() }.accessibilityIdentifier("menu-settings")
             }
             .padding(.horizontal, 6)
             if let s = store.state {
@@ -248,19 +251,20 @@ private struct MenuPanel: View {
                         if status == .failed { store.send("POST", "retry") } else { store.send("PATCH", "settings", ["hosting": status == .stopped]) }
                     }
                     .buttonStyle(Pill())
+                    .accessibilityLabel(status == .running ? "Stop Server" : status == .failed ? "Retry" : "Start Server").accessibilityIdentifier("menu-server-switch")
                 }
                 .font(.system(size: 12)).foregroundStyle(Color.dim).padding(.horizontal, 6).padding(.vertical, 6)
                 let pages = store.pages(in: .all).prefix(4)
                 if !pages.isEmpty {
-                    Text("Latest").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dim).padding(.leading, 6).padding(.bottom, 2)
+                    Text("Latest").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dim).padding(.leading, 6).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                     ForEach(pages) { page in MenuPage(page: page) { store.open(page); dismiss() } }
                 }
             }
             Color.line.frame(height: 1).padding(.vertical, 6)
-            MenuLine(title: "Open library", symbol: "square.grid.2x2") { show() }
-            MenuLine(title: "Quick open", symbol: "magnifyingglass") { show(); store.findOpen = true }
-            MenuLine(title: "New page from clipboard", symbol: "doc.on.clipboard") { show(); store.addFromClipboard() }
-            MenuLine(title: "Quit PageDock", symbol: "power") { NSApp.terminate(nil) }
+            MenuLine(id: "menu-library", title: "Open library", symbol: "square.grid.2x2") { show() }
+            MenuLine(id: "menu-quick-open", title: "Quick open", symbol: "magnifyingglass") { show(); store.findOpen = true }
+            MenuLine(id: "menu-paste", title: "New page from clipboard", symbol: "doc.on.clipboard") { show(); store.addFromClipboard() }
+            MenuLine(id: "menu-quit", title: "Quit PageDock", symbol: "power") { NSApp.terminate(nil) }
         }
         .foregroundStyle(Color.ink)
         .padding(10).frame(width: 300)
@@ -281,33 +285,38 @@ private struct MenuPage: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Thumb(page: page, width: 46, height: 34, radius: 6)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    if let news = store.news(page) { Badge(text: news.rawValue, color: news == .new ? .accent : .good) }
+            HStack(spacing: 10) {
+                Thumb(page: page, width: 46, height: 34, radius: 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        if let news = store.news(page) { Badge(text: news.rawValue, color: news == .new ? .accent : .good) }
+                    }
+                    Text(store.location(of: page)).font(.system(size: 11)).foregroundStyle(Color.dim).lineLimit(1)
                 }
-                Text(store.location(of: page)).font(.system(size: 11)).foregroundStyle(Color.dim).lineLimit(1)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            IconButton("doc.on.doc", "Copy Link", color: .dim) { store.copy(page.link) }
+            .accessibilityElement(children: .ignore).accessibilityLabel(page.name)
+            .accessibilityValue([store.news(page)?.rawValue, store.location(of: page)].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAddTraits(.isButton).accessibilityHint("Opens in the browser")
+            .accessibilityIdentifier("menu-page-\(page.id)").accessibilityAction(.default, open)
+            IconButton("doc.on.doc", "Copy Link", color: .dim) { store.copy(page.link) }.accessibilityIdentifier("menu-copy-link-\(page.id)")
         }
         .padding(.horizontal, 6).frame(height: 49)
         .background(hover ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle()).onTapGesture(perform: open).onHover { hover = $0 }
-        .accessibilityAddTraits(.isButton)
     }
 }
 
 private struct MenuLine: View {
-    var title, symbol: String
+    var id, title, symbol: String
     var action: () -> Void
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 18)
+                Image(systemName: symbol).frame(width: 18).accessibilityHidden(true)
                 Text(title)
                 Spacer()
             }
@@ -315,6 +324,6 @@ private struct MenuLine: View {
             .background(hover ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { hover = $0 }
+        .buttonStyle(.plain).onHover { hover = $0 }.accessibilityIdentifier(id)
     }
 }

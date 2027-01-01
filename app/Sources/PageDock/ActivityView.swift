@@ -62,7 +62,7 @@ struct ActivityView: View {
 
     private var filters: some View {
         @Bindable var store = store
-        return Segments(label: "Show", value: $store.activityFilter, options: [
+        return Segments(label: "Show activity", id: "activity-filter", value: $store.activityFilter, options: [
             ("all", "All", ""), ("agent", "Agent", ""), ("file", "File", ""), ("request", "Request", ""), ("server", "Server", ""), ("errors", "Errors", ""),
         ])
     }
@@ -80,10 +80,10 @@ struct ActivityView: View {
                 let seconds = max(now.timeIntervalSince(start), 60)
                 Text("Up for " + Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2))).fixedSize()
             } else if status == .stopped {
-                Button("Start") { store.send("PATCH", "settings", ["hosting": true]) }
+                Button("Start") { store.send("PATCH", "settings", ["hosting": true]) }.accessibilityLabel("Start Server").accessibilityIdentifier("activity-server-start")
             } else if status == .failed {
-                Button("Use another port") { store.send("PATCH", "settings", ["nextPort": true]) }
-                Button("Retry") { store.send("POST", "retry") }
+                Button("Use another port") { store.send("PATCH", "settings", ["nextPort": true]) }.accessibilityIdentifier("activity-server-next-port")
+                Button("Retry") { store.send("POST", "retry") }.accessibilityIdentifier("activity-server-retry")
             }
         }
         .font(.system(size: ui(12, 13))).buttonStyle(Pill(small: true))

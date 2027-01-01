@@ -472,6 +472,7 @@ final class Store {
     func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+        AccessibilityNotification.Announcement("Copied").post()
     }
 
     /// Copies what an agent needs to edit the page. The server may first put a file for it in the Vault.

@@ -23,7 +23,9 @@ struct DetailView: View {
         }
         .foregroundStyle(Color.ink)
         .background(Color.canvas)
+        .accessibilityElement(children: .contain).accessibilityLabel("Page").accessibilityIdentifier("detail")
         .id(page.id)
+        .onChange(of: store.showsSettings) { showQR = false }
     }
 
     private var showsInfo: Bool { tab == "info" && !store.reading }
@@ -44,12 +46,13 @@ struct DetailView: View {
             Spacer(minLength: 8)
             tools
             if narrow {
-                IconButton("arrow.up.forward.square", "Open in Browser (⌘O)", glass: true) { store.open(page) }
+                IconButton("arrow.up.forward.square", "Open in Browser (⌘O)", glass: true) { store.open(page) }.accessibilityIdentifier("page-open")
             } else {
                 Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }
-                    .buttonStyle(Pill()).tip("Open in browser (⌘O)")
+                    .buttonStyle(Pill()).tip("Open in browser (⌘O)").accessibilityIdentifier("page-open")
             }
             IconButton("arrow.up.left.and.arrow.down.right", "Read (Return)", about: "Shows the page without the library.", glass: true) { withAnimation(Motion.layout) { store.reading = true } }
+                .accessibilityIdentifier("page-read")
         }
     }
 
@@ -57,11 +60,13 @@ struct DetailView: View {
         HStack(spacing: ui(5, 7)) {
             Button { withAnimation(Motion.layout) { store.reading = false } } label: { Label("Library", systemImage: "chevron.left") }
                 .buttonStyle(Pill()).keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Back to Library").accessibilityIdentifier("page-read-done")
             Spacer()
             tools
             Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }.buttonStyle(Pill())
+                .accessibilityIdentifier("page-open")
         }
-        .overlay { Text(page.name).font(.system(size: ui(13, 14), weight: .semibold)).lineLimit(1).padding(.horizontal, 290) }
+        .overlay { Text(page.name).font(.system(size: ui(13, 14), weight: .semibold)).lineLimit(1).padding(.horizontal, 290).accessibilityAddTraits(.isHeader) }
         .padding(.leading, WindowButtons.width).padding(.trailing, ui(17, 22)).frame(height: ui(52, 64))
     }
 
@@ -69,9 +74,12 @@ struct DetailView: View {
         IconButton(page.favorite ? "star.fill" : "star", page.favorite ? "Remove from Favorites" : "Add to Favorites", color: page.favorite ? .gold : .ink) {
             store.patch(page, ["favorite": !page.favorite])
         }
-        IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copy(page.link) }
+        .accessibilityIdentifier("page-favorite")
+        IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copy(page.link) }.accessibilityIdentifier("page-copy-link")
         IconButton("wand.and.stars", "Copy for Agent (⌥⌘C)", about: "Copies the link and file path, so that an AI tool can edit this page.") { store.copyForAgent(page) }
+            .accessibilityIdentifier("page-copy-for-agent")
         IconButton("qrcode", "Open on Your Phone", about: "Shows a QR code to scan.") { showQR = true }
+            .accessibilityIdentifier("page-phone")
             .popover(isPresented: $showQR, arrowEdge: .bottom) { PhonePopover(page: page) }
     }
 
@@ -86,7 +94,7 @@ struct DetailView: View {
             .padding(.horizontal, ui(11, 15)).frame(height: ui(28, 32)).contentShape(Capsule())
             if on { label.capsuleGlass() } else { label }
         }
-        .buttonStyle(.plain).tip(symbolOnly ? title : "").accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).tip(symbolOnly ? title : "").accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("page-tab-\(id)")
     }
 
     private var heading: some View {
@@ -94,8 +102,9 @@ struct DetailView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(page.name).font(.system(size: ui(20, 24), weight: .semibold)).tracking(-0.4).lineLimit(1).accessibilityAddTraits(.isHeader)
                 HStack(spacing: 5) {
-                    Image(systemName: "link").font(.system(size: ui(10, 11)))
+                    Image(systemName: "link").font(.system(size: ui(10, 11))).accessibilityHidden(true)
                     Text(verbatim: page.url).font(.system(size: ui(11, 12))).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        .accessibilityIdentifier("page-address")
                 }
                 .foregroundStyle(Color.dim)
             }
@@ -112,7 +121,7 @@ struct DetailView: View {
     }
 
     private func devices(iconsOnly: Bool) -> some View {
-        Segments(label: "Preview width", value: $width,
+        Segments(label: "Preview width", id: "preview-width", value: $width,
                  options: [(0, "Desktop", "desktopcomputer"), (768, "Tablet", "ipad"), (390, "Phone", "iphone")], iconsOnly: iconsOnly)
     }
 }
@@ -131,20 +140,20 @@ private struct PreviewPanel: View {
                 let n = page.missingFiles.count
                 Notice(symbol: "exclamationmark.triangle", color: .bad,
                        text: "\(n == 1 ? "A file is" : "\(n) files are") missing." + (page.sourceUrl.hasPrefix("https://claude.ai/") ? " Import it with an agent to get everything." : "")) {
-                    if page.sourceUrl.hasPrefix("https://claude.ai/") { Button("Import…") { store.setupOpen = true }.buttonStyle(Pill()) }
+                    if page.sourceUrl.hasPrefix("https://claude.ai/") { Button("Import…") { store.setupOpen = true }.buttonStyle(Pill()).accessibilityIdentifier("notice-import") }
                 }
                 .help(page.missingFiles.joined(separator: "\n"))
             }
             if page.notInVault && !store.reading {
                 Notice(symbol: "folder.badge.questionmark", color: .bad, text: "Its file was deleted from the Vault.") {
-                    Button("Put Back") { store.send("POST", "pages/\(page.id)/vault") }.buttonStyle(Pill())
-                    Button("Delete…") { store.delete(page) }.buttonStyle(Pill())
+                    Button("Put Back") { store.send("POST", "pages/\(page.id)/vault") }.buttonStyle(Pill()).accessibilityIdentifier("notice-put-back")
+                    Button("Delete…") { store.delete(page) }.buttonStyle(Pill()).accessibilityIdentifier("notice-delete")
                 }
                 .help("PageDock still has this page and its versions.")
             }
             if waiting {
                 Notice(symbol: "arrow.triangle.2.circlepath", color: .accent, text: "A new version is ready. Your typing was left alone.") {
-                    Button("Show it") { reload += 1 }.buttonStyle(Pill())
+                    Button("Show it") { reload += 1 }.buttonStyle(Pill()).accessibilityIdentifier("notice-show-version")
                 }
             }
             content.frame(maxWidth: width == 0 ? .infinity : CGFloat(width), maxHeight: .infinity).paper()
@@ -159,21 +168,21 @@ private struct PreviewPanel: View {
             problem("questionmark.folder", "Files are missing", page.root) {}
         } else if status != .running {
             problem("server.rack", status == .failed ? "Server failed to start" : "Server is stopped", "Start the server to preview pages. Your files are still on this Mac.") {
-                Button("Show server") { store.serverOpen = true }.buttonStyle(Pill(primary: true))
+                Button("Show server") { store.serverOpen = true }.buttonStyle(Pill(primary: true)).accessibilityIdentifier("preview-show-server")
             }
         } else if !page.enabled {
             problem("eye.slash", "This page is off", "PageDock isn't hosting it.") {
-                Button("Host this page") { store.patch(page, ["enabled": true]) }.buttonStyle(Pill(primary: true))
+                Button("Host this page") { store.patch(page, ["enabled": true]) }.buttonStyle(Pill(primary: true)).accessibilityIdentifier("preview-host")
             }
         } else if let url = URL(string: page.url) {
-            WebPreview(url: url, version: "\(page.current) \(page.version?.updatedAt.timeIntervalSince1970 ?? 0) \(page.externals.count)", reload: reload, covered: store.showsSettings, waiting: $waiting)
+            WebPreview(url: url, name: page.name, version: "\(page.current) \(page.version?.updatedAt.timeIntervalSince1970 ?? 0) \(page.externals.count)", reload: reload, covered: store.showsSettings, waiting: $waiting)
         }
     }
 
     private func problem(_ symbol: String, _ title: String, _ detail: String, @ViewBuilder action: () -> some View) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 26)).padding(.bottom, 4)
-            Text(title).font(.system(size: ui(18, 20), weight: .semibold))
+            Image(systemName: symbol).font(.system(size: 26)).padding(.bottom, 4).accessibilityHidden(true)
+            Text(title).font(.system(size: ui(18, 20), weight: .semibold)).accessibilityAddTraits(.isHeader)
             Text(detail).font(.system(size: ui(12, 13))).foregroundStyle(Color.dim).multilineTextAlignment(.center).textSelection(.enabled)
             action().padding(.top, 4)
         }
@@ -190,7 +199,7 @@ private struct Notice<Action: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(color)
+            Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
             Text(text).lineLimit(1)
             Spacer(minLength: 8)
             action
@@ -215,7 +224,7 @@ private struct OfflineNotice: View {
     }
 
     @ViewBuilder private var save: some View {
-        if working { ProgressView().controlSize(.small) }
+        if working { ProgressView().controlSize(.small).accessibilityLabel("Saving for offline") }
         Button("Save for offline") {
             working = true
             Task {
@@ -226,7 +235,7 @@ private struct OfflineNotice: View {
                 }
             }
         }
-        .buttonStyle(Pill()).disabled(working)
+        .buttonStyle(Pill()).disabled(working).accessibilityIdentifier("notice-save-offline")
     }
 }
 
@@ -237,13 +246,13 @@ private struct PhonePopover: View {
     var body: some View {
         VStack(spacing: 10) {
             if page.lanUrl.isEmpty {
-                Text("Share on your local network?").font(.headline)
+                Text("Share on your local network?").font(.headline).accessibilityAddTraits(.isHeader)
                 Text("Phones and computers on the same Wi-Fi will be able to open every page that PageDock hosts.")
                     .font(.system(size: 12)).foregroundStyle(Color.dim).multilineTextAlignment(.center)
                 if store.state?.settings.lan == true {
                     Text("This Mac isn't on a local network right now.").font(.system(size: 12))
                 } else {
-                    Button("Share on local network") { store.send("PATCH", "settings", ["lan": true]) }.buttonStyle(Pill(primary: true))
+                    Button("Share on local network") { store.send("PATCH", "settings", ["lan": true]) }.buttonStyle(Pill(primary: true)).accessibilityIdentifier("phone-share")
                 }
             } else {
                 if let code = Self.code(page.lanUrl) {
@@ -252,7 +261,7 @@ private struct PhonePopover: View {
                         .accessibilityLabel("QR code for \(page.lanUrl)")
                 }
                 Text(verbatim: page.lanUrl).font(.system(size: 11)).textSelection(.enabled).multilineTextAlignment(.center)
-                Button("Copy address") { store.copy(page.lanUrl) }.buttonStyle(Pill())
+                Button("Copy address") { store.copy(page.lanUrl) }.buttonStyle(Pill()).accessibilityIdentifier("phone-copy")
             }
         }
         .padding(16).frame(width: 250)
@@ -268,6 +277,7 @@ private struct PhonePopover: View {
 
 private struct WebPreview: NSViewRepresentable {
     var url: URL
+    var name: String
     var version: String
     var reload: Int
     var covered: Bool // by Settings. The page keeps its place, but gets no keys and sets no cursor.
@@ -299,11 +309,13 @@ private struct WebPreview: NSViewRepresentable {
         view.uiDelegate = context.coordinator
         view.navigationDelegate = context.coordinator
         view.allowsMagnification = true
+        view.setAccessibilityIdentifier("preview")
         return view
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
         view.isHidden = covered
+        view.setAccessibilityLabel("Preview of \(name)")
         let c = context.coordinator
         let forced = c.url != url || c.reload != reload
         guard forced || c.version != version else { return }
@@ -343,16 +355,20 @@ private struct InfoPanel: View {
                 }
                 .padding(.bottom, ui(16, 22))
 
-                row("Folder") { Menu(store.location(of: page)) { PlaceItems { store.file(page, to: $0) } }.menuStyle(.borderlessButton).fixedSize() }
+                row("Folder") {
+                    Menu(store.location(of: page)) { PlaceItems { store.file(page, to: $0) } }.menuStyle(.borderlessButton).fixedSize()
+                        .accessibilityLabel("Folder").accessibilityValue(store.location(of: page)).accessibilityIdentifier("info-folder")
+                }
                 row("Made with") {
                     Menu(page.source.isEmpty ? "Not set" : Source.of(page.source).name) {
                         Button("Not Set") { store.patch(page, ["source": ""]) }
                         ForEach(Source.known) { s in Button(s.name) { store.patch(page, ["source": s.id]) } }
                     }
                     .menuStyle(.borderlessButton).fixedSize()
+                    .accessibilityLabel("Made with").accessibilityValue(page.source.isEmpty ? "Not set" : Source.of(page.source).name).accessibilityIdentifier("info-source")
                 }
                 if let url = URL(string: page.sourceUrl), ["http", "https"].contains(url.scheme) {
-                    row("From") { Link(page.sourceUrl, destination: url).lineLimit(1).truncationMode(.middle) }
+                    row("From") { Link(page.sourceUrl, destination: url).lineLimit(1).truncationMode(.middle).accessibilityIdentifier("info-from") }
                 }
                 row("Last updated") { Text(date(page.updatedAt)) }
                 row("Added") { Text(date(page.createdAt)) }
@@ -364,6 +380,7 @@ private struct InfoPanel: View {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.root)])
                     }
                     .buttonStyle(.plain).foregroundStyle(Color.accent).lineLimit(1).truncationMode(.middle).help("Show in Finder")
+                        .accessibilityLabel("Show File in Finder").accessibilityValue(page.root).accessibilityIdentifier("info-file")
                 }
                 row("Size") { Text((page.version?.bytes ?? 0).formatted(.byteCount(style: .file))) }
                 row("Offline") {
@@ -371,8 +388,8 @@ private struct InfoPanel: View {
                 }
                 row("Local link") {
                     Text(verbatim: page.link).foregroundStyle(Color.accent).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                        .help("This link keeps working when the page moves or is renamed.")
-                    IconButton("doc.on.doc", "Copy Link", color: .accent) { store.copy(page.link) }
+                        .help("This link keeps working when the page moves or is renamed.").accessibilityIdentifier("info-link")
+                    IconButton("doc.on.doc", "Copy Link", color: .accent) { store.copy(page.link) }.accessibilityIdentifier("info-copy-link")
                 }
 
                 title("Hosting")
@@ -385,7 +402,7 @@ private struct InfoPanel: View {
                     Text("This page is served from its own folder, so PageDock doesn't keep versions of it.").foregroundStyle(Color.dim).padding(.vertical, 10)
                 } else {
                     ForEach(page.versions.sorted { $0.number > $1.number }) { VersionRow(page: page, version: $0) }
-                    Button("Add new version…") { store.chooseFiles(version: page) }.buttonStyle(Pill()).padding(.top, 12)
+                    Button("Add new version…") { store.chooseFiles(version: page) }.buttonStyle(Pill()).accessibilityIdentifier("info-add-version").padding(.top, 12)
                 }
             }
             .font(.system(size: ui(12, 13)))
@@ -416,7 +433,7 @@ private struct InfoPanel: View {
 
     private func field(_ label: String, _ prompt: String, _ text: Binding<String>, _ id: String, lines: Int = 1) -> some View {
         TextField(prompt, text: text, axis: lines > 1 ? .vertical : .horizontal)
-            .textFieldStyle(.plain).lineLimit(1...lines).focused($focus, equals: id).accessibilityLabel(label)
+            .textFieldStyle(.plain).lineLimit(1...lines).focused($focus, equals: id).accessibilityLabel(label).accessibilityIdentifier("info-\(id)")
             .padding(.horizontal, 10).padding(.vertical, ui(6, 8))
             .background(Color.wash, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focus == id ? Color.accent : .line, lineWidth: focus == id ? 2 : 1) }
@@ -434,6 +451,7 @@ private struct InfoPanel: View {
         }
         .frame(height: ui(39, 47))
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
+        .accessibilityElement(children: .contain).accessibilityLabel(label)
     }
 
     private func option(_ title: String, _ detail: String, _ on: Bool, _ key: String) -> some View {
@@ -442,7 +460,7 @@ private struct InfoPanel: View {
             Text(detail).foregroundStyle(Color.dim).lineLimit(1)
             Spacer()
             Toggle(title, isOn: Binding(get: { on }, set: { store.patch(page, [key: $0]) }))
-                .rowSwitch()
+                .rowSwitch().accessibilityHint(detail).accessibilityIdentifier("info-\(key)")
         }
         .frame(height: ui(39, 47))
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
@@ -454,6 +472,7 @@ private struct VersionRow: View {
     var page: Page
     var version: PageVersion
     @State private var hover = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -464,11 +483,14 @@ private struct VersionRow: View {
             if version.number == page.current {
                 Badge(text: "Current", color: .good)
             } else {
-                Button("Restore") { store.patch(page, ["version": version.number]) }.buttonStyle(Pill()).opacity(hover ? 1 : 0)
+                Button("Restore") { store.patch(page, ["version": version.number]) }.buttonStyle(Pill())
+                    .focused($focused).opacity(hover || focused ? 1 : 0.001) // at 0 it would leave the accessibility tree
+                    .accessibilityLabel("Restore Version \(version.number)").accessibilityIdentifier("info-restore-\(version.number)")
             }
         }
         .frame(height: ui(39, 47)).contentShape(Rectangle())
         .overlay(alignment: .top) { Color.line.frame(height: 1) }
         .onHover { hover = $0 }
+        .accessibilityElement(children: .contain).accessibilityLabel("Version \(version.number)")
     }
 }

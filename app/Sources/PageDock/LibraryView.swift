@@ -52,9 +52,11 @@ struct LibraryView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title).font(.system(size: ui(19, 23), weight: .semibold)).tracking(-0.4).lineLimit(1).accessibilityAddTraits(.isHeader)
-                Text("\(groups.reduce(0) { $0 + $1.pages.count })").font(.system(size: ui(12, 14))).monospacedDigit().foregroundStyle(Color.dim)
+                let count = groups.reduce(0) { $0 + $1.pages.count }
+                Text("\(count)").font(.system(size: ui(12, 14))).monospacedDigit().foregroundStyle(Color.dim)
+                    .accessibilityLabel(count == 1 ? "1 page" : "\(count) pages")
                 Spacer(minLength: 4)
-                if store.busy > 0 { ProgressView().controlSize(.mini) }
+                if store.busy > 0 { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
                 Menu {
                     Picker("Group by", selection: $groupBy) {
                         Text("Date").tag("date")
@@ -65,7 +67,7 @@ struct LibraryView: View {
                     Image(systemName: "line.3.horizontal.decrease").font(.system(size: ui(12, 14))).foregroundStyle(Color.dim)
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(Color.dim)
-                .tip("Group pages").accessibilityLabel("Group pages")
+                .tip("Group pages").accessibilityLabel("Group pages").accessibilityValue(groupBy.capitalized).accessibilityIdentifier("group-pages")
             }
             .padding(.leading, ui(18, 24)).padding(.trailing, ui(16, 22)).padding(.top, ui(8, 12)).padding(.bottom, ui(4, 8))
 
@@ -83,6 +85,7 @@ struct LibraryView: View {
         .dropDestination(for: Dropped.self) { items, _ in
             Dropped.handle(items, on: nil, store: store)
         } isTargeted: { targeted = $0 }
+        .accessibilityElement(children: .contain).accessibilityLabel("Pages").accessibilityIdentifier("library")
     }
 
     private func rows(_ groups: [Group]) -> some View {
@@ -176,7 +179,7 @@ private struct VaultCard: View {
     var body: some View {
         if let state = store.state, state.vault.news {
             HStack(spacing: 6) {
-                Image(systemName: "folder").foregroundStyle(Color.accent)
+                Image(systemName: "folder").foregroundStyle(Color.accent).accessibilityHidden(true)
                 Text("Pages are in the Vault").lineLimit(1)
                     .help("Every page now has a file in this folder. To back up or move your pages, copy the folder.")
                 Spacer(minLength: 0)
@@ -184,8 +187,8 @@ private struct VaultCard: View {
                     NSWorkspace.shared.open(URL(filePath: state.settings.dropDir))
                     store.send("PATCH", "settings", ["vaultSeen": true])
                 }
-                .buttonStyle(Pill()).help("Show in Finder")
-                IconButton("xmark", "Dismiss", color: .dim) { store.send("PATCH", "settings", ["vaultSeen": true]) }
+                .buttonStyle(Pill()).help("Show in Finder").accessibilityLabel("Show Vault in Finder").accessibilityIdentifier("vault-card-show")
+                IconButton("xmark", "Dismiss", color: .dim) { store.send("PATCH", "settings", ["vaultSeen": true]) }.accessibilityIdentifier("vault-card-dismiss")
             }
             .font(.system(size: ui(12, 13)))
             .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 4)
@@ -207,16 +210,17 @@ private struct ImportCard: View {
             let online = pages.filter { !$0.online.isEmpty }.count
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Image(systemName: "tray.and.arrow.down").foregroundStyle(Color.accent)
+                    Image(systemName: "tray.and.arrow.down").foregroundStyle(Color.accent).accessibilityHidden(true)
                     Text("\(pages.count) pages came in").fontWeight(.semibold)
                     Spacer(minLength: 0)
                     IconButton("xmark", "Dismiss", color: .dim) { withAnimation(Motion.fade) { seen = Date.now.timeIntervalSince1970 } }
+                        .accessibilityIdentifier("import-card-dismiss")
                 }
                 HStack(spacing: 6) {
                     Text(online == 0 ? "All of them work offline." : "\(pages.count - online) \(pages.count - online == 1 ? "works" : "work") offline. \(online) \(online == 1 ? "needs" : "need") internet.")
                         .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    if online > 0, store.place != .online { Button("Show") { store.place = .online }.buttonStyle(Pill()) }
+                    if online > 0, store.place != .online { Button("Show") { store.place = .online }.buttonStyle(Pill()).accessibilityLabel("Show Pages That Need Internet").accessibilityIdentifier("import-card-show") }
                 }
             }
             .font(.system(size: ui(12, 13)))
@@ -245,7 +249,7 @@ struct SearchButton: View {
             .overlay { Capsule().strokeBorder(Color.line) }
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).accessibilityLabel("Search pages").accessibilityIdentifier("search")
     }
 }
 
@@ -258,16 +262,16 @@ struct EmptyLibrary: View {
         let folder = (store.state?.settings.dropDir ?? "").replacingOccurrences(of: NSHomeDirectory(), with: "~")
         VStack(spacing: ui(12, 16)) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: ui(52, 72), height: ui(52, 72)).accessibilityHidden(true)
-            Text("No pages yet").font(.system(size: ui(16, 22), weight: .semibold))
+            Text("No pages yet").font(.system(size: ui(16, 22), weight: .semibold)).accessibilityAddTraits(.isHeader)
             Text("Save an HTML file in this folder, or drop one here.\nYou can also ask your agent to save it.")
                 .font(.system(size: ui(12, 13))).lineSpacing(4).foregroundStyle(Color.dim).multilineTextAlignment(.center)
             Button { NSWorkspace.shared.open(URL(filePath: store.state?.settings.dropDir ?? "/")) } label: {
                 Label(folder, systemImage: "folder")
             }
-            .buttonStyle(Pill())
+            .buttonStyle(Pill()).accessibilityLabel("Show Vault in Finder").accessibilityValue(folder).accessibilityIdentifier("empty-vault")
             HStack(spacing: 8) {
-                Button("Paste Code") { store.addFromClipboard() }.buttonStyle(Pill())
-                Button("Connect AI tools…") { store.setupOpen = true }.buttonStyle(Pill(primary: true))
+                Button("Paste Code") { store.addFromClipboard() }.buttonStyle(Pill()).accessibilityIdentifier("empty-paste")
+                Button("Connect AI tools…") { store.setupOpen = true }.buttonStyle(Pill(primary: true)).accessibilityIdentifier("empty-connect")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -310,7 +314,7 @@ private struct FilingBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("File in \(name)")
+        .help(key == "M" ? "Move to…" : "File in \(name)").accessibilityLabel(key == "M" ? "Move to…" : "File in \(name)").accessibilityIdentifier("file-\(key.lowercased())")
     }
 }
 
@@ -323,7 +327,7 @@ private struct PageRow: View {
 
     var body: some View {
         let selected = store.pageID == page.id
-        let news = store.news(page)
+        let badge = badge
         HStack(spacing: ui(10, 14)) {
             Thumb(page: page, width: ui(58, 73), height: ui(42, 52), radius: ui(7, 8))
             VStack(alignment: .leading, spacing: ui(3, 5)) {
@@ -331,24 +335,16 @@ private struct PageRow: View {
                     Text(page.name).font(.system(size: ui(13, 15), weight: .semibold)).tracking(-0.1).lineLimit(1)
                         .truncationMode(page.name.contains(" · ") ? .middle : .tail) // keeps a design's board names apart
                         .foregroundStyle(selected ? Color.accent : .ink)
-                    if page.missing {
-                        Badge(text: "Missing", color: .bad)
-                    } else if !page.missingFiles.isEmpty {
-                        Badge(text: "Incomplete", color: .bad)
-                    } else if !page.enabled {
-                        Badge(text: "Off")
-                    } else if let news {
-                        Badge(text: news.rawValue, color: news == .new ? .accent : .good)
-                    }
+                    badge
                 }
                 Text(detail).font(.system(size: ui(11, 12))).monospacedDigit().foregroundStyle(Color.dim).lineLimit(1)
             }
             Spacer(minLength: 0)
             if let why = page.needsInternet {
-                Image(systemName: "wifi").font(.system(size: ui(11, 13))).foregroundStyle(Color.dim).help(why).accessibilityLabel(why)
+                Image(systemName: "wifi").font(.system(size: ui(11, 13))).foregroundStyle(Color.dim).help(why)
             }
             if page.favorite {
-                Image(systemName: "star.fill").font(.system(size: ui(11, 13))).foregroundStyle(Color.gold).accessibilityLabel("Favorite")
+                Image(systemName: "star.fill").font(.system(size: ui(11, 13))).foregroundStyle(Color.gold)
             }
         }
         .padding(.horizontal, ui(10, 12))
@@ -364,9 +360,22 @@ private struct PageRow: View {
         .onHover { hover = $0 }
         .draggable(Dropped.prefix + page.id)
         .contextMenu { PageMenu(page: page) }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(page.name)
+        .accessibilityValue([badge?.text, detail, page.needsInternet, page.favorite ? "Favorite" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { store.pageID = page.id }
+        .accessibilityIdentifier("page-\(page.id)")
+        .accessibilityAction { store.pageID = page.id; onSelect() }
+        // What a double click and a drag do. The context menu has the rest.
+        .accessibilityAction(named: "Open in Browser") { store.open(page) }
+        .accessibilityAction(named: "Move to…") { store.filing = page }
+    }
+
+    private var badge: Badge? {
+        if page.missing { return Badge(text: "Missing", color: .bad) }
+        if !page.missingFiles.isEmpty { return Badge(text: "Incomplete", color: .bad) }
+        if !page.enabled { return Badge(text: "Off") }
+        return store.news(page).map { Badge(text: $0.rawValue, color: $0 == .new ? .accent : .good) }
     }
 
     private var detail: String {

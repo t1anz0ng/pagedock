@@ -17,7 +17,7 @@ struct Sidebar: View {
                 Spacer()
                 if !narrow {
                     IconButton("sidebar.left", "Collapse Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { narrow = true } }
-                        .accessibilityIdentifier("sidebar-hide")
+                        .accessibilityIdentifier("sidebar-toggle")
                 }
             }
             .padding(.trailing, ui(8, 12))
@@ -25,7 +25,7 @@ struct Sidebar: View {
 
             if narrow {
                 IconButton("sidebar.left", "Expand Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { narrow = false } }
-                    .accessibilityIdentifier("sidebar-show")
+                    .accessibilityIdentifier("sidebar-toggle")
                     .padding(.bottom, ui(8, 12))
             } else {
                 HStack(spacing: 10) {
@@ -86,6 +86,7 @@ struct Sidebar: View {
         .foregroundStyle(Color.ink)
         .background(SidebarGlass())
         .overlay(alignment: .trailing) { Color.line.frame(width: 1) }
+        .accessibilityElement(children: .contain).accessibilityLabel("Sidebar").accessibilityIdentifier("sidebar")
     }
 
     private var divider: some View {
@@ -131,7 +132,11 @@ struct Sidebar: View {
                 .buttonStyle(.plain)
                 .tip(isClosed ? "Show folders" : "Hide folders")
                 .accessibilityLabel(isClosed ? "Show folders in \(c.name)" : "Hide folders in \(c.name)")
+                .accessibilityIdentifier("sidebar-folders-\(c.id)")
             }
+        }
+        .accessibilityActions {
+            if narrow { ForEach(tree(c.id), id: \.folder.id) { item in Button("Go to \(item.folder.name)") { store.go(.folder(item.folder.id)) } } }
         }
         .contextMenu {
             let folders = narrow ? tree(c.id) : []
@@ -311,7 +316,7 @@ struct AddMenu: View {
         .fixedSize()
         .frame(width: ui(24, 28), height: ui(24, 28))
         .tip("Add", "Pages, folders and categories.")
-        .accessibilityLabel("Add")
+        .accessibilityLabel("Add").accessibilityIdentifier("add")
     }
 }
 
@@ -386,11 +391,14 @@ struct ServerPopover: View {
                 status.dot
                 Text(status.name).font(.system(size: 13, weight: .semibold))
                 Spacer()
-                switch status {
-                case .running: Button("Stop") { store.send("PATCH", "settings", ["hosting": false]) }.buttonStyle(Pill())
-                case .stopped: Button("Start") { store.send("PATCH", "settings", ["hosting": true]) }.buttonStyle(Pill(primary: true))
-                case .failed: Button("Retry") { store.send("POST", "retry") }.buttonStyle(Pill(primary: true))
+                Group {
+                    switch status {
+                    case .running: Button("Stop") { store.send("PATCH", "settings", ["hosting": false]) }.buttonStyle(Pill()).accessibilityLabel("Stop Server")
+                    case .stopped: Button("Start") { store.send("PATCH", "settings", ["hosting": true]) }.buttonStyle(Pill(primary: true)).accessibilityLabel("Start Server")
+                    case .failed: Button("Retry") { store.send("POST", "retry") }.buttonStyle(Pill(primary: true))
+                    }
                 }
+                .accessibilityIdentifier("server-switch")
             }
             address(state.baseUrl)
             if !state.lanUrl.isEmpty { address(state.lanUrl) }
@@ -401,12 +409,13 @@ struct ServerPopover: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(state.error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true)
                     Button("Use another port") { store.send("PATCH", "settings", ["nextPort": true]) }
-                        .buttonStyle(.plain).foregroundStyle(Color.accent)
+                        .buttonStyle(.plain).foregroundStyle(Color.accent).accessibilityIdentifier("server-next-port")
                 }
                 .font(.system(size: 12)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.bad.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             SettingsButton(activity: true) { Text("Show activity") }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
+                .accessibilityIdentifier("server-activity")
         }
         .padding(16).frame(width: 234)
     }
@@ -417,9 +426,9 @@ struct ServerPopover: View {
                 if let u = URL(string: url) { NSWorkspace.shared.open(u) }
             }
             .buttonStyle(.plain).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dim)
-            .disabled(!state.running).help("Open the library in your browser")
+            .disabled(!state.running).help("Open the library in your browser").accessibilityIdentifier("server-open")
             Spacer()
-            IconButton("doc.on.doc", "Copy Address", color: .dim) { store.copy(url) }
+            IconButton("doc.on.doc", "Copy Address", color: .dim) { store.copy(url) }.accessibilityIdentifier("server-copy")
         }
     }
 }

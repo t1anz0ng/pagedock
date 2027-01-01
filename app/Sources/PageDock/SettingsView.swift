@@ -30,6 +30,7 @@ struct SettingsView: View {
         }
         .foregroundStyle(Color.ink)
         .background(Color.canvas)
+        .accessibilityElement(children: .contain).accessibilityLabel("Settings").accessibilityIdentifier("settings")
     }
 
     private let inset: CGFloat = 24
@@ -40,7 +41,7 @@ struct SettingsView: View {
             Spacer()
             // With the whole sidebar on screen, its rows lead back too. Esc always does.
             Button("Done") { store.settings = false }.buttonStyle(Pill()).keyboardShortcut(escTaken ? nil : .cancelAction)
-                .opacity(sidebarHidden ? 1 : 0).allowsHitTesting(sidebarHidden)
+                .opacity(sidebarHidden ? 1 : 0).allowsHitTesting(sidebarHidden).accessibilityIdentifier("settings-done")
         }
         .padding(.horizontal, inset)
         .frame(height: ui(52, 64))
@@ -67,6 +68,7 @@ struct SettingsView: View {
             GroupTitle(text: "AI Tools")
             SetupView()
         }
+        .accessibilityElement(children: .contain).accessibilityLabel("AI Tools")
     }
 }
 
@@ -101,9 +103,9 @@ private struct GeneralSettings: View {
         @Bindable var display = Display.shared
         SettingsGroup(title: "General") {
             SettingsLine(title: "Interface size") {
-                Segments(label: "Interface size", value: $display.size, options: DisplaySize.allCases.map { ($0, $0.name, "") })
+                Segments(label: "Interface size", id: "settings-size", value: $display.size, options: DisplaySize.allCases.map { ($0, $0.name, "") })
             }
-            SettingsSwitch(title: "Open at login", on: $atLogin).onChange(of: atLogin) { _, on in
+            SettingsSwitch(id: "open-at-login", title: "Open at login", on: $atLogin).onChange(of: atLogin) { _, on in
                 guard on != (SMAppService.mainApp.status == .enabled) else { return }
                 do {
                     if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -135,10 +137,12 @@ private struct HostingSettings: View {
                         }
                         .pickerStyle(.inline).labelsHidden()
                     }
-                    .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Versions kept for each page")
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .accessibilityLabel("Versions kept for each page").accessibilityValue(s.keepVersions == 0 ? "All" : "Latest \(s.keepVersions)").accessibilityIdentifier("settings-keep-versions")
                 }
                 SettingsLine(title: "Library") {
                     Button("Show in Finder") { NSWorkspace.shared.open(URL(filePath: store.state?.dataDir ?? "/")) }.buttonStyle(Pill(small: true))
+                        .accessibilityLabel("Show Library in Finder").accessibilityIdentifier("settings-library")
                 }
             }
         }
@@ -148,6 +152,7 @@ private struct HostingSettings: View {
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         return TextField("Port", text: $port)
             .textFieldStyle(.plain).monospacedDigit().multilineTextAlignment(.trailing).focused(typing)
+            .accessibilityLabel("Port").accessibilityIdentifier("settings-port")
             .padding(.horizontal, 9).frame(width: 72, height: ui(25, 29))
             .background(Color.wash, in: shape)
             .overlay { shape.strokeBorder(typing.wrappedValue ? Color.accent : .line, lineWidth: typing.wrappedValue ? 2 : 1) }
@@ -158,7 +163,7 @@ private struct HostingSettings: View {
     }
 
     private func toggle(_ title: String, _ detail: String, _ on: Bool, _ key: String, shown: Bool = false) -> some View {
-        SettingsSwitch(title: title, detail: detail, shown: shown, on: Binding(get: { on }, set: { store.send("PATCH", "settings", [key: $0]) }))
+        SettingsSwitch(id: key, title: title, detail: detail, shown: shown, on: Binding(get: { on }, set: { store.send("PATCH", "settings", [key: $0]) }))
     }
 
     private func savePort() {
@@ -188,6 +193,7 @@ struct SettingsGroup<Content: View>: View {
             VStack(spacing: 0) { content }.groupPaper()
             if !note.isEmpty { Text(note).font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true) }
         }
+        .accessibilityElement(children: .contain).accessibilityLabel(title)
     }
 }
 
@@ -218,12 +224,12 @@ struct SettingsLine<Control: View>: View {
 }
 
 struct SettingsSwitch: View {
-    var title: String
+    var id, title: String
     var detail = ""
     var shown = false
     @Binding var on: Bool
 
     var body: some View {
-        SettingsLine(title: title, detail: detail, shown: shown) { Toggle(title, isOn: $on).rowSwitch().accessibilityHint(detail) }
+        SettingsLine(title: title, detail: detail, shown: shown) { Toggle(title, isOn: $on).rowSwitch().accessibilityHint(detail).accessibilityIdentifier("settings-\(id)") }
     }
 }

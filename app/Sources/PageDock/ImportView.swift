@@ -126,6 +126,7 @@ struct CachedArtifactsView: View {
             if model.stage == .finished { summary } else { results }
         }
         .padding(.horizontal, 10).padding(.bottom, 10)
+        .accessibilityElement(children: .contain).accessibilityLabel("Import from the Claude app").accessibilityIdentifier("import")
     }
 
     private var summary: some View {
@@ -134,7 +135,7 @@ struct CachedArtifactsView: View {
             Text("Import complete").fontWeight(.medium)
             Text("Imported \(model.total) page\(model.total == 1 ? "" : "s") to Inbox.").foregroundStyle(Color.dim)
             Spacer(minLength: 0)
-            Button("Close") { model.close() }.keyboardShortcut(.cancelAction)
+            Button("Close") { model.close() }.keyboardShortcut(.cancelAction).accessibilityLabel("Close Import").accessibilityIdentifier("import-close")
         }
         .lineLimit(1)
     }
@@ -164,11 +165,12 @@ struct CachedArtifactsView: View {
         HStack(spacing: 8) {
             status.foregroundStyle(Color.dim).monospacedDigit().lineLimit(1)
             Spacer(minLength: 0)
-            Button("Cancel") { model.close() }.keyboardShortcut(.cancelAction)
-            if !model.looking, rows.isEmpty || !model.problem.isEmpty { Button("Try again") { model.search() } }
+            Button("Cancel") { model.close() }.keyboardShortcut(.cancelAction).accessibilityLabel("Cancel Import").accessibilityIdentifier("import-cancel")
+            if !model.looking, rows.isEmpty || !model.problem.isEmpty { Button("Try again") { model.search() }.accessibilityIdentifier("import-retry") }
             if !rows.isEmpty || model.looking {
                 Button(model.copying ? "Importing…" : model.picked.isEmpty ? "Import" : "Import \(model.picked.count)") { model.bringIn() }
                     .buttonStyle(Pill(primary: true, small: true)).keyboardShortcut(.defaultAction).disabled(model.picked.isEmpty || model.copying || model.looking)
+                    .accessibilityIdentifier("import-start")
             }
         }
     }
@@ -182,10 +184,10 @@ struct CachedArtifactsView: View {
 
     @ViewBuilder private var status: some View {
         if model.copying {
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).accessibilityHidden(true) // the text says it
             Text("Importing \(min(model.done + 1, model.total)) of \(model.total)")
         } else if model.looking {
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).accessibilityHidden(true) // the text says it
             if let f = model.found, f.total > 0 {
                 Text("Checked \(f.checked.formatted()) of \(f.total.formatted()) files")
             } else {
@@ -202,10 +204,11 @@ struct CachedArtifactsView: View {
         return HStack(spacing: 6) {
             Toggle(sources: (left.isEmpty ? row.items : left).map(ticked), isOn: \.self) { Text(row.title) }
                 .labelsHidden().toggleStyle(.checkbox).disabled(left.isEmpty || model.looking || model.copying)
+                .accessibilityLabel(row.title).accessibilityIdentifier("import-pick-\(row.id)")
             Button { if open { model.opened.remove(row.id) } else { model.opened.insert(row.id) } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
-                        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
+                        .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10).accessibilityHidden(true)
                     Text(row.title).fontWeight(.medium).lineLimit(1)
                     Spacer(minLength: 0)
                     if left.isEmpty { Badge(text: "In PageDock", color: .good) }
@@ -213,7 +216,7 @@ struct CachedArtifactsView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help(row.title).accessibilityValue(open ? "Open" : "Closed")
+            .buttonStyle(.plain).help(row.title).accessibilityValue(open ? "Open" : "Closed").accessibilityIdentifier("import-boards-\(row.id)")
         }
         .font(.system(size: ui(12, 13)))
     }
@@ -239,7 +242,7 @@ struct CachedArtifactsView: View {
             .font(.system(size: ui(12, 13)))
         }
         .toggleStyle(.checkbox).disabled(item.state == "imported" || model.looking || model.copying)
-        .help(item.title)
+        .help(item.title).accessibilityIdentifier("import-pick-\(item.id)")
     }
 
     private func ticked(_ item: CachedArtifacts.Item) -> Binding<Bool> {

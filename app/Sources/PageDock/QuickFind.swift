@@ -25,14 +25,15 @@ struct Palette: View {
                 .transition(.opacity)
             VStack(spacing: 0) {
                 HStack(spacing: ui(12, 14)) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Color.dim)
+                    Image(systemName: "magnifyingglass").foregroundStyle(Color.dim).accessibilityHidden(true)
                     TextField(prompt, text: $text)
                         .textFieldStyle(.plain).focused($focused)
                         .onSubmit(pick)
                         .onKeyPress(.downArrow) { index = min(index + 1, max(items.count - 1, 0)); return .handled }
                         .onKeyPress(.upArrow) { index = max(index - 1, 0); return .handled }
                         .onExitCommand(perform: close)
-                    Key("esc")
+                        .accessibilityLabel(prompt).accessibilityIdentifier("palette-search")
+                    Button(action: close) { Key("esc") }.buttonStyle(.plain).accessibilityLabel("Close").accessibilityIdentifier("palette-close")
                 }
                 .font(.system(size: ui(18, 21))).padding(.horizontal, ui(18, 22)).frame(height: ui(59, 72))
                 Color.line.frame(height: 1)
@@ -49,7 +50,7 @@ struct Palette: View {
                     Spacer()
                 }
                 .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim)
-                .padding(.horizontal, ui(18, 22)).frame(height: ui(40, 48))
+                .padding(.horizontal, ui(18, 22)).frame(height: ui(40, 48)).accessibilityHidden(true)
             }
             .foregroundStyle(Color.ink)
             .clipShape(RoundedRectangle(cornerRadius: ui(18, 22), style: .continuous))
@@ -57,6 +58,8 @@ struct Palette: View {
             .frame(width: ui(540, 608))
             .padding(.top, ui(72, 86))
             .transition(Motion.rise)
+            .accessibilityElement(children: .contain).accessibilityLabel(prompt).accessibilityAddTraits(.isModal).accessibilityIdentifier("palette")
+            .accessibilityAction(.escape, close)
         }
         .ignoresSafeArea()
         .onAppear { focused = true }
@@ -74,10 +77,11 @@ struct Palette: View {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                         if i == 0 || items[i - 1].section != item.section {
                             Text(item.section).font(.system(size: ui(11, 12), weight: .medium)).foregroundStyle(Color.dim)
-                                .padding(.leading, 10).padding(.top, 8).padding(.bottom, 4)
+                                .padding(.leading, 10).padding(.top, 8).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                         }
                         row(item, on: i == index).id(item.id)
                             .onTapGesture { index = i; pick() }
+                            .accessibilityAction { index = i; pick() }
                     }
                 }
                 .padding(.horizontal, ui(9, 12)).padding(.bottom, ui(9, 12))
@@ -113,7 +117,10 @@ struct Palette: View {
         .padding(.horizontal, 10).frame(height: ui(56, 66))
         .background(on ? Color.button : .clear, in: RoundedRectangle(cornerRadius: ui(10, 12), style: .continuous))
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel(item.title)
+        .accessibilityValue([item.page.flatMap(store.news)?.rawValue, item.detail, item.page?.favorite == true ? "Favorite" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("palette-\(item.id)")
     }
 
     private func pick() {
