@@ -7,13 +7,13 @@ versions and where they came from, search inside them, and open them without int
 The app is SwiftUI. Behind it runs a small Go control plane with [Caddy](https://caddyserver.com)
 built in, so pages are served by the same file server as `caddy file-server`.
 
-![The page library: categories on the left, pages by date in the middle, a live preview on the right](docs/images/library.jpg)
+![The page library: categories on the left, pages by date in the middle, a live preview on the right](docs/images/library.png)
 
 | Quick open with ⌘K | What agents, files and requests are doing | Dark mode |
 |---|---|---|
-| ![Quick open](docs/images/quick-open.jpg) | ![Activity](docs/images/activity.jpg) | ![The library in dark mode](docs/images/dark.jpg) |
+| ![Quick open](docs/images/quick-open.png) | ![Activity](docs/images/activity.png) | ![The library in dark mode](docs/images/dark.png) |
 
-*These pictures preview the design that is being built. Version 0.0.1 has an earlier look.*
+*Version 0.0.2, with sample pages. Version 0.0.1 has an earlier look.*
 
 ## Install
 

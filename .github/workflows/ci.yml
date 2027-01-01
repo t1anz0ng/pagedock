@@ -42,6 +42,3 @@ jobs:
           name: screenshots
           path: dist/screenshots
           if-no-files-found: ignore
-      - name: print screenshots
-        run: |
-          for n in library quick-open activity dark; do echo "SHOT $n"; base64 -b 4000 -i dist/screenshots/$n.png | sed 's/^/B64 /'; done
