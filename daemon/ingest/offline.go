@@ -398,24 +398,29 @@ func Text(file string) string {
 	}
 	defer f.Close()
 	data, _ := io.ReadAll(io.LimitReader(f, 2<<20))
-	var out strings.Builder
+	var out, code strings.Builder
 	z := html.NewTokenizer(bytes.NewReader(data))
-	hidden := false
+	in := ""
 	for {
 		switch z.Next() {
 		case html.ErrorToken:
 			s := strings.Join(strings.Fields(out.String()), " ")
 			if len(s) < 200 { // script-rendered pages keep their words in the code
-				s += " " + strings.Join(strings.Fields(string(data)), " ")
+				s += " " + strings.Join(strings.Fields(code.String()), " ")
 			}
 			return s
 		case html.StartTagToken:
 			n, _ := z.TagName()
-			hidden = string(n) == "script" || string(n) == "style"
+			in = string(n)
 		case html.EndTagToken:
-			hidden = false
+			in = ""
 		case html.TextToken:
-			if !hidden {
+			switch in {
+			case "style":
+			case "script":
+				code.Write(z.Text())
+				code.WriteByte(' ')
+			default:
 				out.Write(z.Text())
 				out.WriteByte(' ')
 			}

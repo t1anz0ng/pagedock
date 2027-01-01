@@ -102,3 +102,14 @@ func TestZip(t *testing.T) {
 		t.Fatal("zip without a page accepted")
 	}
 }
+
+func TestTextLeavesOutStyles(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "a.html")
+	page := `<title>Short</title><style>h1{color:teal}</style><h1>Hello</h1><script>draw("drawn words")</script>`
+	if err := os.WriteFile(f, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Text(f); got != `Short Hello draw("drawn words")` {
+		t.Fatal(got)
+	}
+}

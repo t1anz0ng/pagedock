@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=${1:-dist/screenshots}
 mkdir -p "$out"
-home=$(mktemp -d)
+home=$(mktemp -d ~/demo.XXXX)
+trap 'rm -rf "$home"' EXIT
 
 page() { # path, title, subtitle, source, tags, dark colour, light colour, kind of picture
   mkdir -p "$(dirname "$home/PageDock/$1")"
@@ -51,11 +52,13 @@ shot() { # name, arguments for the app
   sleep 7
   case $name in
   activity)
-    for i in 1 2 3; do
+    for i in 1 2 3 4; do
       for p in $(curl -s http://localhost:8080/work/reports/ | grep -o '/work/reports/[a-z-]*/' | sort -u); do
-        curl -sL "http://localhost:8080$p" "http://localhost:8080${p}missing.js" >/dev/null
+        curl -sL "http://localhost:8080$p" >/dev/null
       done
+      sleep 1
     done
+    curl -sL "http://localhost:8080${p}missing.js" >/dev/null
     sed -i '' 's/Sample data by week/Sample data by month/' "$home/PageDock/Work/Reports/funnel.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
     sleep 2 ;;
@@ -90,9 +93,9 @@ shot quick-open -lastPlace all -lastPage "$(id sales)"
 shot reading -lastPlace all -lastPage "$(id sales)"
 shot server -lastPlace all -lastPage "$(id sales)"
 shot activity -lastPlace activity
-echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
-shot form -lastPlace inbox
-shot typing -lastPlace inbox -lastPage "$(id form)"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 shot dark -lastPlace all -lastPage "$(id sales)"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
+shot form -lastPlace inbox
+shot typing -lastPlace inbox -lastPage "$(id form)"
