@@ -66,6 +66,7 @@ struct HostSettings: Decodable, Equatable {
 
 struct Category: Decodable, Identifiable, Hashable {
     var id, name, slug, symbol, color: String
+    var emoji: String // shown instead of the symbol, unless it is empty
 }
 
 struct Folder: Decodable, Identifiable, Hashable {

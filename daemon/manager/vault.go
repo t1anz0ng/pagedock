@@ -1133,6 +1133,7 @@ func (m *Manager) savedPlace(v *vaultFile, e vaultPage) (categoryID, folderID st
 			if err != nil {
 				return false, err
 			}
+			n.Emoji = c.Emoji
 			categoryID = n.ID
 		}
 		for _, f := range chain {
@@ -1164,9 +1165,11 @@ func (m *Manager) savedPlace(v *vaultFile, e vaultPage) (categoryID, folderID st
 		if len(l.Categories) == 0 && len(l.Folders) == 0 { // a new library takes them all over, in the same order
 			for _, c := range v.Categories {
 				if pageID.MatchString(c.ID) && l.Category(c.ID) == nil {
-					if _, err := l.AddCategory(c.ID, c.Name, c.Symbol, c.Color); err != nil {
+					n, err := l.AddCategory(c.ID, c.Name, c.Symbol, c.Color)
+					if err != nil {
 						return err
 					}
+					n.Emoji = c.Emoji
 				}
 			}
 		}

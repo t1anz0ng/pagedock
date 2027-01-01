@@ -161,7 +161,7 @@ struct QuickFind: View {
             guard title.localizedCaseInsensitiveContains(needle) else { return }
             out.append(PaletteItem(id: id, section: "Go to", title: title, detail: detail, icon: .tile(tile)) { store.go(place) })
         }
-        for c in store.state?.categories ?? [] { place(c.id, c.name, "Category", Tile(symbol: c.symbol, color: .named(c.color), size: 24), .category(c.id)) }
+        for c in store.state?.categories ?? [] { place(c.id, c.name, "Category", Tile(symbol: c.symbol, emoji: c.emoji, color: .named(c.color), size: 24), .category(c.id)) }
         for f in store.state?.folders ?? [] {
             place(f.id, f.name, store.category(f.categoryId)?.name ?? "", Tile(symbol: "folder", color: .gray, size: 24), .folder(f.id))
         }
@@ -198,7 +198,7 @@ struct PlacePicker: View {
     private var items: [PaletteItem] {
         var out: [PaletteItem] = []
         for c in store.state?.categories ?? [] {
-            out.append(PaletteItem(id: c.id, section: "Move to", title: c.name, detail: "Category", icon: .tile(Tile(symbol: c.symbol, color: .named(c.color), size: 24))) { store.file(page, to: .category(c.id)) })
+            out.append(PaletteItem(id: c.id, section: "Move to", title: c.name, detail: "Category", icon: .tile(Tile(symbol: c.symbol, emoji: c.emoji, color: .named(c.color), size: 24))) { store.file(page, to: .category(c.id)) })
             for f in store.state?.folders ?? [] where f.categoryId == c.id {
                 out.append(PaletteItem(id: f.id, section: "Move to", title: f.name, detail: c.name, icon: .tile(Tile(symbol: "folder", color: .gray, size: 24))) { store.file(page, to: .folder(f.id)) })
             }

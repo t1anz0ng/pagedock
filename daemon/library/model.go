@@ -34,7 +34,9 @@ type Category struct {
 	Name   string `json:"name"`
 	Slug   string `json:"slug"`
 	Symbol string `json:"symbol"`
-	Color  string `json:"color"`
+	// Emoji is shown instead of Symbol; empty shows the symbol. Versions up to 0.0.8 ignore it and show the symbol.
+	Emoji string `json:"emoji"`
+	Color string `json:"color"`
 }
 
 type Folder struct {
@@ -277,6 +279,23 @@ func (l *Library) AddCategory(id, name, symbol, color string) (*Category, error)
 	}
 	l.Categories = append(l.Categories, Category{ID: id, Name: name, Slug: l.categorySlug(name, id), Symbol: symbol, Color: color})
 	return &l.Categories[len(l.Categories)-1], nil
+}
+
+// SetSymbol shows a symbol, and no emoji any more.
+func (c *Category) SetSymbol(name string) { c.Symbol, c.Emoji = name, "" }
+
+// SetEmoji shows an emoji in place of the symbol. An empty one brings the symbol back. It keeps text out, and leaves it to
+// the app to tell one emoji from two, which takes Unicode's tables.
+func (c *Category) SetEmoji(emoji string) error {
+	text := func(r rune) bool {
+		return r != 'ℹ' && (unicode.IsLetter(r) || unicode.IsSpace(r) || unicode.IsControl(r))
+	}
+	picture := func(r rune) bool { return r >= '‼' } // the first one; what comes before is punctuation, and the digits of keycaps
+	if emoji != "" && (len([]rune(emoji)) > 12 || strings.ContainsFunc(emoji, text) || !strings.ContainsFunc(emoji, picture)) {
+		return Errorf("Choose one emoji.")
+	}
+	c.Emoji = emoji
+	return nil
 }
 
 func (l *Library) RenameCategory(id, name string) error {

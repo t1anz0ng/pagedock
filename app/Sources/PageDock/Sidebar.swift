@@ -117,7 +117,7 @@ struct Sidebar: View {
     private func categoryRow(_ c: Category) -> some View {
         let isClosed = closedIDs.contains(c.id)
         return SidebarRow(place: .category(c.id), title: c.name, count: store.pages(in: .category(c.id)).count, holdsPlace: narrow && holdsPlace(c)) {
-            Image(systemName: c.symbol).font(.system(size: ui(13, 15))).foregroundStyle(Color.named(c.color))
+            CategoryIcon(c, size: ui(13, 15))
         }
         .overlay(alignment: .leading) {
             if !narrow && !store.folders(in: c.id).isEmpty {
@@ -158,6 +158,12 @@ struct Sidebar: View {
             Menu("Icon") {
                 ForEach(categorySymbols, id: \.0) { symbol, name in
                     Button { store.send("PATCH", "categories/\(c.id)", ["symbol": symbol]) } label: { Label(name, systemImage: symbol) }
+                }
+                Divider()
+                Menu("Emoji") {
+                    ForEach(Emoji.common) { emoji in
+                        Button("\(emoji.id)  \(emoji.name)") { store.send("PATCH", "categories/\(c.id)", ["emoji": emoji.id]) }
+                    }
                 }
             }
             if let all = store.state?.categories, let i = all.firstIndex(of: c) {

@@ -174,6 +174,7 @@ func sample(t *testing.T, m *Manager, home string) (cat string) {
 		if err != nil {
 			return err
 		}
+		c.Emoji = "🎨"
 		_, err = l.AddFolder("reports1", "Reports", c.ID, "")
 		return err
 	}); err != nil {
@@ -411,7 +412,7 @@ func TestCopiedVaultOnAnotherMac(t *testing.T) {
 	scan(t, m2)
 	tidy(m2)
 	s := m2.State()
-	if len(s.Pages) != 4 || len(s.Categories) != 1 || s.Categories[0].Name != "Design/UX" || s.Categories[0].Color != "pink" || len(s.Folders) != 1 {
+	if len(s.Pages) != 4 || len(s.Categories) != 1 || s.Categories[0].Name != "Design/UX" || s.Categories[0].Color != "pink" || s.Categories[0].Emoji != "🎨" || len(s.Folders) != 1 {
 		t.Fatalf("%+v", s)
 	}
 	for _, p := range m.State().Pages {

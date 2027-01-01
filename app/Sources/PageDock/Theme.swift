@@ -168,16 +168,19 @@ private struct FocusTaker: NSViewRepresentable {
 /// The small coloured app-like icon used in lists.
 struct Tile: View {
     var symbol: String?
+    var emoji = ""
     var letter = ""
     var color: Color
     var size: CGFloat = 20
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-            .fill(color.gradient)
+            .fill(emoji.isEmpty ? AnyShapeStyle(color.gradient) : AnyShapeStyle(color.opacity(0.22))) // pale, to keep an emoji clear
             .frame(width: size, height: size)
             .overlay {
-                if let symbol {
+                if !emoji.isEmpty {
+                    Text(emoji).font(.system(size: size * 0.58)).fixedSize()
+                } else if let symbol {
                     Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold))
                 } else {
                     Text(letter).font(.system(size: size * 0.55, weight: .bold, design: .rounded))

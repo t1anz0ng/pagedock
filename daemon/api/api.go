@@ -148,8 +148,8 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 	})
 
 	type category struct {
-		Name, Symbol, Color *string
-		Position            *int
+		Name, Symbol, Emoji, Color *string
+		Position                   *int
 	}
 	str := func(s *string) string {
 		if s == nil {
@@ -163,8 +163,11 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 			return err
 		}
 		return m.Update(func(l *library.Library) error {
-			_, err := l.AddCategory(newID(), str(c.Name), str(c.Symbol), str(c.Color))
-			return err
+			cat, err := l.AddCategory(newID(), str(c.Name), str(c.Symbol), str(c.Color))
+			if err != nil {
+				return err
+			}
+			return cat.SetEmoji(str(c.Emoji))
 		})
 	})
 	change("PATCH /v1/categories/{id}", func(r *http.Request, d *json.Decoder) error {
@@ -178,7 +181,12 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 				return library.ErrNotFound
 			}
 			if c.Symbol != nil {
-				cat.Symbol = *c.Symbol
+				cat.SetSymbol(*c.Symbol)
+			}
+			if c.Emoji != nil {
+				if err := cat.SetEmoji(*c.Emoji); err != nil {
+					return err
+				}
 			}
 			if c.Color != nil {
 				cat.Color = *c.Color

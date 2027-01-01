@@ -88,19 +88,7 @@ private struct PlaceEditor: View {
             }
         }
         group("Icon") {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 0), count: 7), alignment: .leading, spacing: 2) {
-                ForEach(categorySymbols, id: \.0) { symbol, title in
-                    let on = c.symbol == symbol
-                    Button { patch(["symbol": symbol]) } label: {
-                        Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(on ? Color.named(c.color) : .dim)
-                            .frame(width: 28, height: 26)
-                            .background(on ? Color.chosen : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).tip(title)
-                    .accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("edit-icon-\(symbol)")
-                }
-            }
+            IconPicker(category: c, patch: patch)
         }
     }
 
@@ -112,7 +100,7 @@ private struct PlaceEditor: View {
                         let on = c.id == f.categoryId
                         Button { if !on { patch(["categoryId": c.id, "parentId": ""]) } } label: {
                             HStack(spacing: 8) {
-                                Image(systemName: c.symbol).font(.system(size: 12)).foregroundStyle(Color.named(c.color)).frame(width: 16)
+                                CategoryIcon(c, size: 12).frame(width: 16)
                                 Text(c.name).font(.system(size: 12)).lineLimit(1)
                                 Spacer(minLength: 4)
                                 if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.accent) }
