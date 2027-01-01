@@ -39,6 +39,7 @@ type Manager struct {
 	focusLinked chan struct{}
 	vault       chan struct{}   // the library changed, so the Vault may have to
 	cantPut     map[string]bool // pages that couldn't be put in the Vault; guarded by scan
+	remade      map[string]bool // pages whose converted page in the Vault may be old; nil before the first scan. Guarded by scan
 
 	background atomic.Bool  // the person is using another app
 	liveUntil  atomic.Int64 // when changes stop showing at once in the background, in Unix nanoseconds

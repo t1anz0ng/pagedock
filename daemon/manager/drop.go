@@ -366,6 +366,19 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			again = true
 			continue
 		}
+		if seen && m.sameReact(&old, it) {
+			if err := m.Update(func(l *library.Library) error {
+				if p := l.Page(old.ID); p != nil {
+					p.DropHash = it.hash
+				}
+				return nil
+			}); err != nil {
+				fail(it.rel, err)
+			} else {
+				delete(m.failed, it.rel) // such as a mistake that was undone
+			}
+			continue
+		}
 		r := Publish{PageID: old.ID, Path: filepath.Join(dir, it.rel), dropPath: it.rel, dropHash: it.hash, written: it.changed}
 		if !seen {
 			if ok, err := m.claim(it); ok || err != nil {
@@ -424,6 +437,9 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			continue
 		}
 		delete(m.failed, it.rel)
+		if m.remade != nil {
+			m.remade[id] = true
+		}
 		m.stayLive()
 		ids = append(ids, id)
 		a := Activity{Kind: kind, Detail: it.rel, Result: "added", PageID: id}
@@ -440,6 +456,7 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 		m.mu.Unlock()
 		m.note(a)
 	}
+	m.renewConverted()
 	m.moveFiles()
 	return ids, problems, again
 }

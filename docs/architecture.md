@@ -55,7 +55,8 @@ A linked folder is served in place, with no copy and no versions. Deleting its p
 
 **React code.** AI chats often answer with one React component. `react.go` compiles it with esbuild, which is built into the helper, and puts everything into one
 `index.html`. React and Tailwind come with PageDock. Other libraries and the parts of shadcn/ui are downloaded while the page is made, so the page itself works offline.
-The code stays beside it as `source.tsx` or `source.jsx`. When that file is edited in the Vault, PageDock makes the page again. Only pasted code and files that the person adds
+The code stays beside it as `source.tsx` or `source.jsx`. When that file is edited in the Vault, PageDock makes the page again
+and replaces the `index.html` beside it. Only pasted code and files that the person adds
 are converted: a loose `.jsx` or `.tsx` file in the Vault is left alone, because it may be part of something else, and an agent that reports one is told to save HTML.
 
 **Projects.** `project.go` recognises source that still has to be built, such as a Vite or Next.js app, and says so instead of adding a blank page. If the built folder is there, that is used.
@@ -79,6 +80,8 @@ PageDock never runs a project's own scripts. Pages that are in the library alrea
   A new file in a new folder with an old name can't be told from what an agent writes, so it goes to where the folder is now.
 - A file that is deleted by hand leaves the page in PageDock, marked. If the whole folder is away, nothing counts as deleted and nothing is written. The person can create it again
   with all pages, under their earlier names, or choose the place it was moved to.
+- The `index.html` that PageDock makes from React code carries a seal, which is a sum of its content. If someone edits that file, the seal is wrong and PageDock never replaces it: the page
+  shows the edit until the code is edited, and from then on what is made from the code. `converted.go` also catches up after a start, and never makes a version of what it wrote itself.
 - PageDock only replaces files that it wrote itself. If a page shows something else than its file, `ready/` has what it shows.
 - A copied Vault can be opened on another Mac: `vault.json` gives the pages their ids, details and places again. Older versions stay behind.
 - Two Macs can't use one Vault at the same time.

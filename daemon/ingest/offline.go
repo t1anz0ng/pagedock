@@ -97,6 +97,9 @@ func makeOffline(ctx context.Context, dir string, client *http.Client) ([]string
 		if bytes.Equal(out, data) {
 			return nil
 		}
+		if sealed(data) {
+			out = seal(out)
+		}
 		return os.WriteFile(p, out, 0o644)
 	})
 	return w.left(), err

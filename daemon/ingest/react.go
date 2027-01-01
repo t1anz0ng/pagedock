@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -67,6 +68,7 @@ const (
 	maxModules = 1000
 	askHTML    = " Ask the AI for one HTML file instead."
 	reactMeta  = "pagedock:react"
+	sealMeta   = "pagedock:seal"
 )
 
 var (
@@ -294,7 +296,7 @@ createRoot(document.getElementById("root"), { onUncaughtError(error) {
 		}
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"%s\" content=\"%s %s\">\n", reactMeta, name, codeSum([]byte(code)))
+	fmt.Fprintf(&out, "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"%s\" content=\"%s %s\">\n<meta name=\"%s\" content=\"\">\n", reactMeta, name, codeSum([]byte(code)), sealMeta)
 	out.WriteString("<!-- PageDock made this page from " + name + ". Edit that file, not this one. -->\n")
 	out.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	fmt.Fprintf(&out, "<title>%s</title>\n", stdhtml.EscapeString(reactTitle(code)))
@@ -322,7 +324,61 @@ createRoot(document.getElementById("root"), { onUncaughtError(error) {
 		out.WriteString("<style>" + strings.ReplaceAll(style, "</style", `<\/style`) + "</style>\n")
 	}
 	fmt.Fprintf(&out, "</head>\n<body>\n<div id=\"%s\"></div>\n<script type=\"module\">%s</script>\n</body>\n</html>\n", id, inline(script))
-	return []byte(out.String()), nil
+	return seal([]byte(out.String())), nil
+}
+
+// A page that is made from code carries a seal: the sum of everything else in it. As long as it is right, nobody
+// has edited the page by hand, so PageDock may replace it.
+var sealTag = regexp.MustCompile(`<meta name="` + sealMeta + `" content="([0-9a-f]*)">`)
+
+// sealAt finds the seal, which is at the start of a page.
+func sealAt(page []byte) (from, to int, ok bool) {
+	m := sealTag.FindSubmatchIndex(page[:min(len(page), 2048)])
+	if m == nil {
+		return 0, 0, false
+	}
+	return m[2], m[3], true
+}
+
+func seal(page []byte) []byte {
+	from, to, ok := sealAt(page)
+	if !ok {
+		return page
+	}
+	rest := slices.Concat(page[:from], page[to:])
+	return slices.Concat(page[:from], []byte(codeSum(rest)), page[to:])
+}
+
+func sealed(page []byte) bool {
+	from, to, ok := sealAt(page)
+	return ok && from < to && bytes.Equal(seal(page), page)
+}
+
+// AddSeal gives a page that 0.0.8 made from code the seal it doesn't have. The caller knows that nobody edited it.
+func AddSeal(file string) error {
+	page, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	if _, _, ok := sealAt(page); ok {
+		return nil
+	}
+	at := bytes.Index(page, []byte(`<meta name="`+reactMeta+`"`))
+	if at < 0 {
+		return nil
+	}
+	page = slices.Concat(page[:at], []byte(`<meta name="`+sealMeta+`" content="">`+"\n"), page[at:])
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, seal(page), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
+}
+
+// Sealed reports whether a file is a page that PageDock made from code and that wasn't edited since.
+func Sealed(file string) bool {
+	page, err := os.ReadFile(file)
+	return err == nil && sealed(page)
 }
 
 // inline makes code safe inside a script element. Both sequences only occur in strings and patterns.

@@ -64,6 +64,11 @@ func TestReactBecomesAPage(t *testing.T) {
 	if same, _ := os.ReadFile(filepath.Join(again, "index.html")); string(same) != page {
 		t.Fatal("the page was made again")
 	}
+	if index := filepath.Join(again, "index.html"); !Sealed(index) {
+		t.Fatal("no seal")
+	} else if _ = os.WriteFile(index, []byte(page+" "), 0o644); Sealed(index) {
+		t.Fatal("the seal doesn't notice an edit")
+	}
 	_ = os.WriteFile(filepath.Join(dir, "source.tsx"), []byte(strings.ReplaceAll(counter, "Cups", "Mugs")), 0o644)
 	edited := filepath.Join(t.TempDir(), "b")
 	if _, err := CopyPath(t.Context(), dir, edited); err != nil {

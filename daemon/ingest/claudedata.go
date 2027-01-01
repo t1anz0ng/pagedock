@@ -89,6 +89,10 @@ func BakeData(root, entry string) error {
 	} else if m := docType.FindIndex(page); m != nil {
 		at = m[1]
 	}
+	ours := sealed(page)
 	page = bytes.Join([][]byte{page[:at], []byte(`<script src="` + claudeDataFile + `"></script>`), page[at:]}, nil)
+	if ours {
+		page = seal(page)
+	}
 	return os.WriteFile(file, page, 0o644)
 }
