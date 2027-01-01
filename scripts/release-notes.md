@@ -2,11 +2,13 @@ PageDock hosts HTML pages and AI artifacts on your Mac, sorted into categories a
 
 **Download `PageDock.dmg` below.** It needs macOS 14 or later and runs on Apple silicon and Intel.
 
-### New in 0.0.5
+### New in 0.0.6
 
-- Importing from the Claude app is much faster. Artifacts show up as they are found, with a count of the files checked, and Cancel stops the search.
-- Looking again while PageDock is open only reads files that are new or changed.
-- Setup: the copy buttons say what they copy, and **Claude Code…** explains what it does before it opens.
+- **Copy for Agent** (⌥⌘C) copies a page's title, link and the file to edit, ready to paste into an agent's chat. A page without a file in the drop folder gets one there.
+- A short notice appears when a page arrives or the server fails. **Settings > General > Notifications** can show it below the camera notch instead.
+- Changes show at once while PageDock is the active app. In the background it updates at most every 15 seconds, to save power. Requests from agents always show at once.
+- Linked folders now refresh by themselves.
+- Boards imported from a Claude design are named after the design and the board.
 
 ### Opening it the first time
 

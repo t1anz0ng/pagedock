@@ -85,7 +85,9 @@ shot() { # name, arguments for the app
     case $name in notch-expanded | notch-opened | notch-escape | notch-error-opened) ui 'click at {800, 54}'; sleep 1 ;; esac
     [ "$name" = notch-opened ] && ui 'click at {880, 117}' && sleep 2
     [ "$name" = notch-escape ] && ui 'key code 53' ;;
-  settings-general) ui 'keystroke "," using command down'; sleep 2 ;;
+  settings-general)
+    ui 'keystroke "," using command down'; sleep 2
+    osascript -e 'tell application "System Events" to tell process "PageDock" to click button 1 of toolbar 1 of window 1' || true; sleep 1 ;;
   reading*)
     ui 'key code 36'; sleep 2
     printf '' | pbcopy; ui 'keystroke "c" using {command down, option down}'; sleep 2
