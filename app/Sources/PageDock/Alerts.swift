@@ -147,6 +147,7 @@ final class Alerts {
         case .pages(let ids):
             let pages = pages(ids)
             guard let last = pages.last else { return }
+            store.leaveSettings()
             if !store.pages(in: store.place).contains(where: { $0.id == last.id }) { store.place = .all }
             if pages.count > 1 { store.place = .all }
             store.pageID = last.id
@@ -488,13 +489,10 @@ struct AlertSettings: View {
     @AppStorage("serverAlerts") private var server = true
 
     var body: some View {
-        Section("Notifications") {
-            Toggle(isOn: $notch) {
-                Text("Show alerts below the notch")
-                Text("On displays without a camera notch, they show under the menu bar.")
-            }
-            Toggle("New pages", isOn: $pages)
-            Toggle("Server error", isOn: $server)
+        SettingsGroup(title: "Notifications", note: "On other displays, alerts appear under the menu bar.") {
+            SettingsSwitch(title: "Show alerts below the notch", on: $notch)
+            SettingsSwitch(title: "New pages", on: $pages)
+            SettingsSwitch(title: "Server error", on: $server)
         }
     }
 }

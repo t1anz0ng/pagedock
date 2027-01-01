@@ -1,24 +1,68 @@
 # Working on PageDock
 
-[README.md](README.md) says what PageDock does. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it and what each folder holds.
-For work on the interface, read [DESIGN.md](DESIGN.md) first. The table at its end lists where the app differs. Those are
-proposals, so don't change the app for them unless asked.
+PageDock is a native macOS app that keeps the HTML pages that AI tools make: Claude artifacts, reports, prototypes, small games.
+It hosts them on the person's own Mac, sorts them into categories and folders, and finds them again. It must work without
+internet, without an account, and with pages from any AI.
 
-## Work in parallel
+Read these when your work touches them:
 
-- Start work that doesn't depend on other work right away. Don't wait for the version that is being released.
-- Give each piece its own branch and its own worktree, for example `git worktree add ../pagedock-toasts -b toasts`.
+- [docs/architecture.md](docs/architecture.md): how the parts work, and why they were built this way
+- [DESIGN.md](DESIGN.md): the interface. Read it before any change to what people see.
+- [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, the folders in this repository, releasing
+- [`daemon/manager/SKILL.md`](daemon/manager/SKILL.md): what other agents are told about saving pages here
+
+## How it fits together
+
+```
+SwiftUI app  ── token-protected API, random port ──▶  Go helper (daemon/)  ── runs in-process ──▶  Caddy file server
+     ▲  live events                                    library, versions, search                    pages on localhost
+                                                       ▲
+                            agents: write a file to the drop folder, then POST /_pagedock/notify
+```
+
+- The app shows things and asks for changes. The helper owns the library and every rule about it. Put logic in the helper.
+- The app starts the helper and the helper ends with it. Only one helper can use a library at a time.
+- Every page has its own port, so the scripts of one page can't read another page.
+
+## Never break an update
+
+People replace the app and expect everything to be there. Keep these as they are:
+
+- The bundle identifier `com.t1anz0ng.pagedock`, and App Sandbox off.
+- `~/Library/Application Support/PageDock` (the library), `~/.pagedock/config.json` (what agents read), and the default drop folder `~/PageDock`.
+- Field names and meanings in `library.json`. New fields need a zero value that means "as before". There is no migration step.
+- The names of app preferences, page ids, page ports, and links of the form `/p/<id>`.
+- `/_pagedock/notify`, its answer, and the keys in `config.json`. Installed copies of the skill depend on them.
+
+## Decisions to keep
+
+The reasons are in [docs/architecture.md](docs/architecture.md#decisions).
+
+- Originals are never changed or moved by an import. Deleted pages go to the Trash.
+- The Claude app's cache is read only when the person asks, read-only, and only for artifacts. Never log what else is in it.
+- Pages are open to this Mac only until the person turns sharing on.
+- Changes show at once while the app is active. In the background PageDock slows down after 5 minutes without changes.
+- The interface is in English, and Compact by default. Shorten a label before you widen a window.
+- Settings is one page inside the main window, with Activity at the bottom. No tabs and no window of its own.
+
+Still open, so ask before you build on them:
+
+- The table at the end of DESIGN.md lists where the app and the design differ. Those are proposals, not tasks.
+- The app has no Developer ID signature yet.
+
+## Working rules
+
+- Start work that doesn't depend on other work right away, in its own branch and worktree, for example `git worktree add ../pagedock-toasts -b toasts`. Don't wait for a release.
 - Work that depends on another piece starts from that piece's branch. Say so in the pull request.
 - Keep changes to files that other branches also edit small.
-- Only the branch that is being released changes `scripts/Info.plist` and `scripts/release-notes.md`.
+- Every commit has this author and committer: `t1anz0ng <3898642+t1anz0ng@users.noreply.github.com>`.
+- Commits, pull requests and release notes carry no AI attribution: no `Co-Authored-By`, no "Generated with" line and no session links.
+- Don't merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit. Someone with push access puts the finished change on `main` as one commit with the identity above, then closes the pull request.
+- Only the branch that is being released changes `scripts/Info.plist` and `scripts/release-notes.md`. Release only when the maintainer says so.
+- This repository is public. Never commit secrets, private details, or the content of anyone's artifacts. Tests use made-up pages.
 
 ## Before you push
 
 - Run `go vet ./... && go test ./...` in `daemon`.
-- The app needs macOS to build: `scripts/build-app.sh`. If you can't build it, CI does on each pull request.
-- Text in the interface is in English.
-
-## Commits and pull requests
-
-- Every commit has this author and committer: `t1anz0ng <3898642+t1anz0ng@users.noreply.github.com>`.
-- Commit messages, pull requests and release notes carry no AI attribution: no `Co-Authored-By`, no "Generated with" line and no session links.
+- The app builds only on macOS, with `scripts/build-app.sh`. If you can't build it, CI does on each pull request and takes pictures of every screen. Look at them in both sizes and in dark mode.
+- Never test with a real library. Start the app with `PAGEDOCK_DATA` and `PAGEDOCK_HOME` set to throwaway folders. Don't run `scripts/screenshots.sh` on a Mac that someone is using, because it takes over the screen and changes system settings.

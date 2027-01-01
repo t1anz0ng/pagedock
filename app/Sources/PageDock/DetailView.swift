@@ -159,7 +159,7 @@ private struct PreviewPanel: View {
                 Button("Host this page") { store.patch(page, ["enabled": true]) }.buttonStyle(Pill(primary: true))
             }
         } else if let url = URL(string: page.url) {
-            WebPreview(url: url, version: "\(page.current) \(page.version?.updatedAt.timeIntervalSince1970 ?? 0) \(page.externals.count)", reload: reload, waiting: $waiting)
+            WebPreview(url: url, version: "\(page.current) \(page.version?.updatedAt.timeIntervalSince1970 ?? 0) \(page.externals.count)", reload: reload, covered: store.showsSettings, waiting: $waiting)
         }
     }
 
@@ -263,6 +263,7 @@ private struct WebPreview: NSViewRepresentable {
     var url: URL
     var version: String
     var reload: Int
+    var covered: Bool // by Settings. The page keeps its place, but gets no keys and sets no cursor.
     @Binding var waiting: Bool
 
     final class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate {
@@ -295,6 +296,7 @@ private struct WebPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
+        view.isHidden = covered
         let c = context.coordinator
         let forced = c.url != url || c.reload != reload
         guard forced || c.version != version else { return }
@@ -433,7 +435,7 @@ private struct InfoPanel: View {
             Text(detail).foregroundStyle(Color.dim).lineLimit(1)
             Spacer()
             Toggle(title, isOn: Binding(get: { on }, set: { store.patch(page, [key: $0]) }))
-                .toggleStyle(.switch).controlSize(Display.shared.size == .compact ? .mini : .small).labelsHidden().tint(Color.button)
+                .rowSwitch()
         }
         .frame(height: ui(39, 47))
         .overlay(alignment: .top) { Color.line.frame(height: 1) }

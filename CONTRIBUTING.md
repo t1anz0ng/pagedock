@@ -35,6 +35,8 @@ The pictures in the README show its sample pages.
 | `daemon/manager` | Library on disk, versions, search, drop folder, skill |
 | `daemon/api` | Local API for the app, protected by a token that changes at each launch |
 
+[docs/architecture.md](docs/architecture.md) explains how these fit together, and why they work the way they do.
+
 ## How pages get in and out
 
 - PageDock watches the drop folder. An agent can also send a request after it writes a page, and gets the page's link back:

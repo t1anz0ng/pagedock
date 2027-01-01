@@ -2,7 +2,6 @@ import SwiftUI
 
 struct Sidebar: View {
     @Environment(Store.self) private var store
-    @Environment(\.openSettings) private var openSettings
     @AppStorage("closedCategories") private var closed = ""
     @AppStorage("sidebarHidden") private var hidden = false
 
@@ -61,18 +60,10 @@ struct Sidebar: View {
             .scrollIndicators(.never)
 
             VStack(spacing: ui(4, 8)) {
-                ServerRow()
-                Button { openSettings() } label: {
-                    HStack(spacing: ui(8, 10)) {
-                        Image(systemName: "gearshape").font(.system(size: ui(13, 15))).frame(width: ui(16, 18))
-                        Text("Settings").font(.system(size: ui(12, 13), weight: .medium))
-                        Spacer()
-                    }
-                    .frame(height: ui(28, 32)).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                ServerRow().padding(.horizontal, ui(8, 10))
+                SettingsRow()
             }
-            .padding(.horizontal, ui(18, 23)).padding(.top, 8).padding(.bottom, ui(10, 14))
+            .padding(.horizontal, ui(10, 13)).padding(.top, 8).padding(.bottom, ui(10, 14))
         }
         .foregroundStyle(Color.ink)
         .background(SidebarGlass())
@@ -185,7 +176,7 @@ private struct SidebarRow<Icon: View>: View {
     @State private var hover = false
 
     var body: some View {
-        let selected = store.place == place
+        let selected = store.place == place && !store.settings
         HStack(spacing: ui(8, 11)) {
             icon.frame(width: ui(16, 18))
             Text(title).font(.system(size: depth > 0 ? ui(12, 13) : ui(13, 14), weight: selected ? .semibold : .medium)).lineLimit(1)
@@ -199,25 +190,55 @@ private struct SidebarRow<Icon: View>: View {
         .padding(.leading, depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
         .padding(.trailing, ui(10, 12))
         .frame(height: depth > 0 ? ui(27, 32) : ui(30, 37))
-        .background {
-            let shape = RoundedRectangle(cornerRadius: ui(8, 10), style: .continuous)
-            if targeted {
-                shape.fill(Color.accent.opacity(0.2))
-            } else if selected {
-                shape.fill(Color(light: 0xFFFFFF, dark: 0x2E4C75).opacity(0.7)).shadow(color: .black.opacity(0.07), radius: 1.5, y: 1)
-            } else if hover {
-                shape.fill(Color.wash)
-            }
-        }
+        .background { SidebarHighlight(selected: selected, hover: hover, targeted: targeted) }
         .contentShape(Rectangle())
-        .onTapGesture { store.place = place }
+        .onTapGesture { store.go(place) }
         .onHover { hover = $0 }
         .dropDestination(for: Dropped.self) { items, _ in
             Dropped.handle(items, on: place, store: store)
         } isTargeted: { targeted = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { store.place = place }
+        .accessibilityAction { store.go(place) }
+    }
+}
+
+private struct SidebarHighlight: View {
+    var selected, hover: Bool
+    var targeted = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ui(8, 10), style: .continuous)
+        if targeted {
+            shape.fill(Color.accent.opacity(0.2))
+        } else if selected {
+            shape.fill(Color(light: 0xFFFFFF, dark: 0x2E4C75).opacity(0.7)).shadow(color: .black.opacity(0.07), radius: 1.5, y: 1)
+        } else if hover {
+            shape.fill(Color.wash)
+        }
+    }
+}
+
+/// Settings, at the bottom of the sidebar. It is selected like a place while it is open.
+private struct SettingsRow: View {
+    @Environment(Store.self) private var store
+    @State private var hover = false
+
+    var body: some View {
+        let selected = store.settings
+        SettingsButton {
+            HStack(spacing: ui(8, 10)) {
+                Image(systemName: "gearshape").font(.system(size: ui(13, 15))).frame(width: ui(16, 18))
+                Text("Settings").font(.system(size: ui(12, 13), weight: selected ? .semibold : .medium))
+                Spacer()
+            }
+            .foregroundStyle(selected ? Color.accent : .ink)
+            .padding(.horizontal, ui(8, 10)).frame(height: ui(28, 32))
+            .background { SidebarHighlight(selected: selected, hover: hover) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hover = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -329,7 +350,7 @@ struct ServerPopover: View {
                 .font(.system(size: 12)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.bad.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            ActivityButton(title: "Show activity").buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
+            SettingsButton(activity: true) { Text("Show activity") }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
         }
         .padding(16).frame(width: 234)
     }
