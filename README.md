@@ -12,7 +12,7 @@ Sort them, search inside them, and open them without internet.
 [![Latest release](https://img.shields.io/github/v/release/t1anz0ng/pagedock?label=release)](https://github.com/t1anz0ng/pagedock/releases/latest)
 ![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-blue)
 
-[Download](https://github.com/t1anz0ng/pagedock/releases/latest) · [Features](#features) · [Getting started](#getting-started) · [Contributing](CONTRIBUTING.md)
+[Download](https://github.com/t1anz0ng/pagedock/releases/latest) · [Features](#features) · [Supported tools](#supported-tools) · [Getting started](#getting-started) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -52,6 +52,25 @@ Sort them, search inside them, and open them without internet.
 | Find any page with ⌘K | Know what still needs internet | Dark mode |
 | :---: | :---: | :---: |
 | ![Quick open, showing pages and folders that match](docs/images/quick-open.png) | ![A page marked as needing internet for live data](docs/images/needs-internet.png) | ![The library in dark mode](docs/images/dark.png) |
+
+## Supported tools
+
+Any tool that gives you an HTML file works with PageDock. This is how to bring pages in from the popular ones:
+
+| Tool | How to bring pages in | Status |
+| --- | --- | --- |
+| **Claude Code, Codex, Gemini CLI** | [Add the skill](#connect-your-ai-tools), then ask for the page to be saved to PageDock | ✅ Direct |
+| **Claude artifacts** | [Import](#import-existing-pages) them, or export one as HTML and add the file | ✅ Import |
+| **Claude Design** | Import designs you opened in the Claude app, or export one as standalone HTML and add the file | ✅ Import |
+| **Google Antigravity** | Add the skill and ask, or choose **Export Artifact** on an HTML artifact and add the file | ✅ Direct |
+| **Cursor** (now Grok Build) | Add the skill, then ask for an HTML page instead of a canvas | ✅ Direct |
+| **Cursor canvas** | It needs Cursor to work. Ask the agent to make it again as an HTML page. | ❌ Not yet |
+| **ChatGPT** | Ask for one HTML file, copy the code, and press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> in PageDock | 🟡 By hand |
+| **Gemini Canvas** | Ask for one HTML file, copy it from the **Code** view, and press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> in PageDock | 🟡 By hand |
+| **v0, Lovable, Manus** | Download the code, build it as a static site, and add the built folder. Apps that need a server don't work. | 🟡 After a build |
+
+React code has to become HTML first, so ask the tool for a plain HTML page. Parts of a page that use the tool's own
+AI, accounts or online data may stop working outside that tool. [More about each tool](docs/ai-tools.md)
 
 ## Install
 
