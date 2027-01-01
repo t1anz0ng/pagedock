@@ -47,7 +47,6 @@ ui() { osascript -e "tell application \"System Events\" to $1"; }
 windows="library quick-open activity dark import online" # pictures of the window alone
 
 shot() { # name, arguments for the app
-  [[ " first-run import setup claude-app claude-app-done " == *" $1 "* ]] || return 0 # temporary
   local name=$1; shift
   open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
   sleep 7
@@ -161,4 +160,3 @@ for under in setup dialog; do # Quit must work while a sheet is open
 done
 mv "$home" "$home-full"; mkdir "$home"; trap 'rm -rf "$home" "$home-full"' EXIT
 shot empty
-for n in setup claude-code claude-app claude-app-done; do sips -s format jpeg -Z 1400 "$out/$n.png" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n"; base64 -b 4000 -i "/tmp/$n.jpg" | sed "s/^/B64 /"; done # temporary
