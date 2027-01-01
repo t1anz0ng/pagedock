@@ -61,7 +61,14 @@ A linked folder is served in place, with no copy and no versions. Deleting its p
   saved in the library. An interrupted copy is recognised by its path and content, so this can stop anywhere. Older libraries are filled the same way.
 - None of this counts as a new version or shows up as activity.
 - Filing a page elsewhere in PageDock moves its file. The old path is remembered, so an agent that saves there again updates the same page.
+  If it saves only some files of a page that is a folder, they join the others.
 - A file that is moved or renamed by hand is recognised by its content, and the page follows it. If that isn't clear, it becomes a new page.
+  The old path is remembered here too.
+- Old paths of categories and folders are remembered as well (`formerPlaces`, in `places.go`). A new page that is written there goes to where the folder is now, and its file
+  is moved there. Nothing is replaced: a second file with the same name gets a number.
+- A folder counts as renamed or moved by hand when it is gone and its pages are together in a folder that PageDock doesn't know. The category or folder then keeps its details.
+- An old path ends when a category or folder really uses it: one that is created in PageDock, one that is renamed to it, or one that an existing page is moved into by hand.
+  A new file in a new folder with an old name can't be told from what an agent writes, so it goes to where the folder is now.
 - A file that is deleted by hand leaves the page in PageDock, marked. If the whole folder is away, nothing counts as deleted and nothing is written. The person can create it again
   with all pages, under their earlier names, or choose the place it was moved to.
 - PageDock only replaces files that it wrote itself. If a page shows something else than its file, `ready/` has what it shows.

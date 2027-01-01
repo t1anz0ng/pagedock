@@ -897,19 +897,7 @@ func (m *Manager) moveFile(l *library.Library, p *library.Page) error {
 	if err := save(); err != nil {
 		return err
 	}
-	// Leave no empty folder behind, unless it stands for a category or folder that still exists.
-	kept := map[string]bool{}
-	for _, c := range l.Categories {
-		kept[strings.ToLower(placePath(l, c.ID, ""))] = true
-	}
-	for _, f := range l.Folders {
-		kept[strings.ToLower(placePath(l, f.CategoryID, f.ID))] = true
-	}
-	for d := filepath.Dir(old); d != "." && !kept[strings.ToLower(d)]; d = filepath.Dir(d) {
-		if os.Remove(filepath.Join(dir, d)) != nil {
-			break
-		}
-	}
+	m.removeLeft(filepath.Dir(old))
 	return nil
 }
 
@@ -1368,6 +1356,7 @@ func (m *Manager) changeVault(to string) (apply func(*library.Library), done, un
 			p := &l.Pages[i]
 			p.DropFormer = slices.DeleteFunc(p.DropFormer, func(f string) bool { return there(filepath.Join(to, f)) })
 		}
+		l.FormerPlaces = slices.DeleteFunc(l.FormerPlaces, func(f library.FormerPlace) bool { return there(filepath.Join(to, f.Path)) })
 	}, done, undo, nil
 }
 
@@ -1412,6 +1401,7 @@ func (m *Manager) findAgain(to string) func(*library.Library) {
 			p := &l.Pages[i]
 			p.DropFormer = slices.DeleteFunc(p.DropFormer, func(f string) bool { return there(filepath.Join(to, f)) })
 		}
+		l.FormerPlaces = slices.DeleteFunc(l.FormerPlaces, func(f library.FormerPlace) bool { return there(filepath.Join(to, f.Path)) })
 	}
 }
 

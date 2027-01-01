@@ -31,9 +31,11 @@ The folders above a page decide where it is filed:
 ```
 
 - Run `ls` on `dropDir` first and reuse a category or folder that fits. Missing ones are created.
+- If the user renamed or moved a folder, a page written to its old path goes to where the folder is now.
+  `file` in the answer says where that is, so use that path from then on.
 - A page written directly into `dropDir` goes to the Inbox. Use that when no category is clear.
 - To update a page, write to the same path again, or to the `file` from the last answer. That also works
-  after the user moved the page in PageDock. PageDock keeps earlier versions, and counts
+  after the user moved the page, or renamed or moved a folder around it. PageDock keeps earlier versions, and counts
   saves within two minutes as one.
 - Write built output, not source. JSX, TSX and Markdown must become HTML first.
 - Pages must work offline, so put styles, scripts and images in the file or next to it. PageDock

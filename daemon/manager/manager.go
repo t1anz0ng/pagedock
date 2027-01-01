@@ -244,6 +244,7 @@ func (m *Manager) Update(fn func(*library.Library) error) error {
 		}
 	}
 	markMoves(&m.lib, &next)
+	rememberPlaces(&m.lib, &next)
 	if err := m.save(next); err != nil {
 		m.mu.Unlock()
 		return err

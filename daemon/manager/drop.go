@@ -176,12 +176,11 @@ func (m *Manager) follow(id string, it dropItem) error {
 		if p == nil {
 			return library.ErrNotFound
 		}
-		old := p.DropPath
-		p.DropPath = it.rel
-		if p.DropMove { // PageDock itself moved it, and was stopped before it could say so
-			p.DropMove = false
-			former(p, old)
-			return nil
+		old, moving := p.DropPath, p.DropMove
+		p.DropPath, p.DropMove = it.rel, false
+		former(p, old)
+		if moving && filepath.Join(it.place...) == usablePlace(l, p) {
+			return nil // PageDock moved it and was stopped before it could say so, or the folder around it was renamed
 		}
 		return l.PlacePage(p, p.Name, cat, folder)
 	})
@@ -273,6 +272,19 @@ func fingerprint(path string) (string, time.Time, error) {
 func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (ids []string, problems map[string]string, again bool) {
 	m.scan.Lock()
 	defer m.scan.Unlock()
+	problems = map[string]string{}
+	fail := func(rel string, err error) {
+		problems[rel] = err.Error()
+		// The same file is tried again on every scan, but is worth mentioning once.
+		if last := m.failed[rel]; last != err.Error() {
+			m.failed[rel] = err.Error()
+			m.note(Activity{Kind: kind, Detail: rel + ": " + err.Error(), Result: "failed"})
+		}
+	}
+	waiting, unmoved := m.bringFiles(settle)
+	for rel, err := range unmoved {
+		fail(rel, err)
+	}
 	m.mu.RLock()
 	dir := m.lib.Settings.DropDir
 	known, entries := map[string]library.Page{}, map[string]string{}
@@ -288,15 +300,7 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			gone = append(gone, p)
 		}
 	}
-	problems = map[string]string{}
-	fail := func(rel string, err error) {
-		problems[rel] = err.Error()
-		// The same file is tried again on every scan, but is worth mentioning once.
-		if last := m.failed[rel]; last != err.Error() {
-			m.failed[rel] = err.Error()
-			m.note(Activity{Kind: kind, Detail: rel + ": " + err.Error(), Result: "failed"})
-		}
-	}
+	again = len(waiting) > len(unmoved)
 	items := findDrops(dir, nil, entries, gone)
 	found := map[string]bool{}
 	for _, it := range items {
@@ -309,6 +313,14 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 					gone = append(gone, p)
 				}
 			}
+		}
+	}
+	// Folders that were renamed or moved by hand take their category or folder in PageDock along.
+	l := m.snapshot()
+	folders := findRenamed(&l, items, known, gone)
+	for _, r := range folders {
+		if err := m.followFolder(r); err != nil {
+			fail(r.to, err)
 		}
 	}
 	// Files at known paths are read first, so that nothing unread is replaced below.
@@ -325,18 +337,27 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 	})
 	var list *vaultFile // what the Vault says about its pages; read when something is new
 	for _, it := range items {
+		if waiting[it.rel] {
+			continue
+		}
 		old, seen := known[it.rel]
-		if id := movedPage(it, gone); !seen && id != "" {
+		id := pageIn(folders, it, gone)
+		if id == "" {
+			id = movedPage(it, gone)
+		}
+		if !seen && id != "" {
 			if err := m.follow(id, it); err != nil {
 				fail(it.rel, err)
 				continue
 			}
 			gone = slices.DeleteFunc(gone, func(p library.Page) bool { return p.ID == id })
-			delete(m.failed, it.rel)
-			m.stayLive()
-			ids = append(ids, id)
-			m.note(Activity{Kind: kind, Source: m.Page(id).Source, Detail: it.rel, Result: "updated", PageID: id})
-			continue
+			now := m.Page(id)
+			if old, seen = now.Page, true; old.DropHash == it.hash {
+				delete(m.failed, it.rel)
+				m.stayLive()
+				ids = append(ids, id)
+				m.note(Activity{Kind: kind, Source: now.Source, Detail: it.rel, Result: "updated", PageID: id})
+			}
 		}
 		if seen && old.DropHash == it.hash {
 			continue
@@ -369,8 +390,13 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 						fail(it.rel, err)
 						continue
 					}
+					// It takes the place and name that the page's file has now.
+					if strings.EqualFold(filepath.Ext(now), filepath.Ext(r.Path)) && sidecar(r.Path) == "" && os.Rename(r.Path, now) == nil {
+						m.removeLeft(filepath.Dir(it.rel))
+						r.Path, r.dropPath = now, p.DropPath
+					}
 				}
-				r.PageID, r.refile, seen = p.ID, true, true
+				r.PageID, r.refile, seen = p.ID, r.dropPath == it.rel, true
 			}
 		}
 		if !seen {
@@ -380,7 +406,10 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			}
 			placed, err := m.saved(dir, it, list, &r)
 			if err == nil && !placed {
-				r.CategoryID, r.FolderID, err = m.ensurePlace(it.place)
+				l := m.snapshot()
+				var place []string
+				place, r.refile = placeNow(&l, it.place) // an agent may still write to a folder's old path
+				r.CategoryID, r.FolderID, err = m.ensurePlace(place)
 			}
 			if err != nil {
 				fail(it.rel, err)
@@ -506,15 +535,17 @@ func (m *Manager) notify(path string) any {
 		}
 	}
 	pages := []notifyPage{}
-	for _, p := range m.State().Pages {
-		match := rel != "" && p.DropPath != "" && (p.DropPath == rel || strings.HasPrefix(rel, p.DropPath+string(filepath.Separator)))
-		for _, f := range p.DropFormer {
-			match = match || rel != "" && (f == rel || strings.HasPrefix(rel, f+string(filepath.Separator)))
+	all := m.State().Pages
+	asked, longest := "", 0 // the page whose path, or old path, is the closest one
+	for _, p := range all {
+		for _, f := range append([]string{p.DropPath}, p.DropFormer...) {
+			if f != "" && len(f) > longest && (f == rel || strings.HasPrefix(rel, f+sep)) {
+				asked, longest = p.ID, len(f)
+			}
 		}
-		for _, id := range ids {
-			match = match || id == p.ID
-		}
-		if match {
+	}
+	for _, p := range all {
+		if p.ID == asked || slices.Contains(ids, p.ID) {
 			if !slices.Contains(ids, p.ID) {
 				m.note(Activity{Kind: "agent", Source: p.Source, Detail: p.DropPath, Result: "unchanged", PageID: p.ID})
 			}

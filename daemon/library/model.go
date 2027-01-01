@@ -104,7 +104,7 @@ type Page struct {
 	DropOwn bool `json:"dropOwn,omitempty"`
 	// DropMove says that the item must still be moved to where the page was filed.
 	DropMove bool `json:"dropMove,omitempty"`
-	// DropFormer lists where the item was before PageDock moved it. Agents may still write there.
+	// DropFormer lists where the item was before it was moved. Agents may still write there.
 	DropFormer []string `json:"dropFormer,omitempty"`
 
 	CreatedAt    time.Time  `json:"createdAt"`
@@ -129,6 +129,12 @@ type FormerPort struct {
 	Left time.Time `json:"left"`
 }
 
+// FormerPlace is where a category or folder was in the Vault before it was renamed or moved.
+type FormerPlace struct {
+	Path string `json:"path"`
+	ID   string `json:"id"` // of the category or folder
+}
+
 type Library struct {
 	// Format is 1 when pages have names on the shared port. Before that each had only a port.
 	Format int `json:"format,omitempty"`
@@ -144,6 +150,9 @@ type Library struct {
 	Categories []Category `json:"categories"`
 	Folders    []Folder   `json:"folders"`
 	Pages      []Page     `json:"pages"`
+
+	// FormerPlaces are old paths of categories and folders in the Vault. Agents may still write there.
+	FormerPlaces []FormerPlace `json:"formerPlaces,omitempty"`
 
 	// Vault is 1 once every page was put in the Vault, which is the drop folder. Before that some were only in the library.
 	Vault int `json:"vault,omitempty"`
