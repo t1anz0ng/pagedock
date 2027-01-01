@@ -24,7 +24,7 @@ struct SetupView: View {
                         .toggleStyle(.checkbox).fixedSize().help("\(t.name)\n\(t.path)")
                 }
                 if let old = skill?.targets.filter(\.outdated), !old.isEmpty {
-                    Button("Update") { for t in old { set(t.id, true) } }.help("The installed skill is from an older version of PageDock.")
+                    Button("Update") { Task { for t in old { if let next = await store.skill("PUT", t.id) { skill = next } } } }.help("The installed skill is from an older version of PageDock.")
                 }
                 copyButton("skill", "Copy Skill", "Copy the skill, to paste into another agent's instructions", skill?.text)
             }
