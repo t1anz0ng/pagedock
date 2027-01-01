@@ -50,6 +50,7 @@ type Manager struct {
 	hostErr   string
 	vaultErr  string                    // why pages can't be put in the Vault
 	vaultStop bool                      // the next ones would fail too
+	away      string                    // which files were missing from the Vault when the app was last told
 	port      int                       // the shared port in use, or 0
 	pick      bool                      // look at the chosen port again, even if the one in use is fine
 	moved     string                    // why another port than the chosen one is in use

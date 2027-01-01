@@ -532,19 +532,32 @@ func (m *Manager) Watch(ctx context.Context) {
 	kept := make(chan struct{})
 	go func() { m.keepVault(ctx); close(kept) }()
 	defer func() { <-kept }()
+	last := ""
 	for ctx.Err() == nil {
-		if err := m.watchOnce(ctx); err != nil {
-			log.Printf("watching the drop folder: %v", err)
-			select {
-			case <-ctx.Done():
-			case <-m.watch:
-			case <-time.After(10 * time.Second):
-			}
+		err := m.watchOnce(ctx)
+		if err == nil {
+			last = ""
+			continue
+		}
+		if err.Error() != last { // a folder can be away for long
+			last = err.Error()
+			log.Printf("watching the Vault: %v", err)
+		}
+		m.noteAway()
+		wait := 10 * time.Second
+		if errors.Is(err, errDropGone) {
+			wait = m.pace().check
+		}
+		select {
+		case <-ctx.Done():
+		case <-m.watch:
+		case <-m.focus:
+		case <-time.After(wait):
 		}
 	}
 }
 
-var errDropGone = errors.New("the drop folder was removed")
+var errDropGone = errors.New("the folder is away")
 
 // watchOnce returns nil when the drop folder setting changes.
 func (m *Manager) watchOnce(ctx context.Context) error {
@@ -630,6 +643,7 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 		case <-timer.C:
 			first, seen = time.Time{}, stamp(dir)
 			ids, problems, again := m.Scan(ctx, "file", settle)
+			m.noteAway()
 			if len(ids) > 0 {
 				found = time.Now()
 			}

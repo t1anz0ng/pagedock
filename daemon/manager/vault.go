@@ -125,6 +125,24 @@ func vaultGone(l *library.Library) bool {
 	return tied > 0
 }
 
+// noteAway tells the app when a page's file, or the whole Vault, disappeared or came back.
+func (m *Manager) noteAway() {
+	s := m.State()
+	now := fmt.Sprint(s.Vault.Gone, s.Vault.Create)
+	for _, p := range s.Pages {
+		if p.NotInVault {
+			now += " " + p.ID
+		}
+	}
+	m.mu.Lock()
+	changed := m.away != now
+	m.away = now
+	m.mu.Unlock()
+	if changed {
+		m.publish(Event{Type: "changed"})
+	}
+}
+
 // canCreate reports whether the Vault's parent folder is there. If it isn't, a disk may be away.
 func canCreate(dir string) bool {
 	up := filepath.Dir(filepath.Clean(dir))
@@ -457,7 +475,41 @@ func numbered(rel string, n int) string {
 
 func single(info ingest.Info) bool { return info.Files == 1 && info.Entry == "index.html" }
 
-// putFile copies the version being shown into the Vault under a free name. When the same copy is already at the
+// earlier is where the page's file was last, or "".
+func earlier(p *library.Page) string {
+	if n := len(p.DropFormer); p.DropPath == "" && n > 0 {
+		return p.DropFormer[n-1]
+	}
+	return p.DropPath
+}
+
+// earlierName splits that path into what putFile needs: the path without an extension, and whether it was a folder.
+// A page that was filed elsewhere since then only keeps the name.
+func earlierName(l *library.Library, p *library.Page) (stem string, folder bool) {
+	rel := earlier(p)
+	if rel == "" {
+		return "", false
+	}
+	place := filepath.Dir(rel)
+	if p.DropMove {
+		place = usablePlace(l, p)
+	}
+	for d := place; d != "" && d != "."; d = filepath.Dir(d) {
+		if full := filepath.Join(l.Settings.DropDir, d); exists(full) && isPage(full, "") {
+			return "", false
+		}
+	}
+	name, ext := filepath.Base(rel), filepath.Ext(rel)
+	switch strings.ToLower(ext) {
+	case ".html", ".htm":
+		return filepath.Join(place, strings.TrimSuffix(name, ext)), false
+	case ".zip":
+		return filepath.Join(place, strings.TrimSuffix(name, ext)), true
+	}
+	return filepath.Join(place, name), true
+}
+
+// putFile copies the version being shown into the Vault, under the name its file had before or a free one. When the same copy is already at the
 // path it would use, left by an attempt that was interrupted, it takes that one, and isNew is false.
 // The caller holds scan.
 func (m *Manager) putFile(l *library.Library, p *library.Page) (rel, hash string, isNew bool, err error) {
@@ -466,17 +518,28 @@ func (m *Manager) putFile(l *library.Library, p *library.Page) (rel, hash string
 	if err != nil {
 		return "", "", false, err
 	}
-	ext := ""
-	if single(info) {
-		ext = ".html"
-	}
 	base := filepath.Join(usablePlace(l, p), p.Slug)
-	for n := 1; ; n++ {
-		stem := numbered(base, n)
-		if n > 1 {
+	before, folder := earlierName(l, p)
+	n := 1
+	if before != "" {
+		n = 0
+	}
+	asFile := false
+	for ; ; n++ {
+		stem := base
+		asFile = single(info)
+		switch {
+		case n == 0:
+			stem, asFile = before, asFile && !folder
+		case n > 1:
 			stem = fmt.Sprintf("%s-%d", base, n)
 		}
-		rel = stem + ext
+		rel = stem
+		if asFile {
+			if rel += ".html"; n == 0 {
+				rel = stem + filepath.Ext(earlier(p))
+			}
+		}
 		if full := filepath.Join(dir, rel); there(full) && !reserved(l, p.ID, rel) && shows(full, info.Root, info.Entry, true) {
 			hash, _, err = fingerprint(full)
 			return rel, hash, false, err
@@ -485,7 +548,7 @@ func (m *Manager) putFile(l *library.Library, p *library.Page) (rel, hash string
 			break
 		}
 	}
-	from, clean, err := m.stage(dir, info)
+	from, clean, err := m.stage(dir, info, asFile)
 	defer clean()
 	if err != nil {
 		return "", "", false, err
@@ -502,7 +565,7 @@ func (m *Manager) putFile(l *library.Library, p *library.Page) (rel, hash string
 
 // stage copies a stored version into the Vault's hidden folder and compares it with the original. The result is
 // one file or a folder, and only has to be renamed into place.
-func (m *Manager) stage(dir string, info ingest.Info) (from string, clean func(), err error) {
+func (m *Manager) stage(dir string, info ingest.Info, asFile bool) (from string, clean func(), err error) {
 	tmp := metaDir(dir, "tmp", newID())
 	clean = func() { _ = os.RemoveAll(tmp) }
 	if err := copyTree(info.Root, tmp); err != nil {
@@ -511,7 +574,7 @@ func (m *Manager) stage(dir string, info ingest.Info) (from string, clean func()
 	if !shows(tmp, info.Root, info.Entry, true) {
 		return "", clean, errors.New("the copy differs from the original")
 	}
-	if single(info) {
+	if asFile {
 		return filepath.Join(tmp, info.Entry), clean, nil
 	}
 	return tmp, clean, nil
@@ -733,7 +796,7 @@ func (m *Manager) setAside(full, id string) error {
 func markMoves(old, next *library.Library) {
 	for i := range next.Pages {
 		p := &next.Pages[i]
-		if p.DropPath == "" || p.DropMove {
+		if earlier(p) == "" || p.DropMove {
 			continue
 		}
 		if o := old.Page(p.ID); o != nil && o.DropPath == p.DropPath && placeOf(old, o) != placeOf(next, p) {
@@ -890,11 +953,13 @@ func (m *Manager) renewFile(l *library.Library, p *library.Page, full string) er
 		if err := m.setAside(full, p.ID); err != nil {
 			return err
 		}
-		if rel, hash, _, err = m.putFile(l, p); err != nil {
+		fresh := *p
+		fresh.DropPath, fresh.DropFormer = "", nil
+		if rel, hash, _, err = m.putFile(l, &fresh); err != nil {
 			return err
 		}
 	} else {
-		from, clean, err := m.stage(l.Settings.DropDir, info)
+		from, clean, err := m.stage(l.Settings.DropDir, info, single(info))
 		defer clean()
 		if err != nil {
 			return err
@@ -1139,16 +1204,19 @@ func (m *Manager) claim(it dropItem) (bool, error) {
 	stem := strings.TrimSuffix(filepath.Base(it.rel), ".html")
 	for i := range l.Pages {
 		p := &l.Pages[i]
-		if p.DropPath != "" || p.LinkPath != "" || filepath.Join(it.place...) != usablePlace(&l, p) {
+		if p.DropPath != "" || p.LinkPath != "" {
 			continue
 		}
-		if n, ok := strings.CutPrefix(stem, p.Slug); !ok || n != "" && !regexp.MustCompile(`^-\d+$`).MatchString(n) {
+		n, ok := strings.CutPrefix(stem, p.Slug)
+		ok = ok && (n == "" || regexp.MustCompile(`^-\d+$`).MatchString(n)) && filepath.Join(it.place...) == usablePlace(&l, p)
+		if before, _ := earlierName(&l, p); !ok && (before == "" || strings.TrimSuffix(it.rel, filepath.Ext(it.rel)) != before && it.rel != before) {
 			continue
 		}
 		if v := p.CurrentVersion(); shows(full, m.versionDir(p.ID, p.Current), v.Entry, true) {
 			return true, m.Update(func(l *library.Library) error {
 				if lp := l.Page(p.ID); lp != nil && lp.DropPath == "" {
-					lp.DropPath, lp.DropHash, lp.DropVersion, lp.DropOwn = it.rel, it.hash, p.Current, true
+					lp.DropPath, lp.DropHash, lp.DropVersion, lp.DropOwn, lp.DropMove = it.rel, it.hash, p.Current, true, false
+					former(lp, "")
 				}
 				return nil
 			})
@@ -1306,7 +1374,7 @@ func (m *Manager) changeVault(to string) (apply func(*library.Library), done, un
 // untie leaves a page without a file, so that it gets a new one. Agents may still save to the path it had.
 func untie(p *library.Page) {
 	old := p.DropPath
-	p.DropPath, p.DropHash, p.DropVersion, p.DropOwn, p.DropMove = "", "", 0, false, false
+	p.DropPath, p.DropHash, p.DropVersion, p.DropOwn = "", "", 0, false
 	former(p, old)
 }
 

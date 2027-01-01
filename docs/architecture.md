@@ -63,7 +63,7 @@ A linked folder is served in place, with no copy and no versions. Deleting its p
 - Filing a page elsewhere in PageDock moves its file. The old path is remembered, so an agent that saves there again updates the same page.
 - A file that is moved or renamed by hand is recognised by its content, and the page follows it. If that isn't clear, it becomes a new page.
 - A file that is deleted by hand leaves the page in PageDock, marked. If the whole folder is away, nothing counts as deleted and nothing is written. The person can create it again
-  with all pages, or choose the place it was moved to.
+  with all pages, under their earlier names, or choose the place it was moved to.
 - PageDock only replaces files that it wrote itself. If a page shows something else than its file, `ready/` has what it shows.
 - A copied Vault can be opened on another Mac: `vault.json` gives the pages their ids, details and places again. Older versions stay behind.
 - Two Macs can't use one Vault at the same time.

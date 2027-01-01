@@ -589,6 +589,7 @@ func TestCreatedVaultRemembersOldPaths(t *testing.T) {
 	if err := m.CreateVault(); err != nil {
 		t.Fatal(err)
 	}
+	write(t, vaultPath(m, "Work/q3_files/a.png"), "png") // the earlier name isn't free
 	tidy(m)
 	if p := m.Page(id); p.DropPath != "Work/quarter.html" {
 		t.Fatalf("%+v", p)
@@ -625,4 +626,123 @@ func TestChooseWhereTheVaultWasMoved(t *testing.T) {
 		}
 		want(t, m.Page(id).Link, 200, "edited there")
 	}
+}
+
+func TestFilesKeepTheirNames(t *testing.T) {
+	m, _ := open(t)
+	title := "<title>波 干涉 (test)</title><p>"
+	write(t, vaultPath(m, "物理/波.html"), title+"one")
+	write(t, vaultPath(m, "物理/Old.HTM"), "<title>Something else</title>")
+	write(t, vaultPath(m, "物理/app/index.html"), "<title>Only one file</title>")
+	write(t, vaultPath(m, "物理/refiled.html"), "<title>Goes to the Inbox</title>")
+	scan(t, m)
+	tidy(m)
+	ids := map[string]string{}
+	for _, p := range m.State().Pages {
+		ids[p.DropPath] = p.ID
+	}
+	check := func() {
+		t.Helper()
+		if ids := scan(t, m); len(ids) != 0 {
+			t.Fatalf("published %v", ids)
+		}
+		s := m.State()
+		if len(s.Pages) != 4 || s.Vault.Gone || s.Vault.Pending != 0 {
+			t.Fatalf("%+v", s.Vault)
+		}
+		for rel, id := range ids {
+			if p := m.Page(id); p.DropPath != rel || p.NotInVault || len(p.Versions) != 1 || len(p.DropFormer) > 1 {
+				t.Errorf("%s: %+v", rel, p)
+			}
+		}
+	}
+	// One file is put back.
+	id := ids["物理/波.html"]
+	if err := os.Remove(vaultPath(m, "物理/波.html")); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.PutBack(id); err != nil {
+		t.Fatal(err)
+	}
+	check()
+
+	// The whole folder is made again. A page that is filed elsewhere while it is away goes to its new place.
+	if err := os.RemoveAll(m.vaultDir()); err != nil {
+		t.Fatal(err)
+	}
+	refiled := ids["物理/refiled.html"]
+	if err := m.PatchPage(refiled, PagePatch{CategoryID: ptr("")}); err != nil {
+		t.Fatal(err)
+	}
+	delete(ids, "物理/refiled.html")
+	ids["refiled.html"] = refiled
+	if err := m.CreateVault(); err != nil {
+		t.Fatal(err)
+	}
+	tidy(m)
+	check()
+
+	// Stopped after the files were placed, and before the library knew.
+	if err := m.Update(func(l *library.Library) error {
+		for i := range l.Pages {
+			untie(&l.Pages[i])
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check()
+
+	// An agent that saves to the path it knows still updates the page.
+	write(t, vaultPath(m, "物理/波.html"), title+"two")
+	write(t, vaultPath(m, "物理/refiled.html"), "<title>Goes to the Inbox</title><p>two")
+	scan(t, m)
+	tidy(m)
+	if n := len(m.State().Pages); n != 4 {
+		t.Fatalf("%d pages", n)
+	}
+	want(t, m.Page(id).Link, 200, "two")
+	want(t, m.Page(refiled).Link, 200, "two")
+	if p := m.Page(refiled); p.DropPath != "refiled.html" {
+		t.Fatalf("%+v", p)
+	}
+}
+
+func TestMissingFilesShowWithoutFocus(t *testing.T) {
+	t.Parallel() // it mostly waits
+	m, _ := openUnhosted(t)
+	write(t, vaultPath(m, "a.html"), "<title>A</title>")
+	write(t, vaultPath(m, "b.html"), "<title>B</title>")
+	follow(t, m)
+	within(t, 4*time.Second, "pages", func() bool { return len(m.State().Pages) == 2 && isVault(m.vaultDir()) })
+	time.Sleep(1500 * time.Millisecond) // until the Vault is tidy
+	events, stop := m.Subscribe()
+	defer stop()
+	told := func(what string, ok func(State) bool) {
+		t.Helper()
+		limit := time.After(5 * time.Second)
+		for {
+			select {
+			case e := <-events:
+				if e.Type == "changed" && ok(m.State()) {
+					return
+				}
+			case <-limit:
+				t.Fatalf("the app wasn't told: %s", what)
+			}
+		}
+	}
+	if err := os.Remove(vaultPath(m, "a.html")); err != nil {
+		t.Fatal(err)
+	}
+	told("a file was deleted", func(s State) bool { return s.Pages[0].NotInVault != s.Pages[1].NotInVault })
+	away := m.vaultDir() + "-away"
+	if err := os.Rename(m.vaultDir(), away); err != nil {
+		t.Fatal(err)
+	}
+	told("the Vault is away", func(s State) bool { return s.Vault.Gone && s.Vault.Create })
+	if err := os.Rename(away, m.vaultDir()); err != nil {
+		t.Fatal(err)
+	}
+	told("the Vault is back", func(s State) bool { return !s.Vault.Gone })
 }
