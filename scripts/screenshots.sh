@@ -62,6 +62,11 @@ shot() { # name, arguments for the app
     sed -i '' 's/Sample data by week/Sample data by month/' "$home/PageDock/Work/Reports/funnel.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
     sleep 2 ;;
+  focus) # with another app in front, a second change waits until PageDock is active again
+    osascript -e 'tell application "Finder" to activate'; sleep 2
+    for n in first second; do echo "<!doctype html><title>Focus $n</title>$n" > "$home/PageDock/focus.html"; sleep 3; done
+    has() { curl -sL "$(python3 -c "import json;print(next(p['port'] for p in json.load(open('$home/data/library.json'))['pages'] if p.get('dropPath')=='focus.html'))" | sed 's|^|http://localhost:|')/" | grep -o 'first\|second' | tail -1; }
+    echo "in the background: $(has)"; open dist/PageDock.app; sleep 2; echo "in front: $(has)" ;;
   typing) # a new version arrives while a field in the page has focus
     sed -i '' 's/Version one/Version two/' "$home/PageDock/form.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
@@ -120,6 +125,7 @@ shot dark -lastPlace all -lastPage "$(id sales)"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
 shot form -lastPlace inbox
+shot focus -lastPlace inbox
 shot typing -lastPlace inbox -lastPage "$(id form)"
 
 # Asks the internet for a file in a way that only shows when the page runs.
