@@ -30,7 +30,18 @@ final class Alerts {
 
     // MARK: What happened
 
-    func happened(_ a: ActivityRecord) {
+    /// The store reports news while it changes the library. If the notice changed in the same moment,
+    /// SwiftUI could draw the window with the old value and miss the new one, so the notice comes just after.
+    private func soon(_ act: @escaping @MainActor () -> Void) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            act()
+        }
+    }
+
+    func happened(_ a: ActivityRecord) { soon { self.arrived(a) } }
+
+    private func arrived(_ a: ActivityRecord) {
         guard a.result == "added", Store.shared.page(a.pageId) != nil, wants("pageAlerts") else { return }
         if let now = notice {
             // Pages that arrive together share one notice. A failure, or a page being looked at, stays.
@@ -45,13 +56,15 @@ final class Alerts {
     func server(was: String, now: String) {
         guard now != was else { return }
         if now.isEmpty {
-            if case .server = notice?.kind { dismiss() }
+            soon { if case .server = self.notice?.kind { self.dismiss() } }
         } else {
             failed("Server failed to start", now)
         }
     }
 
-    func failed(_ title: String, _ detail: String) {
+    func failed(_ title: String, _ detail: String) { soon { self.showFailure(title, detail) } }
+
+    private func showFailure(_ title: String, _ detail: String) {
         guard wants("serverAlerts"), let spot = chooseSpot(urgent: true) else { return }
         // The window already says what is wrong.
         if spot == .window, Store.shared.serverOpen || Store.shared.failure != nil { return }

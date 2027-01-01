@@ -191,7 +191,7 @@ python3 -m http.server 8080 >/dev/null 2>&1 & busy=$! # takes the port
 sleep 1; wait=3
 shot notch-error -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
 shot notch-error-opened -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
-notch=
+notch= wait=1 # the toast leaves after four seconds
 shot toast-error -lastPlace all -lastPage "$(id sales)"
 kill $busy; wait=
 for under in setup dialog; do # Quit must work while a sheet is open
