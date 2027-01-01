@@ -64,6 +64,8 @@ Still open, so ask before you build on them:
   without its value, its value or selected state, and a fixed `accessibilityIdentifier` like those around it, such as `page-read`.
   What a tap, double click, drag or hover does also needs an accessibility action or a button that stays in the tree.
   Hide decorative images and covered layers from it.
+- Dragging columns and collapsing the sidebar have to stay smooth. Before you change what moves then, read
+  [Keeping the window smooth](docs/architecture.md#keeping-the-window-smooth).
 - Every commit has this author and committer: `t1anz0ng <3898642+t1anz0ng@users.noreply.github.com>`.
 - Commits, pull requests and release notes carry no AI attribution: no `Co-Authored-By`, no "Generated with" line and no session links.
 - No pull requests on GitHub for now. If a change had to come from the cloud on a temporary branch, put it on `main` the same way and delete that branch on GitHub right after.

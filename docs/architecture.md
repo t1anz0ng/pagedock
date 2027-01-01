@@ -177,6 +177,28 @@ Activity is for checking on things now and then, so it doesn't need a place in t
 **A DMG in GitHub Releases.** It is built by a workflow, for Apple silicon and Intel. Without a Developer ID, macOS blocks the first launch. Signing later won't
 touch the library, as long as the bundle identifier and the folders above stay the same.
 
+## Keeping the window smooth
+
+Dragging a column and collapsing the sidebar should keep up with a 120 Hz display, which leaves 8 ms for each step. What made them
+slow, and what to keep in mind:
+
+- Whatever reads a width is built again at every step. So only `ColumnWidth` and the small views in `Columns.swift` read it, and the
+  columns themselves are only laid out again. A view that reads `Columns.shared.width` in a large `body` undoes this.
+- `store.pages(in:)` keeps its sorted lists until the library changes. The sidebar asks for one per row.
+- SwiftUI's animation of a width this large reached about half of the refreshes. `Columns` moves the edge itself, with a display link.
+- `ViewThatFits` lays out all its candidates at every step. The preview's toolbar measures them once instead (`Natural` in `DetailView.swift`).
+- Every `NSViewRepresentable` in a row costs layout time. `Tip` adds its view only while the pointer is there.
+- Work that moves everything, such as another number of cards side by side, waits until the column is still.
+
+`withAnimation` has no effect on a value in `@AppStorage`. Put `.animation(_:value:)` around what the value changes.
+
+macOS puts the window's buttons back to its own place at times, for example when a recording of the window starts. `WindowButtons`
+watches for that and moves them again.
+
+To measure, use a release build and a library of a few hundred made-up pages. Count the refreshes that a `CADisplayLink` on the main
+thread misses while the edge moves, and compare with the build before the change in the same minutes, because other programs change the
+numbers. Then record the window and look at the single frames: a good frame rate doesn't show that something blinks.
+
 ## Testing
 
 - The Go tests cover the library, importing, hosting, the cache reader and live updates. For the cache, `claudecache.WriteForTest` makes up entries.
