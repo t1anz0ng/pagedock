@@ -50,6 +50,9 @@ The request is optional, because PageDock also watches the folder. `~/.pagedock/
 holds the current folder and address. The full instructions for agents are in
 [`SKILL.md`](daemon/manager/SKILL.md).
 
+To have an agent change a page, choose **Copy for Agent** (⌥⌘C) and paste the result into its chat. It holds
+the page's title, link and the file to edit. A page that has no file in the drop folder gets one there.
+
 To bring in pages you already have, use **Bring in existing pages** in the same place. An agent can find pages on your Mac and artifacts in your Claude account, or you can choose from the artifacts you have opened in the Claude desktop app.
 You see a list first, and only what you approve is copied. The originals stay where they are.
 

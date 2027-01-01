@@ -109,8 +109,17 @@ func hidden(name string) bool { return strings.HasPrefix(name, ".") || name == "
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
+// maxDepth is how many folders deep the drop folder is read.
+const maxDepth = 8
+
+// isPage reports whether a folder is one page. entry is the main file of the page it is known to hold, if any.
+func isPage(dir, entry string) bool {
+	return exists(filepath.Join(dir, "index.html")) || exists(filepath.Join(dir, "package.json")) || entry != "" && exists(filepath.Join(dir, entry))
+}
+
 // findDrops lists the pages under dir. A folder with an index.html is one page; other folders are places.
-func findDrops(dir string, place []string) []dropItem {
+// known maps the paths of pages that were read before to their main files.
+func findDrops(dir string, place []string, known map[string]string) []dropItem {
 	var out []dropItem
 	list, _ := os.ReadDir(filepath.Join(append([]string{dir}, place...)...))
 	for _, e := range list {
@@ -123,9 +132,9 @@ func findDrops(dir string, place []string) []dropItem {
 			if page, ok := strings.CutSuffix(e.Name(), "_files"); ok && (exists(filepath.Join(filepath.Dir(full), page+".html")) || exists(filepath.Join(filepath.Dir(full), page+".htm"))) {
 				continue // assets that belong to the page beside it
 			}
-			if !exists(filepath.Join(full, "index.html")) && !exists(filepath.Join(full, "package.json")) {
-				if len(place) < 8 {
-					out = append(out, findDrops(dir, append(append([]string{}, place...), e.Name()))...)
+			if !isPage(full, known[rel]) {
+				if len(place) < maxDepth {
+					out = append(out, findDrops(dir, append(append([]string{}, place...), e.Name()), known)...)
 				}
 				continue
 			}
@@ -195,10 +204,10 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 	defer m.scan.Unlock()
 	m.mu.RLock()
 	dir := m.lib.Settings.DropDir
-	known := map[string]library.Page{}
+	known, entries := map[string]library.Page{}, map[string]string{}
 	for _, p := range m.lib.Pages {
 		if p.DropPath != "" {
-			known[p.DropPath] = p
+			known[p.DropPath], entries[p.DropPath] = p, p.CurrentVersion().Entry
 		}
 	}
 	m.mu.RUnlock()
@@ -211,7 +220,7 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			m.note(Activity{Kind: kind, Detail: rel + ": " + err.Error(), Result: "failed"})
 		}
 	}
-	for _, it := range findDrops(dir, nil) {
+	for _, it := range findDrops(dir, nil, entries) {
 		old, seen := known[it.rel]
 		if seen && old.DropHash == it.hash {
 			continue

@@ -37,6 +37,8 @@ jobs:
           swift scripts/screen-size.swift 1600 1200
       - run: scripts/screenshots.sh
         continue-on-error: true
+        env:
+          PRINT_SHOTS: "1"
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots

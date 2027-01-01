@@ -70,7 +70,6 @@ shot() { # name, arguments for the app
     ui 'keystroke "k" using command down'; sleep 1
     ui 'keystroke "re"'; sleep 1
     ui 'key code 125' ;;
-  reading) ui 'key code 36' ;;
   toast* | notch* | menu-bar*)
     [ "$name" = notch-opened ] && ui 'keystroke "w" using command down' && sleep 1
     if [[ $name != *error* ]]; then
@@ -82,6 +81,10 @@ shot() { # name, arguments for the app
     [ "$name" = notch-opened ] && ui 'click at {880, 117}' && sleep 2
     [ "$name" = notch-escape ] && ui 'key code 53' ;;
   settings-general) ui 'keystroke "," using command down'; sleep 2 ;;
+  reading*)
+    ui 'key code 36'; sleep 2
+    printf '' | pbcopy; ui 'keystroke "c" using {command down, option down}'; sleep 2
+    echo "copied for an agent:"; pbpaste; echo ;;
   settings*)
     ui 'keystroke "," using command down'; sleep 2
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1 ;;
@@ -109,6 +112,7 @@ shot info -detailTab info -groupBy category -lastPlace all -lastPage "$(id sales
 shot inbox -lastPlace inbox -lastPage "$(id untitled)"
 shot quick-open -lastPlace all -lastPage "$(id sales)"
 shot reading -lastPlace all -lastPage "$(id sales)"
+shot reading-comfortable -lastPlace all -lastPage "$(id sales)" -displaySize comfortable
 shot server -lastPlace all -lastPage "$(id sales)"
 shot activity -lastPlace activity
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
@@ -188,3 +192,12 @@ for under in setup dialog; do # Quit must work while a sheet is open
 done
 mv "$home" "$home-full"; mkdir "$home"; trap 'rm -rf "$home" "$home-full"' EXIT
 shot empty
+
+# Pictures in the log, for agents that can't download the run's files. Each starts with SHOT and its name.
+if [ -n "${PRINT_SHOTS:-}" ]; then
+  for f in "$out"/*.png; do
+    sips -s format jpeg -Z 1400 "$f" --out "$home.jpg" >/dev/null
+    echo "SHOT $(basename "$f" .png)"; base64 -b 4000 -i "$home.jpg" | sed "s/^/B64 /"
+  done
+  rm -f "$home.jpg"
+fi

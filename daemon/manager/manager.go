@@ -531,7 +531,7 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		if r.dropPath != "" {
 			p.DropPath, p.DropHash = r.dropPath, r.dropHash
 		}
-		v := library.Version{Number: 1, CreatedAt: now, UpdatedAt: now, Entry: info.Entry, Files: info.Files, Bytes: info.Bytes, Source: source, Externals: info.Externals}
+		v := library.Version{Number: 1, CreatedAt: now, UpdatedAt: now, Entry: info.Entry, Files: info.Files, Bytes: info.Bytes, Source: source, Externals: info.Externals, Dropped: r.dropPath != ""}
 		var last library.Version
 		for _, old := range p.Versions {
 			if old.Number > last.Number {
@@ -539,7 +539,7 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			}
 		}
 		// An agent often saves the same file several times while it works. Count that as one version.
-		merge := r.dropPath != "" && last.Number != 0 && last.Number == p.Current && now.Sub(last.CreatedAt) < mergeWindow
+		merge := r.dropPath != "" && last.Dropped && last.Number == p.Current && now.Sub(last.CreatedAt) < mergeWindow
 		if merge {
 			v.Number, v.CreatedAt = last.Number, last.CreatedAt
 			p.Versions = slices.DeleteFunc(p.Versions, func(o library.Version) bool { return o.Number == last.Number })
@@ -557,6 +557,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		}
 		p.Versions = append(p.Versions, v)
 		p.Current, p.UpdatedAt = v.Number, now
+		if r.dropPath != "" {
+			p.DropVersion = v.Number
+		}
 		if p.Port == 0 {
 			p.Port = m.nextPort(l)
 		}
@@ -820,7 +823,7 @@ func (m *Manager) PatchSettings(r SettingsPatch) error {
 		if r.DropDir != nil && *r.DropDir != s.DropDir {
 			s.DropDir = *r.DropDir
 			for i := range l.Pages { // items in the old folder are no longer followed
-				l.Pages[i].DropPath, l.Pages[i].DropHash = "", ""
+				l.Pages[i].DropPath, l.Pages[i].DropHash, l.Pages[i].DropVersion = "", "", 0
 			}
 		}
 		return nil
