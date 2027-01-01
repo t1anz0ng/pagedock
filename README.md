@@ -13,7 +13,7 @@ built in, so pages are served by the same file server as `caddy file-server`.
 |---|---|---|
 | ![Quick open](docs/images/quick-open.png) | ![Activity](docs/images/activity.png) | ![The library in dark mode](docs/images/dark.png) |
 
-*Version 0.0.2, with sample pages. Version 0.0.1 has an earlier look.*
+*PageDock with sample pages.*
 
 ## Install
 
