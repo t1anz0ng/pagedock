@@ -32,7 +32,7 @@ struct Palette: View {
                         .onKeyPress(.downArrow) { index = min(index + 1, max(items.count - 1, 0)); return .handled }
                         .onKeyPress(.upArrow) { index = max(index - 1, 0); return .handled }
                         .onExitCommand(perform: close)
-                        .accessibilityLabel(prompt).accessibilityIdentifier("palette-search")
+                        .accessibilityLabel(prompt).accessibilityIdentifier("palette-search").takesFocus()
                     Button(action: close) { Key("esc") }.buttonStyle(.plain).accessibilityLabel("Close").accessibilityIdentifier("palette-close")
                 }
                 .font(.system(size: ui(18, 21))).padding(.horizontal, ui(18, 22)).frame(height: ui(59, 72))
@@ -58,7 +58,7 @@ struct Palette: View {
             .frame(width: ui(540, 608))
             .padding(.top, ui(72, 86))
             .transition(Motion.rise)
-            .accessibilityElement(children: .contain).accessibilityLabel(prompt).accessibilityAddTraits(.isModal).accessibilityIdentifier("palette")
+            .accessibilityElement(children: .contain).accessibilityLabel(prompt).accessibilityIdentifier("palette")
             .accessibilityAction(.escape, close)
         }
         .ignoresSafeArea()

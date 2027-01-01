@@ -136,6 +136,35 @@ extension View {
     }
 }
 
+extension View {
+    /// Puts the cursor in this text field when it appears, also in a popover and in the background. SwiftUI's own focus
+    /// waits there, so an agent that works behind other apps would have to click the field first.
+    func takesFocus() -> some View { background { FocusTaker().accessibilityHidden(true) } }
+}
+
+private struct FocusTaker: NSViewRepresentable {
+    final class Marker: NSView {
+        override func hitTest(_: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window else { return }
+                let middle = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
+                func field(in view: NSView) -> NSTextField? {
+                    if let field = view as? NSTextField, field.isEditable, field.convert(field.bounds, to: nil).contains(middle) { return field }
+                    return view.subviews.lazy.compactMap(field).first
+                }
+                guard let field = window.contentView.flatMap(field), field.currentEditor() == nil else { return }
+                window.makeKey() // a popover has a window of its own
+                window.makeFirstResponder(field)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_: Marker, context: Context) {}
+}
+
 /// The small coloured app-like icon used in lists.
 struct Tile: View {
     var symbol: String?

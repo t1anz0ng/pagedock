@@ -32,6 +32,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
             }
         }
+        // An alert drops the accessibility label of its text field.
+        NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.async {
+                guard Store.shared.naming != nil else { return }
+                func name(_ view: NSView) {
+                    if let field = view as? NSTextField, field.isEditable {
+                        field.setAccessibilityLabel("Name")
+                        field.setAccessibilityIdentifier("naming-name")
+                    }
+                    view.subviews.forEach(name)
+                }
+                for window in NSApp.windows { if let sheet = window.attachedSheet?.contentView { name(sheet) } }
+            }
+        }
         // Another copy of the app was opened. It asks this one to show itself, and quits.
         DistributedNotificationCenter.default().addObserver(forName: .showPageDock, object: String(getpid()), queue: .main) { _ in
             MainActor.assumeIsolated { Alerts.shared.showLibrary() }
@@ -68,7 +82,8 @@ struct MainView: View {
         .tint(.accent)
         .animation(Motion.popup, value: Display.shared.size)
         .ignoresSafeArea()
-        .accessibilityHidden(store.findOpen || store.filing != nil) // clicks don't reach what is behind the palette
+        // Clicks don't reach what is behind the palette. A notice stays above it, so the palette isn't modal.
+        .accessibilityElement(children: store.findOpen || store.filing != nil ? .ignore : .contain).accessibilityHidden(store.findOpen || store.filing != nil)
         .background(WindowButtons(barHeight: ui(52, 64)))
         .overlay {
             if store.findOpen { QuickFind() }

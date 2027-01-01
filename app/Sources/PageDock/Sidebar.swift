@@ -148,7 +148,7 @@ struct Sidebar: View {
                 }
                 Divider()
             }
-            Button("New Folder…") { store.naming = .init(target: .newFolder(category: c.id, parent: "")) }
+            Button("New Folder…") { store.newFolder(in: .category(c.id)) }
             Button("Rename…") { store.naming = .init(target: .category(c.id), text: c.name) }
             Menu("Color") {
                 ForEach(Color.choices, id: \.self) { name in
@@ -165,9 +165,7 @@ struct Sidebar: View {
                 Button("Move Down") { store.send("PATCH", "categories/\(c.id)", ["position": i + 1]) }.disabled(i == all.count - 1)
             }
             Divider()
-            Button("Delete…", role: .destructive) {
-                store.confirmDelete("Delete “\(c.name)”?", contents(store.pages(in: .category(c.id)).count), path: "categories/\(c.id)")
-            }
+            Button("Delete…", role: .destructive) { store.confirmDelete(.category(c.id)) }
         }
     }
 
@@ -181,7 +179,7 @@ struct Sidebar: View {
             Image(systemName: "folder").font(.system(size: ui(12, 14))).foregroundStyle(Color.dim)
         }
         .contextMenu {
-            Button("New Folder Inside…") { store.naming = .init(target: .newFolder(category: f.categoryId, parent: f.id)) }
+            Button("New Folder Inside…") { store.newFolder(in: .folder(f.id)) }
             Button("Rename…") { store.naming = .init(target: .folder(f.id), text: f.name) }
             Menu("Move to") {
                 ForEach(store.state?.categories ?? []) { c in
@@ -189,23 +187,10 @@ struct Sidebar: View {
                 }
             }
             Divider()
-            Button("Delete…", role: .destructive) {
-                store.confirmDelete("Delete “\(f.name)”?", contents(store.pages(in: .folder(f.id)).count), path: "folders/\(f.id)")
-            }
+            Button("Delete…", role: .destructive) { store.confirmDelete(.folder(f.id)) }
         }
     }
-
-    private func contents(_ n: Int) -> String {
-        n == 0 ? "It has no pages." : "Its \(n == 1 ? "page goes" : "\(n) pages go") to the Trash. Folders served in place are left alone."
-    }
 }
-
-private let categorySymbols = [
-    ("folder.fill", "Folder"),
-    ("square.stack.3d.up.fill", "Stack"), ("briefcase.fill", "Work"), ("house.fill", "Home"), ("chart.bar.fill", "Charts"),
-    ("book.fill", "Reading"), ("graduationcap.fill", "Study"), ("gamecontroller.fill", "Games"), ("paintbrush.fill", "Design"),
-    ("hammer.fill", "Tools"), ("lightbulb.fill", "Ideas"), ("heart.fill", "Health"), ("airplane", "Travel"),
-]
 
 private struct SidebarRow<Icon: View>: View {
     @Environment(Store.self) private var store
@@ -218,8 +203,10 @@ private struct SidebarRow<Icon: View>: View {
     @AppStorage("sidebarHidden") private var narrow = false
     @State private var targeted = false
     @State private var hover = false
+    @State private var editing = false
 
     var body: some View {
+        let editable = !narrow && store.name(of: place) != nil
         let selected = (store.place == place || holdsPlace) && !store.settings
         HStack(spacing: ui(8, 11)) {
             icon.frame(width: ui(16, 18)).accessibilityHidden(true)
@@ -229,6 +216,7 @@ private struct SidebarRow<Icon: View>: View {
                 if count > 0 {
                     Text("\(count)").font(.system(size: ui(11, 12), weight: selected ? .semibold : .regular)).monospacedDigit()
                         .foregroundStyle(selected ? Color.accent : .dim)
+                        .opacity(editable && (hover || editing) ? 0 : 1) // the edit button takes its place
                 }
             }
         }
@@ -239,7 +227,6 @@ private struct SidebarRow<Icon: View>: View {
         .background { SidebarHighlight(selected: selected, hover: hover, targeted: targeted) }
         .contentShape(Rectangle())
         .onTapGesture { store.go(place) }
-        .onHover { hover = $0 }
         .dropDestination(for: Dropped.self) { items, _ in
             Dropped.handle(items, on: place, store: store)
         } isTargeted: { targeted = $0 }
@@ -251,6 +238,11 @@ private struct SidebarRow<Icon: View>: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("sidebar-\(place.saved)")
         .accessibilityAction { store.go(place) }
+        .overlay(alignment: .trailing) {
+            if editable { EditPlaceButton(place: place, id: "sidebar-edit-\(place.saved)", visible: hover, edge: .trailing, open: $editing).padding(.trailing, ui(3, 5)) }
+        }
+        .onHover { hover = $0 }
+        .onChange(of: editing) { if !editing { hover = false } } // the row isn't told when the pointer left during the popover
     }
 }
 

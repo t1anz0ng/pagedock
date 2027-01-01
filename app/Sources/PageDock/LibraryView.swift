@@ -5,6 +5,7 @@ struct LibraryView: View {
     @Environment(Store.self) private var store
     @AppStorage("groupBy") private var groupBy = "date"
     @State private var targeted = false
+    @State private var editing = false
     @FocusState private var listFocused: Bool
 
     private struct Group: Identifiable {
@@ -57,6 +58,7 @@ struct LibraryView: View {
                     .accessibilityLabel(count == 1 ? "1 page" : "\(count) pages")
                 Spacer(minLength: 4)
                 if store.busy > 0 { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
+                EditPlaceButton(place: store.place, id: "library-edit", open: $editing).padding(.vertical, -4)
                 Menu {
                     Picker("Group by", selection: $groupBy) {
                         Text("Date").tag("date")
@@ -85,6 +87,7 @@ struct LibraryView: View {
         .dropDestination(for: Dropped.self) { items, _ in
             Dropped.handle(items, on: nil, store: store)
         } isTargeted: { targeted = $0 }
+        .onChange(of: store.place) { editing = false }
         .accessibilityElement(children: .contain).accessibilityLabel("Pages").accessibilityIdentifier("library")
     }
 
