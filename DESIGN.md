@@ -117,7 +117,7 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 
 | Component | Variants, states and use |
 |---|---|
-| SidebarItem | Library destination, smart list, activity or tool. Leading icon, title and optional trailing count. Selected uses the sidebar tint and semibold label. |
+| SidebarItem | Library destination, smart list or tool. Leading icon, title and optional trailing count. Selected uses the sidebar tint and semibold label. |
 | FolderItem | Parent or child. Disclosure rotates on expansion. Add 14 pt per deeper level. A valid drop target gets a blue outline separate from selection. |
 | PageRow | Unique thumbnail, title, badge, folder and time, optional trailing star. Selected uses the page selection fill. Preserve the title when metadata must shorten. |
 | Badge | New, Updated, Incomplete, Missing, Off, Current or In PageDock. Fit text with 5 horizontal and 2 vertical padding. Use warning for missing content, success for current or imported. |
@@ -150,7 +150,7 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 
 Use a resizable unified window. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. When the sidebar is hidden, reserve their width in the collection toolbar. Preserve the sidebar preference across launches. Let the middle and detail panes scroll independently.
 
-**Sidebar.** Place the app identity above All pages, Inbox, Recent, Favorites and Activity. Show Needs internet when applicable. Show Categories with an add button, collapsible nested folders, then **Made with** with one row per identified AI tool. Counts follow the current library, including descendants for parent categories. Hide zero counts. Pin Server and Settings to the bottom and scroll the destinations if necessary. Show the current selection even when keyboard focus is in the preview.
+**Sidebar.** Place the app identity above All pages, Inbox, Recent and Favorites. Show Needs internet when applicable. Show Categories with an add button, collapsible nested folders, then **Made with** with one row per identified AI tool. Counts follow the current library, including descendants for parent categories. Hide zero counts. Pin Server and Settings to the bottom and scroll the destinations if necessary. Show the current selection even when keyboard focus is in the preview.
 
 **Collection.** Put Search pages with ⌘K above the destination title, count and Group pages menu. Default to Date with newest first and Today, Yesterday or a localized date as headers. Category groups by location. Persist this choice. A row shows its own thumbnail and meaningful secondary context without repeating the group header. Single click selects, double click reads. Preserve selection by identity through updates. If a move removes the selected page, select an adjacent page or clear the detail.
 
@@ -207,7 +207,7 @@ Hosting includes Host this page, Single-page app and List folder contents. Expla
 
 ## Settings and connection
 
-Settings is a single window with General and AI Tools. Keep the active pane visible. Scroll long content without hiding navigation. First launch uses the same connection component under **Connect your AI tools**, with Done in the lower trailing corner.
+Settings is a single window with General, AI Tools and Activity. Keep the active pane visible. Scroll long content without hiding navigation. First launch uses the same connection component under **Connect your AI tools**, with Done in the lower trailing corner.
 
 | General group | Controls |
 |---|---|
@@ -260,7 +260,7 @@ Keep the library available when the main window closes. Explicit Quit PageDock e
 | Failed | Orange dot, Failed, address, Retry, cause and fix | “Server failed to start” |
 | Control plane unavailable | “PageDock server stopped” and “The local service is not responding.” Offer Cancel or Start again. | Keep library metadata if available. Avoid repeated alerts. |
 
-Anchor the popover above Server. Keep uptime, request traffic and watcher details in Activity. On conflict show “Port {port} is in use.” and “Use port {availablePort}” only after checking availability. Otherwise offer Use another port. Refresh displayed addresses and QR codes after a change. In stopped and failed previews show “Start the server to preview pages. Your files are still on this Mac.” with Show server.
+Anchor the popover above Server. Keep uptime, request traffic and watcher details in Activity, and link to it with Show Activity. On conflict show “Port {port} is in use.” and “Use port {availablePort}” only after checking availability. Otherwise offer Use another port. Refresh displayed addresses and QR codes after a change. In stopped and failed previews show “Start the server to preview pages. Your files are still on this Mac.” with Show server.
 
 ### Open on phone
 
@@ -278,7 +278,7 @@ Encode the LAN URL of this page only. Never encode localhost, a file path or a s
 
 ### Activity and menu bar
 
-Activity keeps navigation and replaces the other panes with a single dashboard. Put Library and Server in its toolbar. Summarize Last hour, Caddy, This Mac or Local network, address, watched folder and uptime. Show four labeled values with sparklines in order: Agent notifications (#327DEE), File events (#21A382), Requests (#8E70CE) and Avg. response (#758AA5). Display latency in ms. Under Recent events, filter by All, Agent, File, Request or Server. Newest rows come first. Preserve scroll and the active filter. Show zero for empty counts, a dash for unknown latency and an empty table with headings when no records match. Retain failures and HTTP status codes as text.
+Activity is a pane of Settings, next to General and AI Tools. Start with the server’s state, address, This Mac only or Local network, uptime and the watched folder. Under Last hour, show four labeled values with sparklines in order: Agent notices (#327DEE), File events (#21A382), Requests (#8E70CE) and Avg. response (#758AA5). Display latency in ms. Under Events, filter by All, Agent, File, Request, Server or Errors. Scroll the events inside the pane. Newest rows come first. Preserve scroll and the active filter. Show zero for empty counts, a dash for unknown latency and an empty table with headings when no records match. Retain failures and HTTP status codes as text.
 
 The menu bar icon opens a compact popover. Mark a failure with a dot, not a running badge. Include PageDock, Settings, Server, Recent, up to three page rows with independent Copy Link actions, Open library and Quick open. Opening a row uses the browser. Copying keeps the popover usable. An empty list says “No pages yet”. Retain access to clipboard creation and Quit PageDock when the library window is closed.
 
@@ -314,7 +314,7 @@ Lead with the action or problem. Give one practical next step. Use an ellipsis c
 
 | Shortcut | Scope and action |
 |---|---|
-| ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | All Pages / Inbox / Recent / Favorites / Activity |
+| ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | All Pages / Inbox / Recent / Favorites / Activity in Settings |
 | ⌃⌘S | Hide Sidebar or Show Sidebar |
 | ⌘K / ⌘F | Quick Open / Find Pages… |
 | ⌘N / ⇧⌘V | Add Files… / New Page from Clipboard |
@@ -340,7 +340,7 @@ Use the ease-out curve cubic-bezier(0.2, 0.8, 0.2, 1) unless specified. Animate 
 |---|---|---:|---|---|
 | Select page, destination or Preview / Info | Fade in content | 140 ms | Ease-out | 90 ms fade |
 | Open quick open, settings, menu or server | Rise 8 pt from 98% with opacity | 160 ms | Ease-out | 90 ms fade |
-| Size, device or Activity | Reflow, then fade in | 160 ms | Ease-out | 90 ms fade |
+| Size or device | Reflow, then fade in | 160 ms | Ease-out | 90 ms fade |
 | Expand Import | Reveal downward from zero height, parent top fixed | 200 ms | Ease-out | 90 ms fade |
 | Collapse Import | Clip height to zero and fade | 160 ms | CSS ease-out (0, 0, 0.58, 1) | 90 ms fade |
 | Enter / exit reading | Paper from 95.5% and 18 pt offset on entry, 102.5% on exit. Sidebar travels 12 pt. | 240 ms | Ease-out | 90 ms fade |

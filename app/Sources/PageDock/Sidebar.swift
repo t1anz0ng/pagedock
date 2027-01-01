@@ -32,7 +32,6 @@ struct Sidebar: View {
                     row(.favorites, "Favorites", "star", count: store.pages(in: .favorites).count)
                     let online = store.pages(in: .online).count
                     if online > 0 { row(.online, "Needs internet", "wifi", count: online) }
-                    row(.activity, "Activity", "waveform.path.ecg")
 
                     HStack {
                         caption("Categories")
@@ -327,6 +326,7 @@ struct ServerPopover: View {
                 .font(.system(size: 12)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.bad.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
+            ActivityButton(title: "Show Activity").buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
         }
         .padding(16).frame(width: 234)
     }

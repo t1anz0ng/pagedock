@@ -3,13 +3,15 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(Store.self) private var store
+    @AppStorage("settingsTab") private var tab = "general"
     @State private var port = ""
     @State private var atLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
-        TabView {
-            general.tabItem { Label("General", systemImage: "gearshape") }
-            SetupView().padding(20).tabItem { Label("AI Tools", systemImage: "wand.and.stars") }
+        TabView(selection: $tab) {
+            general.tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            SetupView().padding(20).tabItem { Label("AI Tools", systemImage: "wand.and.stars") }.tag("tools")
+            ActivityView().tabItem { Label("Activity", systemImage: "waveform.path.ecg") }.tag("activity")
         }
         .frame(width: 510)
     }
