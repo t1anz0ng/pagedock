@@ -75,7 +75,7 @@ struct DetailView: View {
             store.patch(page, ["favorite": !page.favorite])
         }
         .accessibilityIdentifier("page-favorite")
-        IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copy(page.link) }.accessibilityIdentifier("page-copy-link")
+        IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copyLink(page) }.accessibilityIdentifier("page-copy-link")
         IconButton("wand.and.stars", "Copy for Agent (⌥⌘C)", about: "Copies the link and file path, so that an AI tool can edit this page.") { store.copyForAgent(page) }
             .accessibilityIdentifier("page-copy-for-agent")
         IconButton("qrcode", "Open on Your Phone", about: "Shows a QR code to scan.") { showQR = true }
@@ -261,7 +261,7 @@ private struct PhonePopover: View {
                         .accessibilityLabel("QR code for \(page.lanUrl)")
                 }
                 Text(verbatim: page.lanUrl).font(.system(size: 11)).textSelection(.enabled).multilineTextAlignment(.center)
-                Button("Copy address") { store.copy(page.lanUrl) }.buttonStyle(Pill()).accessibilityIdentifier("phone-copy")
+                Button("Copy address") { store.copy(page.lanUrl, said: "Address copied") }.buttonStyle(Pill()).accessibilityIdentifier("phone-copy")
             }
         }
         .padding(16).frame(width: 250)
@@ -376,11 +376,13 @@ private struct InfoPanel: View {
                     Text(page.lastOpenedAt.map { "\(page.views == 1 ? "Once" : "\(page.views) times"), last \($0.formatted(.relative(presentation: .named)))" } ?? "Never")
                 }
                 row("File") {
-                    Button(page.root.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.root)])
+                    if page.file.isEmpty {
+                        Text("Not in the Vault").foregroundStyle(Color.dim).accessibilityIdentifier("info-file")
+                    } else {
+                        Button(page.file.replacingOccurrences(of: NSHomeDirectory(), with: "~")) { store.showInFinder(page) }
+                            .buttonStyle(.plain).foregroundStyle(Color.accent).lineLimit(1).truncationMode(.middle).help("Show in Finder")
+                            .accessibilityLabel("Show File in Finder").accessibilityValue(page.file).accessibilityIdentifier("info-file")
                     }
-                    .buttonStyle(.plain).foregroundStyle(Color.accent).lineLimit(1).truncationMode(.middle).help("Show in Finder")
-                        .accessibilityLabel("Show File in Finder").accessibilityValue(page.root).accessibilityIdentifier("info-file")
                 }
                 row("Size") { Text((page.version?.bytes ?? 0).formatted(.byteCount(style: .file))) }
                 row("Offline") {
@@ -389,7 +391,7 @@ private struct InfoPanel: View {
                 row("Local link") {
                     Text(verbatim: page.link).foregroundStyle(Color.accent).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                         .help("This link keeps working when the page moves or is renamed.").accessibilityIdentifier("info-link")
-                    IconButton("doc.on.doc", "Copy Link", color: .accent) { store.copy(page.link) }.accessibilityIdentifier("info-copy-link")
+                    IconButton("doc.on.doc", "Copy Link", color: .accent) { store.copyLink(page) }.accessibilityIdentifier("info-copy-link")
                 }
 
                 title("Hosting")

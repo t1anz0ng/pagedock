@@ -94,6 +94,7 @@ struct Page: Decodable, Identifiable, Hashable {
     var createdAt, updatedAt: Date
     var lastOpenedAt: Date?
     var path, url, lanUrl, link, root: String
+    var file: String // what the person can edit, in the Vault or a linked folder, or empty. Never send them to `root`.
     var online: [Need]
     var missingFiles: [String] // the page's own files that aren't there
 

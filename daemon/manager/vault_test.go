@@ -340,12 +340,15 @@ func TestDeletedByHand(t *testing.T) {
 	sample(t, m, home)
 	tidy(m)
 	p := m.State().Pages[0]
+	if p.File != vaultPath(m, p.DropPath) || !exists(p.File) { // not the library's own copy
+		t.Fatalf("%q", p.File)
+	}
 	if err := os.Remove(vaultPath(m, p.DropPath)); err != nil {
 		t.Fatal(err)
 	}
 	scan(t, m)
 	tidy(m)
-	if got := m.Page(p.ID); got == nil || !got.NotInVault || exists(vaultPath(m, p.DropPath)) {
+	if got := m.Page(p.ID); got == nil || !got.NotInVault || got.File != "" || exists(vaultPath(m, p.DropPath)) {
 		t.Fatalf("%+v", got)
 	}
 	want(t, p.Link, 200, "sales")
@@ -364,7 +367,7 @@ func TestDeletedByHand(t *testing.T) {
 	}
 	tidy(m)
 	s := m.State()
-	if !s.Vault.Gone || s.Pages[0].NotInVault || exists(m.vaultDir()) {
+	if !s.Vault.Gone || s.Pages[0].NotInVault || s.Pages[0].File != "" || exists(m.vaultDir()) {
 		t.Fatalf("%+v", s.Vault)
 	}
 	if err := os.Rename(away, m.vaultDir()); err != nil {

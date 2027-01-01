@@ -117,7 +117,7 @@ struct LibraryView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($listFocused)
-        .onKeyPress(characters: .decimalDigits) { press in
+        .onKeyPress(characters: .decimalDigits, phases: .down) { press in // holding a key down must not file one page after another
             let categories = store.state?.categories ?? []
             guard press.modifiers.isEmpty, let n = Int(press.characters), categories.indices.contains(n - 1),
                   let page = store.pageID.flatMap(store.page) else { return .ignored }
@@ -395,9 +395,9 @@ struct PageMenu: View {
 
     var body: some View {
         Button("Open in Browser") { store.open(page) }
-        Button("Copy Link") { store.copy(page.link) }
+        Button("Copy Link") { store.copyLink(page) }
         Button("Copy for Agent") { store.copyForAgent(page) }
-        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.root)]) }
+        Button("Show in Finder") { store.showInFinder(page) }.disabled(page.file.isEmpty)
         Divider()
         Button(page.favorite ? "Remove from Favorites" : "Add to Favorites") { store.patch(page, ["favorite": !page.favorite]) }
         Button("Rename…") { store.naming = .init(target: .page(page.id), text: page.name) }

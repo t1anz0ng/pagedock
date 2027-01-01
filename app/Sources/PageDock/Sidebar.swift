@@ -426,7 +426,7 @@ struct ServerPopover: View {
             .buttonStyle(.plain).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dim)
             .disabled(!state.running).help("Open the library in your browser").accessibilityIdentifier("server-open")
             Spacer()
-            IconButton("doc.on.doc", "Copy Address", color: .dim) { store.copy(url) }.accessibilityIdentifier("server-copy")
+            IconButton("doc.on.doc", "Copy Address", color: .dim) { store.copy(url, said: "Address copied") }.accessibilityIdentifier("server-copy")
         }
     }
 }

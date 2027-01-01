@@ -87,11 +87,14 @@ type Activity struct {
 // PageView is a page plus what the client would otherwise have to work out.
 type PageView struct {
 	library.Page
-	Path    string `json:"path"`
-	URL     string `json:"url"`
-	LANURL  string `json:"lanUrl"`
-	Link    string `json:"link"`
-	Root    string `json:"root"`
+	Path   string `json:"path"`
+	URL    string `json:"url"`
+	LANURL string `json:"lanUrl"`
+	Link   string `json:"link"`
+	Root   string `json:"root"`
+	// File is what the person can open and edit: the page's item in the Vault, or its linked folder. It is empty while there
+	// is none. Root is no substitute, because an edit to the library's own copy is lost with the next version.
+	File    string `json:"file"`
 	Missing bool   `json:"missing"`
 	// Online lists why the page isn't fully offline. It is empty when nothing was found.
 	Online []library.Need `json:"online"`
@@ -500,6 +503,13 @@ func (m *Manager) State() State {
 		v := PageView{Page: *p, Path: l.PagePath(p), Root: m.root(p), Link: s.BaseURL + "/p/" + p.ID}
 		_, err := os.Stat(filepath.Join(v.Root, p.CurrentVersion().Entry))
 		v.Missing = err != nil
+		if p.LinkPath != "" {
+			v.File = p.LinkPath
+		} else if p.DropPath != "" && !s.Vault.Gone {
+			if full := filepath.Join(l.Settings.DropDir, p.DropPath); there(full) {
+				v.File = full
+			}
+		}
 		v.NotInVault = p.DropPath != "" && !s.Vault.Gone && !there(filepath.Join(l.Settings.DropDir, p.DropPath))
 		v.Online, v.MissingFiles = m.online(p), append([]string{}, m.absent[p.ID]...)
 		if m.names {

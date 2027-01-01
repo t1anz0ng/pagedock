@@ -16,7 +16,15 @@ final class Alerts {
         var expanded = false // only below the notch
     }
 
+    /// Says that something the person just did worked. It always shows in the window, where they did it.
+    struct Done {
+        var text: String
+        var undo: (@MainActor () async -> Void)?
+    }
+
     private(set) var notice: Notice?
+    private(set) var done: Done?
+    @ObservationIgnored private var doneTimer: Task<Void, Never>?
     /// Opens the library window. The menu bar icon sets it, because that view always exists.
     @ObservationIgnored private var openWindow: (() -> Void)?
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -117,6 +125,33 @@ final class Alerts {
         guard let old = notice else { return }
         withAnimation(Motion.leave) { notice = nil }
         if old.spot != .window { panel.disappear() }
+    }
+
+    // MARK: What the person did
+
+    func confirm(_ text: String, undo: (@MainActor () async -> Void)? = nil) {
+        soon {
+            withAnimation(Motion.notice) { self.done = Done(text: text, undo: undo) }
+            AccessibilityNotification.Announcement(undo == nil ? text : text + ". Undo is available.").post()
+            self.holdDone(false)
+        }
+    }
+
+    /// Pointing at it keeps it on screen. There is more time to take something back.
+    func holdDone(_ on: Bool) {
+        doneTimer?.cancel()
+        guard !on, let done else { return }
+        doneTimer = Task {
+            try? await Task.sleep(for: .seconds(done.undo == nil ? 4 : 8))
+            if !Task.isCancelled { withAnimation(Motion.leave) { self.done = nil } }
+        }
+    }
+
+    func undo() {
+        guard let undo = done?.undo else { return }
+        doneTimer?.cancel()
+        withAnimation(Motion.leave) { done = nil }
+        Task { await undo() }
     }
 
     // MARK: Acting on it
@@ -274,11 +309,36 @@ private final class AlertPanel: NSPanel {
 /// The notice at the bottom right of the library window.
 struct WindowToast: View {
     var body: some View {
-        ZStack {
+        VStack(alignment: .trailing, spacing: 10) {
+            if let done = Alerts.shared.done { DoneToast(done: done).floatingGlass(16).transition(Motion.fromBelow) }
             if let notice = Alerts.shared.notice, notice.spot == .window {
-                Toast(kind: notice.kind).floatingGlass(18).padding(ui(24, 28)).transition(Motion.fromBelow)
+                Toast(kind: notice.kind).floatingGlass(18).transition(Motion.fromBelow)
             }
         }
+        .padding(ui(24, 28))
+    }
+}
+
+private struct DoneToast: View {
+    var done: Alerts.Done
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "checkmark").font(.system(size: ui(11, 12), weight: .semibold)).foregroundStyle(Color.good).accessibilityHidden(true)
+            AtMost(width: 260) { Text(done.text).lineLimit(1).truncationMode(.middle) }
+                .accessibilityIdentifier("done-text")
+            if done.undo != nil {
+                Button { Alerts.shared.undo() } label: {
+                    Text("Undo").fontWeight(.medium).foregroundStyle(Color.accent).padding(.horizontal, 8).padding(.vertical, 6).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.horizontal, -8).padding(.vertical, -6).padding(.leading, 5).accessibilityIdentifier("done-undo")
+            }
+        }
+        .font(.system(size: ui(12, 13)))
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .onHover { Alerts.shared.holdDone($0) }
+        .accessibilityElement(children: .contain).accessibilityLabel("Confirmation").accessibilityIdentifier("done")
     }
 }
 
@@ -359,6 +419,7 @@ private struct AtMost: Layout {
 private struct NotchAlert: View {
     @Environment(Store.self) private var store
     var notch: Notch
+    @State private var copied = false
 
     private static let black = Color(light: 0x060607, dark: 0x060607)
     private static let text = Color(light: 0xFAFBFD, dark: 0xFAFBFD)
@@ -433,8 +494,16 @@ private struct NotchAlert: View {
             .frame(height: ui(56, 64))
             HStack(spacing: 10) {
                 if pages.count == 1 {
-                    button("Copy link", "doc.on.doc", Self.text, 0x2D2E32) { store.copy(page.link); Alerts.shared.dismiss() }
-                        .accessibilityIdentifier("alert-copy-link")
+                    button(copied ? "Copied" : "Copy link", copied ? "checkmark" : "doc.on.doc", Self.text, 0x2D2E32) {
+                        store.copy(page.link)
+                        copied = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(0.9))
+                            if copied { Alerts.shared.dismiss() }
+                        }
+                    }
+                    .onDisappear { copied = false }
+                    .accessibilityIdentifier("alert-copy-link")
                 }
                 button(pages.count == 1 ? "Open page" : "Show pages", "arrow.up.right.square", Color(light: 0x17181C, dark: 0x17181C), 0xF3F5F8) { Alerts.shared.open(kind) }
                     .accessibilityIdentifier("alert-open")

@@ -234,7 +234,7 @@ struct PageCommands: Commands {
         CommandMenu("Page") {
             Button("Open in Browser") { if let page { store.open(page) } }.keyboardShortcut("o").disabled(page == nil)
             Group {
-                Button("Copy Link") { if let page = store.foundPage ?? page { store.copy(page.link) } }.keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Copy Link") { if let page = store.foundPage ?? page { store.copyLink(page) } }.keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("Copy for Agent") { if let page = store.foundPage ?? page { store.copyForAgent(page) } }.keyboardShortcut("c", modifiers: [.command, .option])
             }
             .disabled((store.foundPage ?? page) == nil)
@@ -308,6 +308,8 @@ private struct MenuPage: View {
     var page: Page
     var open: () -> Void
     @State private var hover = false
+    @State private var copied = 0 // how often, so that each time counts anew
+    @State private var showsCopied = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -326,7 +328,17 @@ private struct MenuPage: View {
             .accessibilityValue([store.news(page)?.rawValue, store.location(of: page)].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(.isButton).accessibilityHint("Opens in the browser")
             .accessibilityIdentifier("menu-page-\(page.id)").accessibilityAction(.default, open)
-            IconButton("doc.on.doc", "Copy Link", color: .dim) { store.copy(page.link) }.accessibilityIdentifier("menu-copy-link-\(page.id)")
+            // The window may be closed, so the button itself says that it worked.
+            IconButton(showsCopied ? "checkmark" : "doc.on.doc", "Copy Link", color: showsCopied ? .good : .dim) {
+                store.copy(page.link)
+                copied += 1
+            }
+            .accessibilityValue(showsCopied ? "Copied" : "").accessibilityIdentifier("menu-copy-link-\(page.id)")
+            .task(id: copied) {
+                showsCopied = copied > 0
+                try? await Task.sleep(for: .seconds(1.5))
+                if !Task.isCancelled { showsCopied = false }
+            }
         }
         .padding(.horizontal, 6).frame(height: 49)
         .background(hover ? Color.wash : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))

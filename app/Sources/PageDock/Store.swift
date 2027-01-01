@@ -316,14 +316,27 @@ final class Store {
         if let page, let url = panel.url { addVersion(url, to: page) } else { add(panel.urls, link: link) }
     }
 
-    func move(_ id: String, to target: Place) {
+    /// Files a page and says so, with a way back. `undone` runs after the person took it back.
+    func move(_ id: String, to target: Place, undone: @escaping () -> Void = {}) {
         guard let page = page(id) else { return }
+        let to: (category: String, folder: String)
         switch target {
-        case .inbox: patch(page, ["categoryId": "", "folderId": ""])
-        case .favorites: patch(page, ["favorite": true])
-        case .category(let id): patch(page, ["categoryId": id, "folderId": ""])
-        case .folder(let id): patch(page, ["categoryId": folder(id)?.categoryId ?? "", "folderId": id])
-        default: break
+        case .inbox: to = ("", "")
+        case .category(let id): to = (id, "")
+        case .folder(let id): to = (folder(id)?.categoryId ?? "", id)
+        case .favorites: patch(page, ["favorite": true]); return
+        default: return
+        }
+        guard to != (page.categoryId, page.folderId) else { return }
+        Task {
+            guard await change("PATCH", "pages/\(id)", ["categoryId": to.category, "folderId": to.folder]), let moved = self.page(id) else { return }
+            Alerts.shared.confirm("Moved to \(shelf(of: moved))") {
+                // The folder may have moved to another category in the meantime.
+                let category = self.folder(page.folderId)?.categoryId ?? page.categoryId
+                guard await self.change("PATCH", "pages/\(id)", ["categoryId": category, "folderId": page.folderId]), let back = self.page(id) else { return }
+                undone()
+                Alerts.shared.confirm("Moved back to \(self.shelf(of: back))")
+            }
         }
     }
 
@@ -387,10 +400,12 @@ final class Store {
     /// Files a page. In the Inbox, the next page is selected so that several can be filed in a row.
     func file(_ page: Page, to target: Place) {
         let list = pages(in: .inbox)
+        var wentOn = false
         if place == .inbox, target != .inbox, let i = list.firstIndex(where: { $0.id == page.id }) {
             pageID = list.count > 1 ? list[i + 1 < list.count ? i + 1 : i - 1].id : nil
+            wentOn = true
         }
-        move(page.id, to: target)
+        move(page.id, to: target) { if wentOn, self.place == .inbox { self.pageID = page.id } }
     }
 
     func find(_ text: String) async -> [SearchHit] {
@@ -469,10 +484,25 @@ final class Store {
         if let url = URL(string: page.url) { NSWorkspace.shared.open(url) }
     }
 
-    func copy(_ text: String) {
+    /// Copies a text and says so in the window. Without `said`, the button that was pressed shows it.
+    func copy(_ text: String, said: String? = nil) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        AccessibilityNotification.Announcement("Copied").post()
+        guard NSPasteboard.general.setString(text, forType: .string) else {
+            message = "PageDock couldn't copy that. Try again."
+            return
+        }
+        if let said { Alerts.shared.confirm(said) } else { AccessibilityNotification.Announcement("Copied").post() }
+    }
+
+    func copyLink(_ page: Page) { copy(page.link, said: "Local link copied") }
+
+    /// Selects the page's file in Finder, which is the one to edit.
+    func showInFinder(_ page: Page) {
+        guard FileManager.default.fileExists(atPath: page.file) else {
+            message = "PageDock can't find the file of “\(page.name)”. It may have been moved or deleted just now."
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.file)])
     }
 
     /// Copies what an agent needs to edit the page. The server may first put a file for it in the Vault.
@@ -481,7 +511,7 @@ final class Store {
         Task {
             do {
                 let note: [String: String] = try await api.send("POST", "pages/\(page.id)/agent-note")
-                copy(note["text"] ?? "")
+                copy(note["text"] ?? "", said: "Copied for agent")
             } catch {
                 message = error.localizedDescription
             }
