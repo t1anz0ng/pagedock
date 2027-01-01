@@ -362,6 +362,7 @@ struct PageMenu: View {
     var body: some View {
         Button("Open in Browser") { store.open(page) }
         Button("Copy Link") { store.copy(page.link) }
+        Button("Copy for Agent") { store.copyForAgent(page) }
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.root)]) }
         Divider()
         Button(page.favorite ? "Remove from Favorites" : "Add to Favorites") { store.patch(page, ["favorite": !page.favorite]) }

@@ -95,6 +95,10 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 	change("POST /v1/pages/{id}/offline", func(r *http.Request, _ *json.Decoder) error {
 		return m.MakeOffline(r.Context(), r.PathValue("id"))
 	})
+	mux.HandleFunc("POST /v1/pages/{id}/agent-note", func(w http.ResponseWriter, r *http.Request) {
+		text, err := m.AgentNote(r.PathValue("id"))
+		reply(w, map[string]string{"text": text}, err)
+	})
 	change("DELETE /v1/pages/{id}", func(r *http.Request, _ *json.Decoder) error {
 		return m.Delete(func(l *library.Library) ([]string, error) { return l.DeletePage(r.PathValue("id")) })
 	})

@@ -186,6 +186,7 @@ struct PageCommands: Commands {
             Group {
                 Button("Open in Browser") { if let page { store.open(page) } }.keyboardShortcut("o")
                 Button("Copy Link") { if let page = store.foundPage ?? page { store.copy(page.link) } }.keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Copy for Agent") { if let page = store.foundPage ?? page { store.copyForAgent(page) } }.keyboardShortcut("c", modifiers: [.command, .option])
                 Button(store.reading ? "Back to Library" : "Read") { withAnimation(Motion.layout) { store.reading.toggle() } }
                 Button("Reload Preview") { NotificationCenter.default.post(name: .reloadPreview, object: nil) }.keyboardShortcut("r")
                 Divider()
