@@ -62,7 +62,7 @@ shot() { # name, arguments for the app
     sed -i '' 's/Sample data by week/Sample data by month/' "$home/PageDock/Work/Reports/funnel.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
     sleep 2 ;;
-  focus) # with another app in front, a second change waits until PageDock is active again
+  focus) # with another app in front, changes keep showing at once for a few minutes
     osascript -e 'tell application "Finder" to activate'; sleep 2
     for n in first second; do echo "<!doctype html><title>Focus $n</title>$n" > "$home/PageDock/focus.html"; sleep 3; done
     has() { curl -sL "$(python3 -c "import json;print(next(p['port'] for p in json.load(open('$home/data/library.json'))['pages'] if p.get('dropPath')=='focus.html'))" | sed 's|^|http://localhost:|')/" | grep -o 'first\|second' | tail -1; }

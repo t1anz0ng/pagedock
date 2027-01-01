@@ -243,6 +243,7 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			continue
 		}
 		delete(m.failed, it.rel)
+		m.stayLive()
 		ids = append(ids, id)
 		a := Activity{Kind: kind, Detail: it.rel, Result: "added", PageID: id}
 		if seen {
@@ -369,8 +370,11 @@ func (m *Manager) notify(path string) any {
 	return map[string]any{"ok": len(problems) == 0, "pages": pages, "problems": problems}
 }
 
-// Watch follows the drop folder until ctx ends.
+// Watch follows the drop folder and linked folders until ctx ends.
 func (m *Manager) Watch(ctx context.Context) {
+	done := make(chan struct{})
+	go func() { m.watchLinked(ctx); close(done) }()
+	defer func() { <-done }()
 	for ctx.Err() == nil {
 		if err := m.watchOnce(ctx); err != nil {
 			log.Printf("watching the drop folder: %v", err)
@@ -419,7 +423,7 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 	check := time.NewTimer(0)
 	defer check.Stop()
 	var first, found time.Time // when the first unread change was noticed, and when the last updates were
-	seen, pending := stamp(dir), map[string]linkChange{}
+	seen := stamp(dir)
 	changed := func() {
 		now := time.Now()
 		if first.IsZero() {
@@ -452,11 +456,7 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 			if !first.IsZero() {
 				changed() // a change that was held back can show now
 			}
-			if m.background.Load() {
-				check.Reset(m.nextCheck(0))
-			} else {
-				check.Reset(0)
-			}
+			check.Reset(0)
 		case <-check.C:
 			start := time.Now()
 			// The system doesn't report every change, for example on network disks.
@@ -469,13 +469,7 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 					changed()
 				}
 			}
-			again := m.checkLinked(pending)
-			took := time.Since(start)
-			if again {
-				check.Reset(max(settle, 50*took))
-			} else {
-				check.Reset(m.nextCheck(took))
-			}
+			check.Reset(m.nextCheck(time.Since(start)))
 		case <-timer.C:
 			first, seen = time.Time{}, stamp(dir)
 			ids, problems, again := m.Scan(ctx, "file", settle)
