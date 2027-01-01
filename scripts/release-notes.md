@@ -2,14 +2,15 @@ PageDock hosts HTML pages and AI artifacts on your Mac, sorted into categories a
 
 **Download `PageDock.dmg` below.** It needs macOS 14 or later and runs on Apple silicon and Intel.
 
-### New in 0.0.8
+### New in 0.0.9
 
-- **React code becomes a page.** Paste a component with ⇧⌘V, or add a `.jsx` or `.tsx` file. PageDock puts React, Tailwind and the libraries it uses into the page, so it works offline. The code has to be in one file. To change the page later, edit the `source.tsx` or `source.jsx` next to it in the Vault.
-- **Projects that aren't built yet** no longer become blank pages. PageDock says what to do instead.
-- **Moved folders keep receiving pages.** If you rename or move a folder, in PageDock or in Finder, pages that an agent saves to its old path go to the new place.
-- **The collapsed sidebar is a strip of icons**, so your places, categories and the server stay one click away.
-- **Icon buttons explain themselves** as soon as the pointer rests on them.
-- **Nearly all of the app can be read and operated through accessibility**, by VoiceOver and by AI agents that use your Mac.
+- **Show in Finder opens the file to edit.** It and File in Info showed PageDock's own copy, where an edit was lost when the page was next updated. They now show the page's file in the Vault, or its linked folder.
+- **Moves can be undone.** Press a number key to file a page, or move it any other way, and PageDock says where it went, with Undo. Holding a key down files only one page.
+- **Copying says that it worked**, for Copy Link and Copy for Agent.
+- **Edit categories and folders with the pencil** in the sidebar or next to the title: name, color, icon, order and place.
+- **Categories can have an emoji as their icon.** Search all of them by name, or type one.
+- **React pages in the Vault stay current.** When you edit the code, the `index.html` beside it is made again too. PageDock doesn't replace one that you changed yourself.
+- **The collapsed sidebar is narrower.**
 
 ### Opening it the first time
 
