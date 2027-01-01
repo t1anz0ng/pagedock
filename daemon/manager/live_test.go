@@ -2,17 +2,39 @@ package manager
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/t1anz0ng/pagedock/daemon/library"
 )
 
 // cooled puts the app in the background, long enough ago to look less often.
 func cooled(m *Manager) {
 	m.Focus(false)
 	m.liveUntil.Store(0)
+}
+
+// openUnhosted opens a library whose pages aren't served. Caddy is one for the whole process, so
+// only tests without it can run at the same time.
+func openUnhosted(t *testing.T) (*Manager, string) {
+	t.Helper()
+	home := t.TempDir()
+	data := filepath.Join(home, "data")
+	text, err := json.Marshal(library.Library{Format: 1, Settings: library.Settings{Port: 8080, Offline: true, DropDir: filepath.Join(home, "PageDock"), KeepVersions: 20}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(data, "library.json"), string(text))
+	m, err := Open(data, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	return m, home
 }
 
 // within waits until ok holds and says how long that took.
@@ -60,7 +82,8 @@ func TestScanWait(t *testing.T) {
 }
 
 func TestBackgroundHoldsUpdatesBackUntilFocus(t *testing.T) {
-	m, home := open(t)
+	t.Parallel() // it mostly waits
+	m, home := openUnhosted(t)
 	follow(t, m)
 	cooled(m)
 	file := filepath.Join(home, "PageDock", "a.html")
@@ -85,7 +108,8 @@ func TestBackgroundHoldsUpdatesBackUntilFocus(t *testing.T) {
 }
 
 func TestBackgroundStaysLiveForAWhile(t *testing.T) {
-	m, home := open(t)
+	t.Parallel() // it mostly waits
+	m, home := openUnhosted(t)
 	index := write(t, filepath.Join(home, "site", "index.html"), "<title>Site</title><p>one")
 	p := publish(t, m, Publish{Path: filepath.Dir(index), Link: true})
 	follow(t, m)
@@ -115,7 +139,8 @@ func TestBackgroundStaysLiveForAWhile(t *testing.T) {
 }
 
 func TestRebuiltLinkedFolder(t *testing.T) {
-	m, home := open(t)
+	t.Parallel() // it mostly waits
+	m, home := openUnhosted(t)
 	site := filepath.Join(home, "app", "dist")
 	index := write(t, filepath.Join(site, "index.html"), "<title>Site</title><p>one")
 	write(t, filepath.Join(site, "js", "a.js"), "a")
@@ -143,7 +168,8 @@ func (m *Manager) linkedText(text string) bool {
 }
 
 func TestLinkedFolderIsFollowed(t *testing.T) {
-	m, home := open(t)
+	t.Parallel() // it mostly waits
+	m, home := openUnhosted(t)
 	index := write(t, filepath.Join(home, "site", "index.html"), "<title>Site</title><p>one")
 	p := publish(t, m, Publish{Path: filepath.Dir(index), Link: true})
 	follow(t, m)

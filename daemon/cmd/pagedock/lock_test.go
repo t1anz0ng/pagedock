@@ -42,6 +42,7 @@ func hold(t *testing.T, attached string) (*exec.Cmd, string) {
 }
 
 func TestOpenCopyIsLeftAlone(t *testing.T) {
+	t.Parallel() // it mostly waits
 	c, path := hold(t, "1")
 	_, err := lock(path, true)
 	var open *alreadyOpen
@@ -54,6 +55,7 @@ func TestOpenCopyIsLeftAlone(t *testing.T) {
 }
 
 func TestCopyStartedByHandIsLeftAlone(t *testing.T) {
+	t.Parallel() // it mostly waits
 	c, path := hold(t, "")
 	if _, err := lock(path, true); !errors.Is(err, errInUse) {
 		t.Fatal(err)
@@ -64,6 +66,7 @@ func TestCopyStartedByHandIsLeftAlone(t *testing.T) {
 }
 
 func TestLeftoverIsEnded(t *testing.T) {
+	t.Parallel() // it mostly waits
 	c, path := hold(t, "1")
 	// Make it look as if the app that started it is gone.
 	data, _ := json.Marshal(holder{PID: c.Process.Pid, App: 999999})
@@ -81,6 +84,7 @@ func TestLeftoverIsEnded(t *testing.T) {
 }
 
 func TestOtherProgramsAreNeverEnded(t *testing.T) {
+	t.Parallel() // it mostly waits
 	_, path := hold(t, "1")
 	other := exec.Command("sleep", "60")
 	if err := other.Start(); err != nil {
