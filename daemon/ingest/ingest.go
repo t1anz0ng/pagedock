@@ -203,6 +203,12 @@ func CopyPath(src, dst string) (Info, error) {
 	return info, nil
 }
 
+// outputs are the folders that build tools write pages into.
+var outputs = []string{"dist", "build", "out", "public", "www"}
+
+// IsOutput reports whether a folder has the name of build output.
+func IsOutput(dir string) bool { return slices.Contains(outputs, filepath.Base(dir)) }
+
 // findRoot locates the folder that holds the page and its entry file.
 func findRoot(dir string) (root, entry string, err error) {
 	for range 6 {
@@ -225,7 +231,7 @@ func findRoot(dir string) (root, entry string, err error) {
 		_, pkgErr := os.Stat(filepath.Join(dir, "package.json"))
 		hasIndex := slices.Contains(pages, "index.html")
 		if !hasIndex || pkgErr == nil {
-			for _, out := range []string{"dist", "build", "out", "public", "www"} {
+			for _, out := range outputs {
 				if _, err := os.Stat(filepath.Join(dir, out, "index.html")); err == nil {
 					return filepath.Join(dir, out), "index.html", nil
 				}

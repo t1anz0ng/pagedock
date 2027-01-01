@@ -24,6 +24,7 @@ func TestFind(t *testing.T) {
 		page + "_f/1797841992-3955/..%2Fx":     "outside",
 		prefix + "https://claude.ai/api/list":  "private",
 		prefix + "https://" + design + ".frame.claudeusercontent.com/_f/1797841000-b/project/Main.dc.html":            "<p>board",
+		prefix + "https://" + design + ".frame.claudeusercontent.com/_f/1797841000-b/project/canvas.json":             `{"title":"Shop","boards":{"Main.dc.html":{"title":"Checkout"}}}`,
 		prefix + "https://" + design + ".frame.claudeusercontent.com/_f/1797841000-b/artifact-type/dc-runtime.js":     "code",
 		prefix + "https://evil.example/https://" + id + ".frame.claudeusercontent.com.evil.example/_f/1-a/index.html": "no",
 		"1/0/_dk_x https://evil.example/?https://" + id + ".frame.claudeusercontent.com/_f/1899999999-a/index.html":   "no",
@@ -51,6 +52,12 @@ func TestFind(t *testing.T) {
 	}
 	if b, err := Read(a.Files["index.html"]); err != nil || string(b) != "<title>New</title>" {
 		t.Fatalf("%q %v", b, err)
+	}
+	if b := list[1]; b.Title() != "Shop · Checkout" {
+		t.Fatalf("title %q", b.Title())
+	}
+	if b := (Artifact{Board: "Main"}); b.Title() != "Main" {
+		t.Fatalf("title without a canvas %q", b.Title())
 	}
 	if b := list[1]; b.Board != "Main" || b.Files["support.js"] == "" {
 		t.Fatalf("%+v", b)

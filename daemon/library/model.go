@@ -64,6 +64,8 @@ type Version struct {
 	Externals []string `json:"externals"`
 	// Loads is what browsers reported that the page asked the internet for while it ran.
 	Loads []Need `json:"loads,omitempty"`
+	// Dropped says that the version was read from the drop folder.
+	Dropped bool `json:"dropped,omitempty"`
 }
 
 type Page struct {
@@ -92,6 +94,8 @@ type Page struct {
 	// DropPath ties the page to an item in the drop folder, relative to it; DropHash is what was last read.
 	DropPath string `json:"dropPath"`
 	DropHash string `json:"dropHash"`
+	// DropVersion is the version that holds what is in the drop folder, or 0 when that isn't known.
+	DropVersion int `json:"dropVersion,omitempty"`
 
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`

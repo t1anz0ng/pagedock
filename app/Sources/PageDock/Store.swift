@@ -426,6 +426,19 @@ final class Store {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    /// Copies what an agent needs to edit the page. The server may first put a file for it in the drop folder.
+    func copyForAgent(_ page: Page) {
+        guard let api else { return }
+        Task {
+            do {
+                let note: [String: String] = try await api.send("POST", "pages/\(page.id)/agent-note")
+                copy(note["text"] ?? "")
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+
     func confirmDelete(_ title: String, _ detail: String, path: String) {
         let alert = NSAlert()
         alert.messageText = title

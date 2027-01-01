@@ -60,7 +60,7 @@ struct DetailView: View {
             tools
             Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }.buttonStyle(Pill())
         }
-        .overlay { Text(page.name).font(.system(size: ui(13, 14), weight: .semibold)).lineLimit(1).padding(.horizontal, 260) }
+        .overlay { Text(page.name).font(.system(size: ui(13, 14), weight: .semibold)).lineLimit(1).padding(.horizontal, 290) }
         .padding(.leading, WindowButtons.width).padding(.trailing, ui(17, 22)).frame(height: ui(52, 64))
     }
 
@@ -69,6 +69,7 @@ struct DetailView: View {
             store.patch(page, ["favorite": !page.favorite])
         }
         IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copy(page.link) }
+        if store.reading { IconButton("wand.and.stars", "Copy for Agent (⌥⌘C)") { store.copyForAgent(page) } }
         IconButton("qrcode", "Open on Your Phone") { showQR = true }
             .popover(isPresented: $showQR, arrowEdge: .bottom) { PhonePopover(page: page) }
     }
