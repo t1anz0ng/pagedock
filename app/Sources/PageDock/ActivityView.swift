@@ -112,8 +112,8 @@ struct ActivityView: View {
                 }
             }
             .width(60)
-            TableColumn("Page") { r in Text(store.page(r.pageId)?.name ?? "Deleted page").lineLimit(1) }.width(min: 90, ideal: 150)
-            TableColumn("Address") { r in Text(verbatim: r.path).lineLimit(1).truncationMode(.middle).help(r.path) }.width(min: 140, ideal: 300)
+            TableColumn("Page") { r in Text(store.page(r.pageId)?.name ?? "Deleted page").lineLimit(1) }.width(min: 80, ideal: 140)
+            TableColumn("Address") { r in Text(verbatim: r.path).lineLimit(1).truncationMode(.middle).help(r.path) }.width(min: 80, ideal: 240)
             TableColumn("Size") { r in Text(Int64(r.bytes).formatted(.byteCount(style: .file))).monospacedDigit() }.width(70)
             TableColumn("Took") { r in Text("\(r.millis.formatted(.number.precision(.fractionLength(1)))) ms").monospacedDigit() }.width(70)
             TableColumn("From") { r in Text(["127.0.0.1", "::1"].contains(r.client) ? "This Mac" : r.client) }.width(min: 70, ideal: 90)

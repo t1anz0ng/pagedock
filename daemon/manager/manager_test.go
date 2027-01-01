@@ -359,3 +359,29 @@ func TestOldVersionsArePruned(t *testing.T) {
 	}
 	want(t, m.Page(id).URL, 200, "PageDock")
 }
+
+func TestSharingOnNetwork(t *testing.T) {
+	m, _ := open(t)
+	p := publish(t, m, Publish{HTML: "<title>L</title>shared"})
+	for _, lan := range []bool{true, false, true} {
+		if err := m.PatchSettings(SettingsPatch{LAN: &lan}); err != nil {
+			t.Fatal(err)
+		}
+		if s := m.State(); !s.Running {
+			t.Fatalf("lan=%v: %s", lan, s.Error)
+		}
+		want(t, p.URL, 200, "shared")
+		ip := lanIP()
+		if ip == "" {
+			t.Skip("no local network here")
+		}
+		c := http.Client{Timeout: 2 * time.Second}
+		res, err := c.Get("http://" + ip + ":" + strconv.Itoa(p.Port) + "/")
+		if err == nil {
+			res.Body.Close()
+		}
+		if (err == nil) != lan {
+			t.Fatalf("lan=%v: reachable from the network: %v", lan, err == nil)
+		}
+	}
+}

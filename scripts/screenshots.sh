@@ -52,6 +52,6 @@ shot activity -lastPlace activity
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
 shot form -lastPlace inbox
 shot typing -lastPlace inbox -lastPage "$(id form)"
-defaults write -g AppleInterfaceStyle Dark
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 shot dark -lastPlace all -lastPage "$(id sales)"
-defaults delete -g AppleInterfaceStyle
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'

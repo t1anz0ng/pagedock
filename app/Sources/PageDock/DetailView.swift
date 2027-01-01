@@ -27,8 +27,13 @@ private struct PreviewPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
                 Source.of(page.source).tile.padding(.trailing, 6)
-                Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
-                Text(verbatim: page.path).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).padding(.leading, 4)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        name
+                        Text(verbatim: page.path).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    name
+                }
                 Spacer(minLength: 8)
                 IconButton("desktopcomputer", "Full Width", active: width == 0) { width = 0 }
                 IconButton("ipad", "Tablet Width", active: width == 820) { width = 820 }
@@ -75,6 +80,8 @@ private struct PreviewPanel: View {
         .panel()
         .onReceive(NotificationCenter.default.publisher(for: .reloadPreview)) { _ in reload += 1 }
     }
+
+    private var name: some View { Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
 
     private var problem: String? {
         if page.missing { return "The files for this page are missing.\n\(page.root)" }
