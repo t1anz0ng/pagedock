@@ -308,6 +308,7 @@ private struct PageRow: View {
             VStack(alignment: .leading, spacing: ui(3, 5)) {
                 HStack(spacing: 6) {
                     Text(page.name).font(.system(size: ui(13, 15), weight: .semibold)).tracking(-0.1).lineLimit(1)
+                        .truncationMode(page.name.contains(" · ") ? .middle : .tail) // keeps a design's board names apart
                         .foregroundStyle(selected ? Color.accent : .ink)
                     if page.missing {
                         Badge(text: "Missing", color: .bad)
