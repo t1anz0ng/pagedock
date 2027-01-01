@@ -77,6 +77,7 @@ struct LibraryView: View {
             }
             .padding(.leading, ui(18, 24)).padding(.trailing, ui(16, 22)).padding(.top, ui(8, 12)).padding(.bottom, ui(4, 8))
 
+            ImportCard()
             if groups.isEmpty { empty } else { rows(groups) }
             if store.place == .inbox, let page = store.pageID.flatMap(store.page), page.categoryId.isEmpty { FilingBar(page: page) }
         }
@@ -154,6 +155,7 @@ struct LibraryView: View {
         case .inbox: "Inbox"
         case .recent: "Recent"
         case .favorites: "Favorites"
+        case .online: "Needs internet"
         default: "All pages"
         }
     }
@@ -170,6 +172,38 @@ struct LibraryView: View {
             Text(words.1).font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).multilineTextAlignment(.center)
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Says how an import went: how many pages came in, and how many of them work offline.
+private struct ImportCard: View {
+    @Environment(Store.self) private var store
+    @AppStorage("importSeen") private var seen = 0.0
+
+    var body: some View {
+        if let last = store.state?.import, last.pageIds.count > 1, last.time.timeIntervalSince1970 > seen {
+            let pages = last.pageIds.compactMap(store.page)
+            let online = pages.filter { !$0.online.isEmpty }.count
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "tray.and.arrow.down").foregroundStyle(Color.accent)
+                    Text("\(pages.count) pages came in").fontWeight(.semibold)
+                    Spacer(minLength: 0)
+                    IconButton("xmark", "Dismiss", color: .dim) { withAnimation(Motion.fade) { seen = Date.now.timeIntervalSince1970 } }
+                }
+                HStack(spacing: 6) {
+                    Text(online == 0 ? "All of them work offline." : "\(pages.count - online) work offline. \(online) \(online == 1 ? "needs" : "need") internet.")
+                        .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if online > 0, store.place != .online { Button("Show") { store.place = .online }.buttonStyle(Pill()) }
+                }
+            }
+            .font(.system(size: ui(12, 13)))
+            .padding(.leading, 12).padding(.trailing, 8).padding(.top, 4).padding(.bottom, 8)
+            .background(Color.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: ui(10, 12), style: .continuous))
+            .padding(.horizontal, ui(9, 12)).padding(.vertical, 4)
+            .transition(.opacity)
+        }
     }
 }
 
@@ -286,6 +320,9 @@ private struct PageRow: View {
                 Text(detail).font(.system(size: ui(11, 12))).monospacedDigit().foregroundStyle(Color.dim).lineLimit(1)
             }
             Spacer(minLength: 0)
+            if let why = page.needsInternet {
+                Image(systemName: "wifi").font(.system(size: ui(11, 13))).foregroundStyle(Color.dim).help(why).accessibilityLabel(why)
+            }
             if page.favorite {
                 Image(systemName: "star.fill").font(.system(size: ui(11, 13))).foregroundStyle(Color.gold).accessibilityLabel("Favorite")
             }

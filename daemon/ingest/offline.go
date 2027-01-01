@@ -55,6 +55,8 @@ type walker struct {
 
 	saved    map[string]string // address to file name; "" when it failed
 	external []string
+	embeds   []string        // pages shown inside the page
+	code     strings.Builder // inline scripts
 	title    string
 	meta     map[string]string
 }
@@ -132,6 +134,12 @@ func (w *walker) html(data []byte, prefix string) []byte {
 				text = w.js(text, nil, prefix)
 			case in == "script" && inType == "importmap":
 				text = w.importMap(text, prefix)
+			case in == "script" && strings.Contains(inType, "babel"): // JSX that is compiled in the browser
+				text = w.js(text, nil, prefix)
+			}
+			if in == "script" {
+				w.code.Write(text)
+				w.code.WriteByte('\n')
 			}
 		case html.EndTagToken:
 			in = ""
@@ -171,7 +179,27 @@ func (w *walker) tag(text []byte, name string, attr map[string]string, prefix st
 			text = bytes.Replace(text, []byte(sum), nil, 1)
 		}
 	}
+	if val := attr["style"]; strings.Contains(val, "url(") {
+		for _, m := range cssRef.FindAllStringSubmatch(val, -1) {
+			attr["style url"] = m[1] + m[2] + m[3]
+			replace("style url", raw)
+		}
+	}
+	for _, part := range strings.Fields(attr["srcset"]) { // addresses and sizes, separated by commas
+		if attr["srcset url"] = strings.TrimSuffix(part, ","); external(attr["srcset url"]) {
+			replace("srcset url", raw)
+		}
+	}
 	switch name {
+	case "iframe", "embed", "object":
+		for _, key := range []string{"src", "data"} {
+			if external(attr[key]) {
+				w.embeds = append(w.embeds, attr[key])
+			}
+		}
+	case "image": // in an inline SVG
+		replace("href", raw)
+		replace("xlink:href", raw)
 	case "script":
 		if strings.EqualFold(attr["type"], "module") {
 			replace("src", module)

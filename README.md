@@ -72,7 +72,7 @@ If the agent has Claude's artifact tools, it also brings in the artifacts from y
 | --- | --- |
 | `app/` | The SwiftUI app. Colours and panel style are in `Theme.swift`. |
 | `daemon/library` | Data model and organising rules |
-| `daemon/ingest` | Reads files, folders and zips, and saves web files for offline use |
+| `daemon/ingest` | Reads files, folders and zips, saves web files for offline use, and finds what still needs the internet |
 | `daemon/host` | Caddy configuration and the request log |
 | `daemon/manager` | Library on disk, versions, search, drop folder, skill |
 | `daemon/api` | Local API for the app, protected by a token that changes at each launch |

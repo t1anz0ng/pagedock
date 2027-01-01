@@ -424,3 +424,61 @@ func TestSharingOnNetwork(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatNeedsInternet(t *testing.T) {
+	m, home := open(t)
+	drop := m.State().Settings.DropDir
+	write(t, filepath.Join(drop, "Work", "still.html"), `<title>Still</title><p>hi`)
+	write(t, filepath.Join(drop, "Work", "live.html"), `<title>Live</title><script>fetch("https://api.test.com/")</script>`)
+	m.Scan(context.Background(), "agent", 0)
+	find := func(name string) PageView {
+		for _, p := range m.State().Pages {
+			if p.Name == name {
+				return p
+			}
+		}
+		t.Fatalf("no page %s", name)
+		return PageView{}
+	}
+	if s := m.State(); s.Import == nil || len(s.Import.PageIDs) != 2 {
+		t.Fatalf("import: %+v", s.Import)
+	}
+	if n := find("Live").Online; len(n) != 1 || n[0].Kind != "data" {
+		t.Fatalf("live: %v", n)
+	}
+	still := find("Still")
+	if len(still.Online) != 0 {
+		t.Fatalf("still: %v", still.Online)
+	}
+
+	// What a browser reports is added, and survives a restart.
+	report := func(address string) {
+		body := `{"csp-report":{"blocked-uri":"` + address + `","effective-directive":"script-src-elem"}}`
+		res, err := http.Post(still.URL+"_pagedock/loads", "application/csp-report", strings.NewReader(body))
+		if err != nil || res.StatusCode != 204 {
+			t.Fatal(err, res)
+		}
+		res.Body.Close()
+	}
+	report("inline")
+	report("http://192.168.1.4/x.js")
+	report("https://cdn.test.com/late.js")
+	for i := 0; len(find("Still").Online) == 0; i++ {
+		if i > 100 {
+			t.Fatal("the report was lost")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := find("Still").Online; len(n) != 1 || n[0].Kind != "files" || !slices.Equal(n[0].Hosts, []string{"cdn.test.com"}) {
+		t.Fatalf("%v", n)
+	}
+	m.Close()
+	m2, err := Open(filepath.Join(home, "data"), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m2.Close()
+	if n := m2.Page(still.ID).Online; len(n) != 1 {
+		t.Fatalf("after reopening: %v", n)
+	}
+}

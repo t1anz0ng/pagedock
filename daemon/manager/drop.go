@@ -235,11 +235,18 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 		if seen {
 			a.Result = "updated"
 		}
-		m.mu.RLock()
+		m.mu.Lock()
 		if p := m.lib.Page(id); p != nil {
 			a.Source = p.Source
 		}
-		m.mu.RUnlock()
+		if !seen {
+			if now := time.Now().UTC(); now.Sub(m.batch.Time) > importGap {
+				m.batch = Import{Time: now, PageIDs: []string{id}}
+			} else {
+				m.batch.Time, m.batch.PageIDs = now, append(m.batch.PageIDs, id)
+			}
+		}
+		m.mu.Unlock()
 		m.note(a)
 	}
 	return ids, problems, again
@@ -306,6 +313,8 @@ type notifyPage struct {
 	Link    string `json:"link"`
 	Version int    `json:"version"`
 	File    string `json:"file"`
+	// Online says what the page still needs the internet for.
+	Online []library.Need `json:"online"`
 }
 
 // notify handles a call from an agent: read the drop folder now and report the pages' addresses.
@@ -332,7 +341,7 @@ func (m *Manager) notify(path string) any {
 			if !slices.Contains(ids, p.ID) {
 				m.note(Activity{Kind: "agent", Source: p.Source, Detail: p.DropPath, Result: "unchanged", PageID: p.ID})
 			}
-			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath)})
+			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath), Online: p.Online})
 		}
 	}
 	return map[string]any{"ok": len(problems) == 0, "pages": pages, "problems": problems}

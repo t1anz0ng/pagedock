@@ -45,6 +45,12 @@ type Folder struct {
 	Slug       string `json:"slug"`
 }
 
+// Need is one reason why a page isn't fully offline.
+type Need struct {
+	Kind  string   `json:"kind"`  // "files", "data", "embed", or "claude" for parts that only work on claude.ai
+	Hosts []string `json:"hosts"` // the sites involved, when they are known
+}
+
 type Version struct {
 	Number    int       `json:"number"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -56,6 +62,8 @@ type Version struct {
 	Source    string    `json:"source"`
 	// Externals are addresses the page still loads from the internet.
 	Externals []string `json:"externals"`
+	// Loads is what browsers reported that the page asked the internet for while it ran.
+	Loads []Need `json:"loads,omitempty"`
 }
 
 type Page struct {

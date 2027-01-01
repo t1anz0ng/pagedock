@@ -39,7 +39,9 @@ type Manager struct {
 	mu       sync.RWMutex
 	lib      library.Library
 	hostErr  string
-	text     map[string]string // page id to searchable text
+	text     map[string]string         // page id to searchable text
+	needs    map[string][]library.Need // page id to what its code uses from the internet
+	batch    Import
 	requests []host.Request
 	activity []Activity
 	started  time.Time // when hosting last started; zero while it isn't running
@@ -73,7 +75,18 @@ type PageView struct {
 	Link    string `json:"link"`
 	Root    string `json:"root"`
 	Missing bool   `json:"missing"`
+	// Online lists why the page isn't fully offline. It is empty when nothing was found.
+	Online []library.Need `json:"online"`
 }
+
+// Import is a group of pages that arrived through the drop folder around the same time.
+type Import struct {
+	Time    time.Time `json:"time"` // when the last one arrived
+	PageIDs []string  `json:"pageIds"`
+}
+
+// importGap is how long the drop folder stays quiet between two imports.
+const importGap = 5 * time.Minute
 
 type State struct {
 	Settings   library.Settings   `json:"settings"`
@@ -86,13 +99,14 @@ type State struct {
 	Categories []library.Category `json:"categories"`
 	Folders    []library.Folder   `json:"folders"`
 	Pages      []PageView         `json:"pages"`
+	Import     *Import            `json:"import"`
 }
 
 func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -115,9 +129,9 @@ func Open(dir, home string) (*Manager, error) {
 	m.clean()
 	for i := range m.lib.Pages {
 		p := &m.lib.Pages[i]
-		m.text[p.ID] = m.readText(p)
+		m.text[p.ID], m.needs[p.ID] = m.readText(p), ingest.Needs(m.root(p))
 	}
-	host.SetHooks(host.Hooks{OnRequest: m.record, Index: m.index, Notify: m.notify})
+	host.SetHooks(host.Hooks{OnRequest: m.record, Index: m.index, Notify: m.notify, Loads: m.sawLoad})
 	m.apply()
 	if err := m.writeConfig(); err != nil {
 		return nil, err
@@ -321,6 +335,10 @@ func (m *Manager) State() State {
 		at := m.started
 		s.StartedAt = &at
 	}
+	if len(m.batch.PageIDs) > 0 {
+		b := Import{Time: m.batch.Time, PageIDs: slices.Clone(m.batch.PageIDs)}
+		s.Import = &b
+	}
 	ip := ""
 	if l.Settings.LAN {
 		if ip = lanIP(); ip != "" {
@@ -332,6 +350,7 @@ func (m *Manager) State() State {
 		v := PageView{Page: *p, Path: l.PagePath(p), Root: m.root(p), Link: s.BaseURL + "/p/" + p.ID}
 		_, err := os.Stat(filepath.Join(v.Root, p.CurrentVersion().Entry))
 		v.Missing = err != nil
+		v.Online = m.online(p)
 		v.URL = "http://localhost:" + strconv.Itoa(p.Port) + "/"
 		if ip != "" {
 			v.LANURL = "http://" + ip + ":" + strconv.Itoa(p.Port) + "/"
@@ -537,10 +556,76 @@ func (m *Manager) prune(p *library.Page, keep int) {
 }
 
 func (m *Manager) setText(p *library.Page) {
-	t := m.readText(p)
+	t, n := m.readText(p), ingest.Needs(m.root(p))
 	m.mu.Lock()
-	m.text[p.ID] = t
+	m.text[p.ID], m.needs[p.ID] = t, n
 	m.mu.Unlock()
+}
+
+// online combines the files that couldn't be saved, what the code shows and what browsers reported.
+func (m *Manager) online(p *library.Page) []library.Need {
+	v := p.CurrentVersion()
+	out := library.MergeNeeds(m.needs[p.ID], v.Loads)
+	for _, u := range v.Externals {
+		out = ingest.AddNeed(out, "files", u)
+	}
+	return out
+}
+
+// maxLoadHosts keeps a page from filling the library with made-up reports.
+const maxLoadHosts = 30
+
+// sawLoad remembers that a page asked the internet for something while it ran.
+func (m *Manager) sawLoad(id, address, use string) {
+	kind := "files"
+	switch {
+	case strings.HasPrefix(use, "connect-"):
+		kind = "data"
+	case strings.HasPrefix(use, "frame-"), strings.HasPrefix(use, "child-"), strings.HasPrefix(use, "object-"):
+		kind = "embed"
+	}
+	seen := ingest.AddNeed(nil, kind, address)
+	if len(seen) == 0 {
+		return
+	}
+	known := func(l *library.Library) (*library.Version, bool) {
+		p := l.Page(id)
+		if p == nil {
+			return nil, true
+		}
+		for i := range p.Versions {
+			if v := &p.Versions[i]; v.Number == p.Current {
+				for _, n := range v.Loads {
+					if n.Kind == kind && (slices.Contains(n.Hosts, seen[0].Hosts[0]) || len(n.Hosts) >= maxLoadHosts) {
+						return v, true
+					}
+				}
+				return v, false
+			}
+		}
+		return nil, true
+	}
+	m.mu.RLock()
+	_, done := known(&m.lib)
+	m.mu.RUnlock()
+	if done {
+		return
+	}
+	// The report came through the server, which a change may be waiting to reload, so it isn't held up here.
+	go func() {
+		m.write.Lock()
+		defer m.write.Unlock()
+		m.mu.Lock()
+		v, done := known(&m.lib)
+		if !done {
+			v.Loads = library.MergeNeeds(v.Loads, seen)
+			m.dirty = true
+		}
+		m.mu.Unlock()
+		if !done {
+			m.publish(Event{Type: "changed"})
+		}
+	}()
 }
 
 func (m *Manager) offline(ctx context.Context, dir string, info ingest.Info) (ingest.Info, error) {
@@ -575,7 +660,8 @@ func (m *Manager) MakeOffline(ctx context.Context, id string) error {
 		}
 		for i := range lp.Versions {
 			if v := &lp.Versions[i]; v.Number == p.Current {
-				v.Externals, v.Files, v.Bytes = info.Externals, info.Files, info.Bytes
+				v.Externals, v.Files, v.Bytes, v.Loads = info.Externals, info.Files, info.Bytes, nil
+				m.setText(lp)
 			}
 		}
 		return nil
@@ -753,6 +839,8 @@ func (m *Manager) Delete(fn func(*library.Library) ([]string, error)) error {
 		}
 		m.mu.Lock()
 		delete(m.text, id)
+		delete(m.needs, id)
+		m.batch.PageIDs = slices.DeleteFunc(m.batch.PageIDs, func(b string) bool { return b == id })
 		m.mu.Unlock()
 	}
 	return err

@@ -13,6 +13,29 @@ struct LibraryState: Decodable {
     var categories: [Category]
     var folders: [Folder]
     var pages: [Page]
+    var `import`: PageImport?
+}
+
+/// Pages that arrived through the drop folder around the same time.
+struct PageImport: Decodable, Equatable {
+    var time: Date
+    var pageIds: [String]
+}
+
+/// One reason why a page isn't fully offline.
+struct Need: Decodable, Hashable {
+    var kind: String
+    var hosts: [String]
+
+    var text: String {
+        let sites = hosts.prefix(3).joined(separator: ", ") + (hosts.count > 3 ? " and \(hosts.count - 3) more" : "")
+        return switch kind {
+        case "data": "live data from \(sites)"
+        case "embed": "content shown from \(sites)"
+        case "claude": "parts that only work on claude.ai"
+        default: "files from \(sites)"
+        }
+    }
 }
 
 struct HostSettings: Decodable, Equatable {
@@ -53,9 +76,12 @@ struct Page: Decodable, Identifiable, Hashable {
     var createdAt, updatedAt: Date
     var lastOpenedAt: Date?
     var path, url, lanUrl, link, root: String
+    var online: [Need]
 
     var version: PageVersion? { versions.first { $0.number == current } }
     var externals: [String] { version?.externals ?? [] }
+    /// Why the page isn't fully offline, or nil when nothing was found.
+    var needsInternet: String? { online.isEmpty ? nil : "Needs internet: " + online.map(\.text).joined(separator: "; ") }
     var isLinked: Bool { !linkPath.isEmpty }
 }
 
@@ -109,7 +135,7 @@ struct SkillInfo: Decodable {
 
 /// Where the person is in the sidebar. The raw value is saved so the app reopens in the same place.
 enum Place: Hashable {
-    case all, inbox, recent, favorites, activity
+    case all, inbox, recent, favorites, online, activity
     case category(String), folder(String), source(String)
 
     init(saved: String) {
@@ -118,6 +144,7 @@ enum Place: Hashable {
         case ("inbox", _): self = .inbox
         case ("recent", _): self = .recent
         case ("favorites", _): self = .favorites
+        case ("online", _): self = .online
         case ("activity", _): self = .activity
         case ("category", let id): self = .category(id)
         case ("folder", let id): self = .folder(id)
@@ -132,6 +159,7 @@ enum Place: Hashable {
         case .inbox: "inbox"
         case .recent: "recent"
         case .favorites: "favorites"
+        case .online: "online"
         case .activity: "activity"
         case .category(let id): "category:" + id
         case .folder(let id): "folder:" + id

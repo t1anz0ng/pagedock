@@ -138,6 +138,7 @@ final class Store {
         switch place {
         case .category(let id) where category(id) == nil: place = .all
         case .folder(let id) where folder(id) == nil: place = .all
+        case .online where s.pages.allSatisfy(\.online.isEmpty): place = .all
         case .source(let id) where !s.pages.contains(where: { $0.source == id }): place = .all
         default: break
         }
@@ -340,6 +341,7 @@ final class Store {
             return Array(all.filter { lastOpened($0) != nil }.sorted { lastOpened($0)! > lastOpened($1)! }.prefix(30))
         case .inbox: return all.filter { $0.categoryId.isEmpty }
         case .favorites: return all.filter(\.favorite)
+        case .online: return all.filter { !$0.online.isEmpty }
         case .category(let id): return all.filter { $0.categoryId == id }
         case .source(let id): return all.filter { $0.source == id }
         case .folder(let id):

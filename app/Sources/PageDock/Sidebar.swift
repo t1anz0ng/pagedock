@@ -30,6 +30,8 @@ struct Sidebar: View {
                     row(.inbox, "Inbox", "tray", count: store.pages(in: .inbox).count)
                     row(.recent, "Recent", "clock", count: store.pages(in: .recent).count)
                     row(.favorites, "Favorites", "star", count: store.pages(in: .favorites).count)
+                    let online = store.pages(in: .online).count
+                    if online > 0 { row(.online, "Needs internet", "wifi", count: online) }
                     row(.activity, "Activity", "waveform.path.ecg")
 
                     HStack {

@@ -46,6 +46,8 @@ type Hooks struct {
 	Index     func(path string) *Listing
 	// Notify re-reads the drop folder and returns what to tell the caller.
 	Notify func(path string) any
+	// Loads says that a page asked the internet for something. use is the CSP directive it falls under.
+	Loads func(page, address, use string)
 }
 
 var hooks atomic.Pointer[Hooks]
@@ -62,6 +64,7 @@ func init() {
 	caddy.RegisterModule(Notify{})
 	caddy.RegisterModule(Activity{})
 	caddy.RegisterModule(Index{})
+	caddy.RegisterModule(Loads{})
 }
 
 // Activity reports each request that passes through it.
@@ -137,6 +140,42 @@ func (Notify) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Hand
 	return json.NewEncoder(w).Encode(h.Notify(body.Path))
 }
 
+// loadsPath is where browsers report what a page asks the internet for.
+const loadsPath = "/_pagedock/loads"
+
+// loadsPolicy blocks nothing. It makes browsers report each address that isn't on this computer.
+const loadsPolicy = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; report-uri " + loadsPath
+
+// Loads receives those reports. A page could send false ones, but only about itself.
+type Loads struct {
+	Page string `json:"page"`
+}
+
+func (Loads) CaddyModule() caddy.ModuleInfo {
+	return caddy.ModuleInfo{ID: "http.handlers.pagedock_loads", New: func() caddy.Module { return new(Loads) }}
+}
+
+func (l Loads) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Handler) error {
+	var body struct {
+		Report struct {
+			Blocked   string `json:"blocked-uri"`
+			Directive string `json:"violated-directive"`
+			Effective string `json:"effective-directive"`
+		} `json:"csp-report"`
+	}
+	if r.Method == http.MethodPost && json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body) == nil {
+		use := body.Report.Effective
+		if use == "" {
+			use, _, _ = strings.Cut(body.Report.Directive, " ")
+		}
+		if h := hooks.Load(); h != nil && h.Loads != nil {
+			h.Loads(l.Page, body.Report.Blocked, use)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 // Index lists the library, so it can be browsed from a phone.
 type Index struct{}
 
@@ -175,4 +214,5 @@ var (
 	_ caddyhttp.MiddlewareHandler = (*Activity)(nil)
 	_ caddyhttp.MiddlewareHandler = (*Index)(nil)
 	_ caddyhttp.MiddlewareHandler = (*Notify)(nil)
+	_ caddyhttp.MiddlewareHandler = (*Loads)(nil)
 )

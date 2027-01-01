@@ -23,9 +23,8 @@ Bring my existing AI-made pages into PageDock, the page library on this Mac: fil
    - Move the finished copy to `<dropDir>/<Category>/<Folder>/<page-name>.html`, or for a page with its own files to `<dropDir>/<Category>/<Folder>/<page-name>/index.html`. Never replace something that is already there. Pick another name instead.
    - Remove `.staging` when you are done.
 
-6. Run `curl -sS -m 300 -X POST "<notifyUrl>"`. The answer lists each page with its link, and anything that went wrong under `problems`.
+6. Run `curl -sS -m 300 -X POST "<notifyUrl>"`. The answer lists each page with its link, what it still needs the internet for under `online`, and anything that went wrong under `problems`.
 
 7. Tell me how many pages came in, what you skipped and why, and what needs my attention:
-   - Artifacts that use connectors, ask Claude, or keep data on claude.ai. In their code, look for `window.claude`. Those parts don't work outside claude.ai.
-   - Pages that load data from the web while they run. Those need internet.
+   - How many pages work fully offline, and which don't and why, from `online`: `files` couldn't be saved, `data` is loaded from the web while the page runs, `embed` is another site shown inside the page, and `claude` means parts that use connectors, ask Claude or keep data on claude.ai, which don't work anywhere else.
    - Artifacts you couldn't read, such as all of them if you had no tools in step 3. I can download those from claude.ai, or from ChatGPT and other services, into `dropDir`.

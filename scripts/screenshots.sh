@@ -44,7 +44,7 @@ touch -t "$(date -v-4d +%Y%m%d1110)" "$home/PageDock/Games/tiles.html"
 
 ui() { osascript -e "tell application \"System Events\" to $1"; }
 
-windows="library quick-open activity dark" # pictures of the window alone, for the README
+windows="library quick-open activity dark import online" # pictures of the window alone
 
 shot() { # name, arguments for the app
   local name=$1; shift
@@ -99,3 +99,20 @@ osascript -e 'tell application "System Events" to tell appearance preferences to
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
 shot form -lastPlace inbox
 shot typing -lastPlace inbox -lastPage "$(id form)"
+
+# Asks the internet for a file in a way that only shows when the page runs.
+cat > "$home/PageDock/Games/globe.html" <<'PY'
+<!doctype html><meta charset="utf-8"><title>Live globe</title><style>body{margin:0;background:#12324f;color:#fff;font:40px -apple-system;padding:60px}</style>Live globe
+<script>const s = document.createElement("script"); s.src = ["https:", "", "late.example.com", "globe.js"].join("/"); document.head.append(s)</script>
+PY
+page "Travel/weather.html" "Trip weather" "Forecast for the week" claude "trip" "#1d6a8a" "#8fd3ea" waves
+echo '<script>const API = "https://api.example.com/v1"; fetch(`${API}/forecast`).catch(() => {})</script>' >> "$home/PageDock/Travel/weather.html"
+page "Travel/packing.html" "Packing list" "Four days, one bag" claude "trip" "#3f6b57" "#f0c987" cards
+shot import -lastPlace all
+python3 - "$home/data/library.json" <<'PY' # the preview's web view must have reported the globe's request
+import json, sys
+page = next(p for p in json.load(open(sys.argv[1]))["pages"] if p["slug"] == "live-globe")
+print("live globe:", page["versions"][-1].get("loads"))
+PY
+shot online -lastPlace online -lastPage "$(id weather)"
+for n in import online; do sips -s format jpeg -Z 1400 "$out/$n.png" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n"; base64 -b 4000 -i "/tmp/$n.jpg" | sed "s/^/B64 /"; done # temporary

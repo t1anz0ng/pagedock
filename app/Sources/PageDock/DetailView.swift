@@ -124,7 +124,7 @@ private struct PreviewPanel: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if !page.externals.isEmpty && !page.isLinked && !store.reading { OfflineNotice(page: page) }
+            if !page.online.isEmpty && !store.reading { OfflineNotice(page: page) }
             if waiting {
                 Notice(symbol: "arrow.triangle.2.circlepath", color: .accent, text: "A new version is ready. Your typing was left alone.") {
                     Button("Show it") { reload += 1 }.buttonStyle(Pill())
@@ -191,23 +191,25 @@ private struct OfflineNotice: View {
     @State private var working = false
 
     var body: some View {
-        let hosts = Array(Set(page.externals.compactMap { URL(string: $0.hasPrefix("//") ? "https:" + $0 : $0)?.host() })).sorted()
-        Notice(symbol: "wifi.exclamationmark", color: .bad,
-               text: "Needs internet for \(hosts.prefix(3).joined(separator: ", "))\(hosts.count > 3 ? " and \(hosts.count - 3) more" : "")") {
-            if working { ProgressView().controlSize(.small) }
-            Button("Save for offline") {
-                working = true
-                Task {
-                    let ok = await store.change("POST", "pages/\(page.id)/offline")
-                    working = false
-                    if ok, let left = store.page(page.id)?.externals, !left.isEmpty {
-                        store.message = "\(left.count == 1 ? "One file" : "\(left.count) files") couldn't be saved, so this page still needs internet for:\n\n" + left.prefix(5).joined(separator: "\n")
-                    }
+        Notice(symbol: "wifi", color: .bad, text: page.needsInternet ?? "") {
+            if !page.externals.isEmpty && !page.isLinked { save }
+        }
+        .help(([page.needsInternet ?? ""] + page.externals).joined(separator: "\n"))
+    }
+
+    @ViewBuilder private var save: some View {
+        if working { ProgressView().controlSize(.small) }
+        Button("Save for offline") {
+            working = true
+            Task {
+                let ok = await store.change("POST", "pages/\(page.id)/offline")
+                working = false
+                if ok, let left = store.page(page.id)?.externals, !left.isEmpty {
+                    store.message = "\(left.count == 1 ? "One file" : "\(left.count) files") couldn't be saved, so this page still needs internet for:\n\n" + left.prefix(5).joined(separator: "\n")
                 }
             }
-            .buttonStyle(Pill()).disabled(working)
         }
-        .help(page.externals.joined(separator: "\n"))
+        .buttonStyle(Pill()).disabled(working)
     }
 }
 
@@ -345,6 +347,9 @@ private struct InfoPanel: View {
                     .buttonStyle(.plain).foregroundStyle(Color.accent).lineLimit(1).truncationMode(.middle).help("Show in Finder")
                 }
                 row("Size") { Text((page.version?.bytes ?? 0).formatted(.byteCount(style: .file))) }
+                row("Offline") {
+                    Text(page.needsInternet ?? "Works without internet").lineLimit(1).truncationMode(.tail).help(page.needsInternet ?? "")
+                }
                 row("Local link") {
                     Text(verbatim: page.link).foregroundStyle(Color.accent).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                         .help("This link keeps working when the page moves or is renamed.")
