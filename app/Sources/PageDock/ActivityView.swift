@@ -34,7 +34,7 @@ struct ActivityView: View {
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 Tile(symbol: "waveform.path.ecg", color: .pink, size: 24)
-                Text("Activity").font(.system(size: 21, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text("Activity").font(.system(size: text(21), weight: .bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Toggle("Errors only", isOn: $errorsOnly).toggleStyle(.checkbox)
             }
@@ -45,7 +45,7 @@ struct ActivityView: View {
                 stat("Errors", errors.formatted(), alert: errors > 0)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Requests per minute, last 30 minutes").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("Requests per minute, last 30 minutes").font(.system(size: text(12))).foregroundStyle(.secondary)
                 chart(minutes)
             }
             Divider()
@@ -56,20 +56,20 @@ struct ActivityView: View {
                 table(Array(rows))
             }
         }
-        .padding(18)
+        .padding(ui(18))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func stat(_ title: String, _ value: String, alert: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Text(title).font(.system(size: 12)).foregroundStyle(.secondary)
-                if alert { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(.red) }
+                Text(title).font(.system(size: text(12))).foregroundStyle(.secondary)
+                if alert { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: text(10))).foregroundStyle(.red) }
             }
-            Text(value).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(.system(size: text(22), weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(ui(12))
         .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -84,7 +84,7 @@ struct ActivityView: View {
                 RuleMark(x: .value("Time", m.id, unit: .minute)).foregroundStyle(.clear)
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         Text("\(pick.count) at \(pick.id.formatted(date: .omitted, time: .shortened))")
-                            .font(.system(size: 11)).padding(.horizontal, 8).padding(.vertical, 4)
+                            .font(.system(size: text(11))).padding(.horizontal, ui(8)).padding(.vertical, ui(4))
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
                     }
             }
@@ -98,7 +98,7 @@ struct ActivityView: View {
             }
         }
         .chartXAxis { AxisMarks(values: .stride(by: .minute, count: 10)) { _ in AxisValueLabel(format: .dateTime.hour().minute()) } }
-        .frame(height: 110)
+        .frame(height: ui(110))
     }
 
     private func table(_ rows: [RequestRecord]) -> some View {
@@ -107,7 +107,7 @@ struct ActivityView: View {
             TableColumn("Status") { r in
                 HStack(spacing: 5) {
                     Image(systemName: r.status >= 400 ? "xmark.circle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(r.status >= 400 ? .red : .green).font(.system(size: 10))
+                        .foregroundStyle(r.status >= 400 ? .red : .green).font(.system(size: text(10)))
                     Text(String(r.status)).monospacedDigit()
                 }
             }

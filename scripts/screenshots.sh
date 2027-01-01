@@ -47,6 +47,8 @@ id() { python3 -c "import json;print(next(p['id'] for p in json.load(open('$home
 
 shot first-run -setupSeen NO
 shot page -lastPlace all -lastPage "$(id sales)"
+shot standard -displaySize standard -lastPlace all -lastPage "$(id sales)"
+shot large -displaySize large -lastPlace all -lastPage "$(id sales)"
 shot inbox -lastPlace inbox -lastPage "$(id untitled)"
 shot activity -lastPlace activity
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"

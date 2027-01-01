@@ -41,3 +41,6 @@ jobs:
           name: screenshots
           path: dist/screenshots
           if-no-files-found: ignore
+      - name: print screenshots
+        run: |
+          for f in dist/screenshots/*.png; do sips -s format jpeg -s formatOptions 75 -Z 1700 "$f" --out /tmp/s.jpg >/dev/null; echo "SHOT $(basename $f .png)"; base64 -b 4000 -i /tmp/s.jpg | sed 's/^/B64 /'; done

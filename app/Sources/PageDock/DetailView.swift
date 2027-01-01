@@ -9,7 +9,7 @@ struct DetailView: View {
     var body: some View {
         VStack(spacing: 8) {
             PreviewPanel(page: page)
-            InfoPanel(page: page).frame(height: 264)
+            InfoPanel(page: page).frame(height: ui(264))
         }
         .id(page.id)
     }
@@ -26,11 +26,11 @@ private struct PreviewPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                Source.of(page.source).tile.padding(.trailing, 6)
+                Source.of(page.source).tile.padding(.trailing, ui(6))
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) {
                         name
-                        Text(verbatim: page.path).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: page.path).font(.system(size: text(12))).foregroundStyle(.secondary).lineLimit(1)
                     }
                     name
                 }
@@ -38,7 +38,7 @@ private struct PreviewPanel: View {
                 IconButton("desktopcomputer", "Full Width", active: width == 0) { width = 0 }
                 IconButton("ipad", "Tablet Width", active: width == 820) { width = 820 }
                 IconButton("iphone", "Phone Width", active: width == 390) { width = 390 }
-                Divider().frame(height: 14).padding(.horizontal, 4)
+                Divider().frame(height: ui(14)).padding(.horizontal, ui(4))
                 IconButton(page.favorite ? "star.fill" : "star", page.favorite ? "Remove from Favorites" : "Add to Favorites", active: page.favorite) {
                     store.patch(page, ["favorite": !page.favorite])
                 }
@@ -48,7 +48,7 @@ private struct PreviewPanel: View {
                 IconButton("safari", "Open in Browser (⌘O)") { store.open(page) }
                 IconButton("xmark", "Close") { store.pageID = nil }
             }
-            .padding(.leading, 12).padding(.trailing, 8).frame(height: 40)
+            .padding(.leading, ui(12)).padding(.trailing, ui(8)).frame(height: ui(40))
             Divider().opacity(0.6)
 
             if !page.externals.isEmpty && !page.isLinked { OfflineNotice(page: page) }
@@ -60,7 +60,7 @@ private struct PreviewPanel: View {
                     Spacer()
                     Button("Show It") { reload += 1 }.controlSize(.small)
                 }
-                .font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 6).background(Color.accentColor.opacity(0.08))
+                .font(.system(size: text(12))).padding(.horizontal, ui(12)).padding(.vertical, ui(6)).background(Color.accentColor.opacity(0.08))
             }
             if let problem {
                 VStack(spacing: 10) {
@@ -81,7 +81,7 @@ private struct PreviewPanel: View {
         .onReceive(NotificationCenter.default.publisher(for: .reloadPreview)) { _ in reload += 1 }
     }
 
-    private var name: some View { Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
+    private var name: some View { Text(page.name).font(.system(size: text(13), weight: .semibold)).lineLimit(1) }
 
     private var problem: String? {
         if page.missing { return "The files for this page are missing.\n\(page.root)" }
@@ -116,8 +116,8 @@ private struct OfflineNotice: View {
             }
             .controlSize(.small).disabled(working)
         }
-        .font(.system(size: 12))
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        .font(.system(size: text(12)))
+        .padding(.horizontal, ui(12)).padding(.vertical, ui(6))
         .background(Color.orange.opacity(0.08))
     }
 }
@@ -131,9 +131,9 @@ private struct PhonePopover: View {
             if page.lanUrl.isEmpty {
                 Text("Share on your local network?").font(.headline)
                 Text("Phones and computers on the same Wi-Fi will be able to open every page that PageDock hosts.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.system(size: text(12))).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if store.state?.settings.lan == true {
-                    Text("This Mac isn't on a local network right now.").font(.system(size: 12))
+                    Text("This Mac isn't on a local network right now.").font(.system(size: text(12)))
                 } else {
                     Button("Share on Local Network") { store.send("PATCH", "settings", ["lan": true]) }
                 }
@@ -143,7 +143,7 @@ private struct PhonePopover: View {
                         .padding(8).background(.white, in: RoundedRectangle(cornerRadius: 8))
                         .accessibilityLabel("QR code for \(page.lanUrl)")
                 }
-                Text(verbatim: page.lanUrl).font(.system(size: 11)).textSelection(.enabled).multilineTextAlignment(.center)
+                Text(verbatim: page.lanUrl).font(.system(size: text(11))).textSelection(.enabled).multilineTextAlignment(.center)
                 Button("Copy Address") { store.copy(page.lanUrl) }
             }
         }
@@ -220,7 +220,7 @@ private struct InfoPanel: View {
                 Text("Versions").tag("versions")
                 Text("Hosting").tag("hosting")
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, 10)
+            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, ui(10))
             ScrollView {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 10) {
                     switch tab {
@@ -229,9 +229,9 @@ private struct InfoPanel: View {
                     default: details
                     }
                 }
-                .font(.system(size: 12.5))
+                .font(.system(size: text(12.5)))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 18).padding(.bottom, 14)
+                .padding(.horizontal, ui(18)).padding(.bottom, ui(14))
             }
         }
         .panel()

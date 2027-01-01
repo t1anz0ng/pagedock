@@ -38,10 +38,13 @@ struct MainView: View {
     var body: some View {
         @Bindable var store = store
         HStack(spacing: 0) {
-            if !sidebarHidden { Sidebar().frame(width: 224) }
+            if !sidebarHidden { Sidebar().frame(width: ui(224)) }
             content.padding(.vertical, 8).padding(.trailing, 8).padding(.leading, sidebarHidden ? 8 : 0)
                 .padding(.top, sidebarHidden ? 24 : 0)
         }
+        .font(.system(size: text(13)))
+        .controlSize(Display.shared.size.controls)
+        .animation(Motion.layout, value: Display.shared.size)
         .ignoresSafeArea()
         .background(Color.canvas.ignoresSafeArea())
         .overlay {
@@ -73,7 +76,7 @@ struct MainView: View {
     @ViewBuilder private var content: some View {
         if let failure = store.failure {
             VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 28)).foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle").font(.system(size: text(28))).foregroundStyle(.orange)
                 Text(failure).multilineTextAlignment(.center).textSelection(.enabled)
                 Button("Start Again") { Task { await store.start() } }
             }
@@ -85,7 +88,7 @@ struct MainView: View {
         } else {
             HStack(spacing: 8) {
                 if let page = store.pageID.flatMap(store.page) {
-                    LibraryView().frame(width: 340)
+                    LibraryView().frame(width: ui(340))
                     DetailView(page: page)
                 } else {
                     LibraryView()
@@ -118,6 +121,7 @@ struct PageCommands: Commands {
         CommandGroup(replacing: .sidebar) {
             Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { withAnimation(Motion.layout) { sidebarHidden.toggle() } }
                 .keyboardShortcut("s", modifiers: [.command, .control])
+            DisplaySizePicker()
             Divider()
             Button("All Pages") { store.place = .all }.keyboardShortcut("1")
             Button("Inbox") { store.place = .inbox }.keyboardShortcut("2")

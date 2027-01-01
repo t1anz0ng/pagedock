@@ -28,18 +28,18 @@ struct Palette: View {
                         .onKeyPress(.upArrow) { index = max(index - 1, 0); return .handled }
                         .onExitCommand(perform: close)
                 }
-                .font(.system(size: 17)).padding(.horizontal, 16).frame(height: 50)
+                .font(.system(size: text(17))).padding(.horizontal, ui(16)).frame(height: ui(50))
                 if !items.isEmpty {
                     Divider()
                     VStack(spacing: 1) {
                         ForEach(Array(items.prefix(10).enumerated()), id: \.element.id) { i, item in
                             HStack(spacing: 10) {
                                 item.tile
-                                Text(item.title).font(.system(size: 13, weight: .medium)).lineLimit(1).layoutPriority(1)
-                                Text(item.detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                                Text(item.title).font(.system(size: text(13), weight: .medium)).lineLimit(1).layoutPriority(1)
+                                Text(item.detail).font(.system(size: text(12))).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer()
                             }
-                            .padding(.horizontal, 10).frame(height: 34)
+                            .padding(.horizontal, ui(10)).frame(height: ui(34))
                             .background(i == index ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                             .contentShape(Rectangle())
                             .onHover { if $0 { index = i } }
@@ -47,17 +47,17 @@ struct Palette: View {
                             .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
                         }
                     }
-                    .padding(6)
+                    .padding(ui(6))
                 } else if !text.isEmpty {
                     Divider()
-                    Text("Nothing found").foregroundStyle(.secondary).padding(16)
+                    Text("Nothing found").foregroundStyle(.secondary).padding(ui(16))
                 }
             }
-            .frame(width: 580)
+            .frame(width: ui(580))
             .background(Color.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.primary.opacity(0.1)))
             .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
-            .padding(.top, 110)
+            .padding(.top, ui(110))
         }
         .ignoresSafeArea()
         .onAppear { focused = true }
