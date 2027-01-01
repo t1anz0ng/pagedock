@@ -45,14 +45,15 @@ extension Color {
     static var popup: Animation { ease(0.16) }
     static var notice: Animation { ease(0.18) }
     static var arrive: Animation { ease(0.22) }
-    static var layout: Animation { ease(0.24) }
+    static var layout: Animation { ease(layoutSeconds) }
 
-    private static func ease(_ seconds: Double) -> Animation {
-        .timingCurve(0.2, 0.8, 0.2, 1, duration: reduced ? 0.09 : seconds)
-    }
+    static let layoutSeconds = 0.24
+    static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.2, y: 0.8), endControlPoint: UnitPoint(x: 0.2, y: 1))
 
-    /// Columns that change their width. With Reduce Motion they are at the new width at once.
-    static var columns: Animation? { reduced ? nil : layout }
+    private static func ease(_ seconds: Double) -> Animation { .timingCurve(curve, duration: reduced ? 0.09 : seconds) }
+
+    /// The sidebar's words and icons while `Columns` moves its edge. With Reduce Motion all of it changes at once.
+    static var columns: Animation? { reduced ? nil : ease(0.16) }
 
     static var leave: Animation { .linear(duration: reduced ? 0.09 : 0.14) }
 

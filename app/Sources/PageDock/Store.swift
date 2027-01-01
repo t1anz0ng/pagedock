@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 final class Store {
     static let shared = Store()
 
-    private(set) var state: LibraryState?
+    private(set) var state: LibraryState? { didSet { lists = [:] } }
     private(set) var requests: [RequestRecord] = []
     private(set) var activity: [ActivityRecord] = []
     private(set) var failure: String? { // the server could not start, or stopped
@@ -42,7 +42,8 @@ final class Store {
 
     private let plane = ControlPlane()
     private var api: API?
-    private var opened = UserDefaults.standard.dictionary(forKey: "opened") as? [String: Double] ?? [:]
+    private var opened = UserDefaults.standard.dictionary(forKey: "opened") as? [String: Double] ?? [:] { didSet { lists = [:] } }
+    @ObservationIgnored private var lists: [Place: [Page]] = [:]
     private let badgesSince: Double = {
         if UserDefaults.standard.object(forKey: "badgesSince") == nil {
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "badgesSince")
@@ -422,8 +423,17 @@ final class Store {
         state?.folders.filter { $0.categoryId == category && $0.parentId == parent } ?? []
     }
 
+    /// The pages in a place, newest first. Views ask for the same lists again and again, so they are kept until something changes.
     func pages(in place: Place) -> [Page] {
-        let all = (state?.pages ?? []).sorted { $0.updatedAt > $1.updatedAt }
+        _ = (state, opened) // so that a view that gets a kept list still hears of changes
+        if let kept = lists[place] { return kept }
+        let pages = list(place)
+        lists[place] = pages
+        return pages
+    }
+
+    private func list(_ place: Place) -> [Page] {
+        let all = place == .all ? (state?.pages ?? []).sorted { $0.updatedAt > $1.updatedAt } : pages(in: .all)
         switch place {
         case .all: return all
         case .recent:

@@ -64,14 +64,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct MainView: View {
     @Environment(Store.self) private var store
-    @AppStorage("sidebarHidden") private var sidebarHidden = false
 
     var body: some View {
         @Bindable var store = store
         HStack(spacing: 0) {
             let settings = store.showsSettings
             if !store.reading || settings {
-                Sidebar().frame(width: Sidebar.width(narrow: sidebarHidden)).clipped().transition(Motion.fromLeft)
+                Sidebar().modifier(ColumnWidth(column: .sidebar)).transition(Motion.fromLeft)
             }
             // The library stays below Settings, so that it is as it was when Settings closes.
             content.opacity(settings ? 0 : 1).disabled(settings).allowsHitTesting(!settings)
@@ -83,18 +82,17 @@ struct MainView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { Columns.shared.window = $0 }
         .overlay(alignment: .leading) {
             let settings = store.showsSettings
-            if !sidebarHidden && (!store.reading || settings) { ColumnEdge(column: .sidebar, strip: false) }
-            if !store.reading && !settings && store.failure == nil && open { ColumnEdge(column: .library, strip: sidebarHidden) }
+            if !store.reading || settings { ColumnEdge(column: .sidebar) }
+            if !store.reading && !settings && store.failure == nil && open { ColumnEdge(column: .library) }
         }
         .font(.system(size: ui(13, 14)))
         .controlSize(Display.shared.size.controls)
         .tint(.accent)
         .animation(Motion.popup, value: Display.shared.size)
-        .animation(Motion.columns, value: sidebarHidden)
         .ignoresSafeArea()
         // Clicks don't reach what is behind the palette. A notice stays above it, so the palette isn't modal.
         .accessibilityElement(children: store.findOpen || store.filing != nil ? .ignore : .contain).accessibilityHidden(store.findOpen || store.filing != nil)
-        .background(WindowButtons(barHeight: ui(52, 64), tight: sidebarHidden && (!store.reading || store.showsSettings)))
+        .background(TitleBar(sidebar: !store.reading || store.showsSettings))
         .overlay {
             if store.findOpen { QuickFind() }
             if let page = store.filing { PlacePicker(page: page) }
@@ -143,9 +141,8 @@ struct MainView: View {
             EmptyLibrary()
         } else {
             HStack(spacing: 0) {
-                let width = Columns.shared.width(.library, strip: sidebarHidden)
                 if !store.reading {
-                    LibraryView().frame(minWidth: open ? width : 0, maxWidth: open ? width : .infinity).transition(Motion.fromLeft)
+                    LibraryView().modifier(ColumnWidth(column: .library, fills: !open)).transition(Motion.fromLeft)
                 }
                 // Without an open page the list has the whole width.
                 if let page = store.pageID.flatMap(store.page) {
@@ -162,6 +159,12 @@ struct MainView: View {
     private func message(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 12, content: content).padding(40).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)
     }
+}
+
+private struct TitleBar: View {
+    @AppStorage("sidebarHidden") private var narrow = false
+    var sidebar: Bool // on screen
+    var body: some View { WindowButtons(barHeight: ui(52, 64), tight: narrow && sidebar) }
 }
 
 /// Centres the window's close, minimise and zoom buttons in the taller title bar.
@@ -217,9 +220,16 @@ struct WindowButtons: NSViewRepresentable {
     }
 }
 
+/// By itself, so that it doesn't build the whole menu bar again while the sidebar moves.
+private struct SidebarCommand: View {
+    @AppStorage("sidebarHidden") private var hidden = false
+    var body: some View {
+        Button(hidden ? "Expand Sidebar" : "Collapse Sidebar") { hidden.toggle() }.keyboardShortcut("s", modifiers: [.command, .control])
+    }
+}
+
 struct PageCommands: Commands {
     var store: Store
-    @AppStorage("sidebarHidden") private var sidebarHidden = false
     /// The page on screen. Settings covers it, and then no command may change it.
     private var page: Page? { store.settings ? nil : store.pageID.flatMap(store.page) }
 
@@ -242,8 +252,7 @@ struct PageCommands: Commands {
             Button("Find Pages…") { store.findOpen = true }.keyboardShortcut("f")
         }
         CommandGroup(replacing: .sidebar) {
-            Button(sidebarHidden ? "Expand Sidebar" : "Collapse Sidebar") { sidebarHidden.toggle() }
-                .keyboardShortcut("s", modifiers: [.command, .control])
+            SidebarCommand()
             DisplaySizePicker()
             Divider()
             Button("All Pages") { store.go(.all) }.keyboardShortcut("1")

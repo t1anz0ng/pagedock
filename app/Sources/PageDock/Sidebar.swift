@@ -6,9 +6,6 @@ struct Sidebar: View {
     @AppStorage("closedCategories") private var closed = ""
     @AppStorage("sidebarHidden") private var narrow = false
 
-    /// The strip is only as wide as the window's buttons above the icons, which move together for it.
-    static func width(narrow: Bool) -> CGFloat { narrow ? Columns.strip : Columns.shared.width(.sidebar, strip: false) }
-
     private var closedIDs: Set<String> { Set(closed.split(separator: ",").map(String.init)) }
 
     var body: some View {
@@ -34,6 +31,7 @@ struct Sidebar: View {
                     Spacer()
                 }
                 .padding(.horizontal, ui(18, 21)).padding(.top, ui(4, 8)).padding(.bottom, ui(12, 18))
+                .modifier(WholeSidebar())
             }
 
             ScrollView {
@@ -61,7 +59,7 @@ struct Sidebar: View {
                             ForEach(tree(category.id), id: \.folder.id) { item in folderRow(item.folder, depth: item.depth) }
                         }
                     }
-                    if narrow { AddMenu().frame(maxWidth: .infinity) }
+                    if narrow { AddMenu().frame(width: ui(40, 44)) }
 
                     let sources = sourceCounts
                     if !sources.isEmpty {
@@ -72,9 +70,12 @@ struct Sidebar: View {
                         }
                     }
                 }
-                .padding(.horizontal, ui(10, 13))
+                .padding(.horizontal, narrow ? ui(12, 10) : ui(10, 13))
                 .padding(.bottom, 12)
+                .modifier(WholeSidebar())
                 .animation(Motion.popup, value: closed)
+                // The words and icons. Columns moves the edge, and the list around them has to follow that and not this.
+                .animation(Motion.columns, value: narrow)
             }
             .scrollIndicators(.never)
 
@@ -91,7 +92,7 @@ struct Sidebar: View {
     }
 
     private var divider: some View {
-        Color.line.frame(width: 24, height: 1).frame(maxWidth: .infinity).padding(.vertical, ui(6, 8)).accessibilityHidden(true)
+        Color.line.frame(width: 24, height: 1).frame(width: ui(40, 44)).padding(.vertical, ui(6, 8)).accessibilityHidden(true)
     }
 
     private func caption(_ text: String) -> some View {
@@ -215,27 +216,26 @@ private struct SidebarRow<Icon: View>: View {
     var body: some View {
         let editable = !narrow && store.name(of: place) != nil
         let selected = (store.place == place || holdsPlace) && !store.settings
-        let full = Sidebar.width(narrow: false) - 2 * ui(10, 13)
-        HStack(spacing: ui(8, 11)) {
-            icon.frame(width: ui(16, 18)).accessibilityHidden(true)
-            // The words stay in place and only fade, so that the icon is never apart from them on the way.
-            Group {
-                Text(title).font(.system(size: depth > 0 ? ui(12, 13) : ui(13, 14), weight: selected ? .semibold : .medium)).lineLimit(1)
-                Spacer(minLength: 4)
-                if count > 0 {
-                    Text("\(count)").font(.system(size: ui(11, 12), weight: selected ? .semibold : .regular)).monospacedDigit()
-                        .foregroundStyle(selected ? Color.accent : .dim)
-                        .opacity(editable && (hover || editing) ? 0 : 1) // the edit button takes its place
+        Cut(outer: narrow ? ui(40, 44) : nil) {
+            HStack(spacing: ui(8, 11)) {
+                icon.frame(width: ui(16, 18)).accessibilityHidden(true)
+                // The words stay in place and only fade, so that the icon is never apart from them on the way.
+                HStack(spacing: 0) {
+                    Text(title).font(.system(size: depth > 0 ? ui(12, 13) : ui(13, 14), weight: selected ? .semibold : .medium)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    if count > 0 {
+                        Text("\(count)").font(.system(size: ui(11, 12), weight: selected ? .semibold : .regular)).monospacedDigit()
+                            .foregroundStyle(selected ? Color.accent : .dim)
+                            .opacity(editable && (hover || editing) ? 0 : 1) // the edit button takes its place
+                    }
                 }
+                .opacity(narrow ? 0 : 1)
             }
-            .opacity(narrow ? 0 : 1)
+            .foregroundStyle(selected ? Color.accent : .ink)
+            .padding(.leading, narrow ? 12 : depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
+            .padding(.trailing, ui(10, 12))
+            .frame(height: depth > 0 ? ui(27, 32) : ui(30, 37))
         }
-        .foregroundStyle(selected ? Color.accent : .ink)
-        .padding(.leading, narrow ? 12 : depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
-        .padding(.trailing, ui(10, 12))
-        .frame(width: full, height: depth > 0 ? ui(27, 32) : ui(30, 37))
-        .frame(width: narrow ? ui(40, 44) : full, alignment: .leading)
-        .clipped()
         .background { SidebarHighlight(selected: selected, hover: hover, targeted: targeted) }
         .contentShape(Rectangle())
         .onTapGesture { store.go(place) }
@@ -243,7 +243,6 @@ private struct SidebarRow<Icon: View>: View {
             Dropped.handle(items, on: place, store: store)
         } isTargeted: { targeted = $0 }
         .tip(!narrow ? "" : count > 0 ? "\(title) · \(count)" : title, beside: true, now: targeted)
-        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(count == 0 ? "" : count == 1 ? "1 page" : "\(count) pages")

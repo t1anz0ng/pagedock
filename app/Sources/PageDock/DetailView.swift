@@ -9,6 +9,8 @@ struct DetailView: View {
     @AppStorage("detailTab") private var tab = "preview"
     @AppStorage("previewWidth") private var width = 0
     @State private var showQR = false
+    @State private var barStep = 0 // how far the bar is shortened
+    @State private var deviceNames = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,12 +35,11 @@ struct DetailView: View {
     private var showsInfo: Bool { tab == "info" && !store.reading }
 
     private var bar: some View {
-        ViewThatFits(in: .horizontal) {
-            bar(narrow: false)
-            bar(narrow: true)
-            bar(narrow: true, symbols: true)
-        }
-        .padding(.horizontal, ui(17, 22)).frame(height: ui(52, 64))
+        let widths = [Natural.width("bar") { bar(narrow: false).environment(store) }, Natural.width("narrow bar") { bar(narrow: true).environment(store) }]
+        return bar(narrow: barStep > 0, symbols: barStep > 1)
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .onGeometryChange(for: Int.self) { space in widths.firstIndex { $0 <= space.size.width } ?? 2 } action: { barStep = $0 }
+            .padding(.horizontal, ui(17, 22)).frame(height: ui(52, 64))
     }
 
     private func bar(narrow: Bool, symbols: Bool = false) -> some View {
@@ -101,7 +102,8 @@ struct DetailView: View {
     }
 
     private var heading: some View {
-        HStack(spacing: 12) {
+        let names = Natural.width("devices") { devices(iconsOnly: false) }
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(page.name).font(.system(size: ui(20, 24), weight: .semibold)).tracking(-0.4).lineLimit(1).accessibilityAddTraits(.isHeader)
                 HStack(spacing: 5) {
@@ -113,19 +115,31 @@ struct DetailView: View {
             }
             Spacer(minLength: 8)
             if !showsInfo {
-                ViewThatFits(in: .horizontal) {
-                    devices(iconsOnly: false)
-                    devices(iconsOnly: true)
-                }
-                .fixedSize(horizontal: false, vertical: true)
+                devices(iconsOnly: !deviceNames).fixedSize()
             }
         }
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= names + 220 } action: { deviceNames = $0 }
         .padding(.horizontal, ui(21, 28)).padding(.bottom, 6).frame(height: ui(72, 90))
     }
 
     private func devices(iconsOnly: Bool) -> some View {
         Segments(label: "Preview width", id: "preview-width", value: $width,
                  options: [(0, "Desktop", "desktopcomputer"), (768, "Tablet", "ipad"), (390, "Phone", "iphone")], iconsOnly: iconsOnly)
+    }
+}
+
+/// How wide a view wants to be, measured once for each interface size. `ViewThatFits` lays every candidate out again at each
+/// step of a resize, which halves the frame rate.
+@MainActor private enum Natural {
+    private static var widths: [String: CGFloat] = [:]
+
+    static func width(_ name: String, @ViewBuilder _ view: () -> some View) -> CGFloat {
+        let size = Display.shared.size, key = "\(name) \(size.rawValue)"
+        if let width = widths[key] { return width }
+        let width = NSHostingView(rootView: view().fixedSize().controlSize(size.controls).font(.system(size: ui(13, 14)))).fittingSize.width.rounded(.up)
+        widths[key] = width
+        return width
     }
 }
 

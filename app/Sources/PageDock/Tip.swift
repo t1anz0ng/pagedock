@@ -13,18 +13,21 @@ extension View {
 private struct Tip: ViewModifier {
     var title, about: String
     var beside, now: Bool
-    @State private var anchor = TipAnchor()
+    @State private var anchor: TipAnchor? // only while the pointer is there, because views of AppKit slow every layout down
 
     func body(content: Content) -> some View {
         content
-            .background { Holder(anchor: anchor) }
+            .background { if let anchor { Holder(anchor: anchor) } }
             .onHover(perform: rest)
             .onChange(of: now) { rest(now) }
+            .onChange(of: title) { if title.isEmpty { rest(false) } }
             .accessibilityHint(about)
     }
 
     private func rest(_ inside: Bool) {
-        if inside && !title.isEmpty { TipPanel.shared.rest(on: anchor, title, about, beside: beside) } else { TipPanel.shared.leave(anchor) }
+        if let anchor { TipPanel.shared.leave(anchor) }
+        anchor = inside && !title.isEmpty ? TipAnchor() : nil
+        if let anchor { TipPanel.shared.rest(on: anchor, title, about, beside: beside) }
     }
 
     private struct Holder: NSViewRepresentable {
