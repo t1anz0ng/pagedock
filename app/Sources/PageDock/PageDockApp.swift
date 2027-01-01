@@ -83,7 +83,9 @@ struct MainView: View {
         } else if store.place == .activity {
             ActivityView().transition(.opacity)
         } else if store.state?.pages.isEmpty == true {
-            EmptyLibrary()
+            EmptyLibrary().overlay(alignment: .topLeading) {
+                if sidebarHidden { ShowSidebarButton().padding(.leading, WindowButtons.width).frame(height: ui(52, 64)) }
+            }
         } else {
             HStack(spacing: 0) {
                 if !store.reading { LibraryView().frame(width: ui(296, 344)).transition(Motion.fromLeft) }

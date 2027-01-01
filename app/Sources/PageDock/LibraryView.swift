@@ -51,7 +51,7 @@ struct LibraryView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if sidebarHidden {
-                    IconButton("sidebar.left", "Show Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { sidebarHidden = false } }
+                    ShowSidebarButton()
                 }
                 SearchButton()
             }

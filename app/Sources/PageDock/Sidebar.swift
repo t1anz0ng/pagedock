@@ -220,6 +220,13 @@ private struct SidebarRow<Icon: View>: View {
     }
 }
 
+struct ShowSidebarButton: View {
+    @AppStorage("sidebarHidden") private var hidden = false
+    var body: some View {
+        IconButton("sidebar.left", "Show Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { hidden = false } }
+    }
+}
+
 struct AddMenu: View {
     @Environment(Store.self) private var store
     var body: some View {

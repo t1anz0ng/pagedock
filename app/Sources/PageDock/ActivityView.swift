@@ -31,7 +31,7 @@ struct ActivityView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if sidebarHidden {
-                    IconButton("sidebar.left", "Show Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { sidebarHidden = false } }
+                    ShowSidebarButton()
                 }
                 Button { store.place = .all } label: { Label("Library", systemImage: "chevron.left") }.buttonStyle(Pill())
                 Spacer()
