@@ -85,6 +85,7 @@ shot() { # name, arguments for the app
     case $name in notch-expanded | notch-opened | notch-escape | notch-error-opened) ui 'click at {800, 54}'; sleep 1 ;; esac
     [ "$name" = notch-opened ] && ui 'click at {880, 117}' && sleep 2
     [ "$name" = notch-escape ] && ui 'key code 53' ;;
+  narrow) osascript -e 'tell application "System Events" to tell process "PageDock" to set size of window 1 to {980, 600}'; sleep 1 ;;
   settings-general)
     ui 'keystroke "," using command down'; sleep 2
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 1 of toolbar 1 of window 1' || true; sleep 1 ;;
@@ -115,6 +116,7 @@ id() { python3 -c "import json;print(next(p['id'] for p in json.load(open('$home
 shot first-run -setupSeen NO
 shot library -lastPlace all -lastPage "$(id sales)"
 shot comfortable -displaySize comfortable -lastPlace all -lastPage "$(id sales)"
+shot narrow -displaySize comfortable -lastPlace all -lastPage "$(id sales)"
 shot info -detailTab info -groupBy category -lastPlace all -lastPage "$(id sales)"
 shot inbox -lastPlace inbox -lastPage "$(id untitled)"
 shot quick-open -lastPlace all -lastPage "$(id sales)"
@@ -150,7 +152,7 @@ shot online -lastPlace online -lastPage "$(id weather)"
 python3 - "$home/Library/Application Support/Claude/Cache.noindex/Cache_Data" <<'PY'
 import gzip, hashlib, os, struct, sys, zlib
 os.makedirs(sys.argv[1])
-pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Photo wall</title><img src="a.png">']
+pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Spring launch campaign · Photo wall</title><img src="a.png">']
 for i, page in enumerate(pages):
     key = f"1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-00000000000{i}.frame.claudeusercontent.com/_f/{1797840000 - i * 90000}-a/index.html".encode()
     body, head = gzip.compress(page.encode()), b"HTTP/1.1 200\0content-encoding:gzip\0"
