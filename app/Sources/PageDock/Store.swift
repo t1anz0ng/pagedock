@@ -367,7 +367,7 @@ final class Store {
     func pages(in place: Place) -> [Page] {
         let all = (state?.pages ?? []).sorted { $0.updatedAt > $1.updatedAt }
         switch place {
-        case .all, .activity: return all
+        case .all: return all
         case .recent:
             return Array(all.filter { lastOpened($0) != nil }.sorted { lastOpened($0)! > lastOpened($1)! }.prefix(30))
         case .inbox: return all.filter { $0.categoryId.isEmpty }

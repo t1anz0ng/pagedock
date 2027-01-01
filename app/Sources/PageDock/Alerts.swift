@@ -151,7 +151,6 @@ final class Alerts {
             guard store.failure == nil else { return }
             // The server's popover hangs on a row of the sidebar.
             store.reading = false
-            if store.place == .activity { store.place = .all }
             UserDefaults.standard.set(false, forKey: "sidebarHidden")
             Task {
                 try? await Task.sleep(for: .milliseconds(wasOpen ? 300 : 700))

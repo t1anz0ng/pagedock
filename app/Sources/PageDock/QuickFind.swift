@@ -167,7 +167,7 @@ struct QuickFind: View {
 
     private func item(_ p: Page, _ section: String, _ snippet: String) -> PaletteItem {
         PaletteItem(id: p.id, section: section, title: p.name, detail: snippet.isEmpty ? store.location(of: p) : snippet, icon: .page(p)) {
-            if !store.pages(in: store.place).contains(p) || store.place == .activity { store.place = .all }
+            if !store.pages(in: store.place).contains(p) { store.place = .all }
             store.pageID = p.id
         }
     }

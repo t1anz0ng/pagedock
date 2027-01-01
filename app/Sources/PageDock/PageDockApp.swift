@@ -97,8 +97,6 @@ struct MainView: View {
             }
         } else if store.state == nil {
             message { ProgressView() }
-        } else if store.place == .activity {
-            ActivityView().transition(.opacity)
         } else if store.state?.pages.isEmpty == true {
             EmptyLibrary().overlay(alignment: .topLeading) {
                 if sidebarHidden { ShowSidebarButton().padding(.leading, WindowButtons.width).frame(height: ui(52, 64)) }
@@ -187,7 +185,8 @@ struct PageCommands: Commands {
             Button("Inbox") { store.place = .inbox }.keyboardShortcut("2")
             Button("Recent") { store.place = .recent }.keyboardShortcut("3")
             Button("Favorites") { store.place = .favorites }.keyboardShortcut("4")
-            Button("Activity") { store.place = .activity }.keyboardShortcut("5")
+            Divider()
+            ActivityButton(title: "Activity").keyboardShortcut("5")
         }
         CommandMenu("Page") {
             Group {

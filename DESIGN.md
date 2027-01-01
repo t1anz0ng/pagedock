@@ -64,6 +64,7 @@ Use the system UI font (SF Pro Text, PingFang SC for Chinese, then system fallba
 | Server label / row state / popover state | 12 / 11 / 14 | 12 / 12 / 14 |
 | Connection row / import result / result detail | 12 / 12 / 11 | 13 / 13 / 11 |
 | Notice / menu page title / menu detail | 13 / 12 / 11 | 13 / 12 / 11 |
+| Activity value / metric label / status / event text | 20 / 12 / 12 / 12 | 24 / 13 / 13 / 13 |
 | Notch collapsed / expanded title | 12 / 12 | 13 / 15 |
 
 Use one persisted `displaySize` setting for Settings › General › Interface size and View. Map Compact to small native controls and Comfortable to regular. Apply immediately in every window. Keep selection, focused input, device, active tab and scroll anchor.
@@ -93,7 +94,7 @@ Use one persisted `displaySize` setting for Settings › General › Interface s
 | Main / small icon | 16 / 14 | 18 / 16 |
 | Segment height / horizontal inset / track padding | 23 / 10 / 2 | 28 / 11 / 3 |
 | Switch / knob diameter | 33 × 19 / 15 | 38 × 22 / 18 |
-| Settings width / horizontal / vertical padding | 510 / 20 / 18 | 510 / 20 / 18 |
+| General and AI Tools width / horizontal / vertical padding | 510 / 20 / 18 | 510 / 20 / 18 |
 | General row minimum / group horizontal inset | 36 / 14 | 42 / 14 |
 | First launch width / padding / collapsed height | 470 / 16 / ≈225 | 470 / 16 / ≈243 |
 | Connection row height / inset / gap | 39 / 10 / 9 | 42 / 10 / 9 |
@@ -103,7 +104,14 @@ Use one persisted `displaySize` setting for Settings › General › Interface s
 | Results maximum, closed groups / open group | 210 / 180 | 230 / 197 |
 | Info grid horizontal / vertical inset / gutter | 26 / 24 / 32 | 26 / 24 / 32 |
 | Info minimum row / version row / notes field | 30 / 57 / 58 | 32 / 57 / 58 |
-| Activity event / notice padding horizontal, vertical | 43 / 14, 9 | 43 / 14, 9 |
+| Activity window / horizontal / vertical padding | 620 × 504 / 20 / 18 | 620 × 550 / 20 / 18 |
+| Activity section gap / server line height | 12 / 32 | 12 / 32 |
+| Metric group horizontal / vertical padding / column gap | 14 / 12 / 16 | 14 / 12 / 16 |
+| Sparkline width (approximate) × height | 126 × 32 | 126 × 32 |
+| Event heading row / event row / visible list height | 30 / 40 / 160 | 30 / 46 / 184 |
+| Event horizontal inset / column gap / group radius | 14 / 8 / 11 | 14 / 8 / 11 |
+| Time / Type / Source / Details / Result width | 76 / 72 / 100 / flexible / 76 | 76 / 72 / 100 / flexible / 76 |
+| Notice padding horizontal, vertical | 14, 9 | 14, 9 |
 | Toast padding horizontal / vertical / gap | 14 / 11 / 13 | 17 / 14 / 13 |
 | Notch collapsed / expanded header height | 44 / 56 | 50 / 64 |
 | Expanded notch width / horizontal inset | 352 / 16 | 352 / 16 |
@@ -117,7 +125,7 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 
 | Component | Variants, states and use |
 |---|---|
-| SidebarItem | Library destination, smart list, activity or tool. Leading icon, title and optional trailing count. Selected uses the sidebar tint and semibold label. |
+| SidebarItem | Library destination, smart list or tool. Leading icon, title and optional trailing count. Selected uses the sidebar tint and semibold label. |
 | FolderItem | Parent or child. Disclosure rotates on expansion. Add 14 pt per deeper level. A valid drop target gets a blue outline separate from selection. |
 | PageRow | Unique thumbnail, title, badge, folder and time, optional trailing star. Selected uses the page selection fill. Preserve the title when metadata must shorten. |
 | Badge | New, Updated, Incomplete, Missing, Off, Current or In PageDock. Fit text with 5 horizontal and 2 vertical padding. Use warning for missing content, success for current or imported. |
@@ -148,9 +156,9 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 
 ## Library and navigation
 
-Use a resizable unified window. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. When the sidebar is hidden, reserve their width in the collection toolbar. Preserve the sidebar preference across launches. Let the middle and detail panes scroll independently.
+Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 600. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. When the sidebar is hidden, reserve their width in the collection toolbar. Preserve the sidebar preference across launches. Let the middle and detail panes scroll independently.
 
-**Sidebar.** Place the app identity above All pages, Inbox, Recent, Favorites and Activity. Show Needs internet when applicable. Show Categories with an add button, collapsible nested folders, then **Made with** with one row per identified AI tool. Counts follow the current library, including descendants for parent categories. Hide zero counts. Pin Server and Settings to the bottom and scroll the destinations if necessary. Show the current selection even when keyboard focus is in the preview.
+**Sidebar.** Place the app identity above All pages, Inbox, Recent and Favorites. Show Needs internet when applicable. Show Categories with an add button, collapsible nested folders, then **Made with** with one row per identified AI tool. Counts follow the current library, including descendants for parent categories. Hide zero counts. Pin Server and Settings to the bottom and scroll the destinations if necessary. Show the current selection even when keyboard focus is in the preview.
 
 **Collection.** Put Search pages with ⌘K above the destination title, count and Group pages menu. Default to Date with newest first and Today, Yesterday or a localized date as headers. Category groups by location. Persist this choice. A row shows its own thumbnail and meaningful secondary context without repeating the group header. Single click selects, double click reads. Preserve selection by identity through updates. If a move removes the selected page, select an adjacent page or clear the detail.
 
@@ -207,7 +215,7 @@ Hosting includes Host this page, Single-page app and List folder contents. Expla
 
 ## Settings and connection
 
-Settings is a single window with General and AI Tools. Keep the active pane visible. Scroll long content without hiding navigation. First launch uses the same connection component under **Connect your AI tools**, with Done in the lower trailing corner.
+Use one Settings window with three centered tabs in order, General, AI Tools and Activity. Open General on first use and remember the selected tab for the session. Keep Close at the upper right. Keep the tabs visible as content changes. General can scroll below the tabs. First launch uses the same connection component under **Connect your AI tools**, with Done in the lower trailing corner.
 
 | General group | Controls |
 |---|---|
@@ -249,9 +257,21 @@ Reserve space for the checkbox, chevron, count and status before measuring the t
 Claude app… again, Cancel or Escape collapses the region. Stop further scanning or queued imports and retain completed work. Return focus to Claude app…. Before copying begins Done may dismiss the sheet and stop scanning. During copying prevent accidental dismissal. Completion stays visible in place until acknowledged. Settings uses its own close control instead of Done.
 
 
-## Local service, network and activity
+### Activity
 
-Keep the library available when the main window closes. Explicit Quit PageDock ends the session. The service hosts local pages through Caddy. Use the stable local link returned by the service, including its current port. The server can forward to a separate origin for each page. Never substitute a guessed URL.
+Widen Settings to 620 pt for Activity so the four labels fit in one row and recent events keep five aligned columns at both sizes. Return to 510 pt on General or AI Tools. Keep the window within the visible screen, allowing for the menu bar, Dock and safe areas. Reduce the event viewport first on short screens. Only event rows scroll. Keep tabs, status, metrics, filter and column headings fixed.
+
+Use the Settings header alone. Close or Escape returns focus to the opener. Preserve the library destination, selected page, sidebar visibility, reading mode and scroll position. Opening Activity from the menu bar works with the library closed.
+
+Show the server dot and text state, This Mac or Local network, address and port, then uptime. Replace uptime with Start when stopped, or a cause and recovery action on failure. For a port conflict use the same checked port suggestion as the server popover. Keep previous measurements and events visible during an outage and after recovery.
+
+Place **Last hour** opposite “Watching {folder}”. Shorten long paths in the middle and expose the full path on demand. In one rounded group show Agent notifications (#327DEE), File events (#21A382), Requests (#8E70CE) and Avg. response (#758AA5). Give each an equal column, a tabular value and a sparkline on the same time axis. Show latency in ms. Append + to a count limited by retained samples. With no samples show zero counts, a dash for unknown latency and flat baselines.
+
+Place **Recent events** opposite All, Agent, File, Request and Server. Initially select All. Filtering changes only the rows. Preserve the active filter and each filter’s scroll position across tab changes. Show newest first and keep the visible event anchored when new rows arrive during review. Align times and right-align results. Keep HTTP codes and failure text visible. Shorten details before results and expose the full text on demand. Keep headings over “No events yet” for an empty log or “No matching events” for an empty filter.
+
+## Local service and network
+
+Keep the library available when the main window closes. Explicit Quit PageDock ends the session. The local server hosts pages. Use the stable local link returned by the service, including its current port. The server can forward to a separate origin for each page. Never substitute a guessed URL.
 
 | Server state | Sidebar and popover | Preview |
 |---|---|---|
@@ -260,7 +280,7 @@ Keep the library available when the main window closes. Explicit Quit PageDock e
 | Failed | Orange dot, Failed, address, Retry, cause and fix | “Server failed to start” |
 | Control plane unavailable | “PageDock server stopped” and “The local service is not responding.” Offer Cancel or Start again. | Keep library metadata if available. Avoid repeated alerts. |
 
-Anchor the popover above Server. Keep uptime, request traffic and watcher details in Activity. On conflict show “Port {port} is in use.” and “Use port {availablePort}” only after checking availability. Otherwise offer Use another port. Refresh displayed addresses and QR codes after a change. In stopped and failed previews show “Start the server to preview pages. Your files are still on this Mac.” with Show server.
+Anchor the popover above Server. End every server popover with Show activity. Dismiss the popover and open Settings › Activity with the current filter. Keep the address selectable and available to open or copy. On conflict show “Port {port} is in use.” and “Use port {availablePort}” only after checking availability. Otherwise offer Use another port. Refresh displayed addresses and QR codes after a change. In stopped and failed previews show “Start the server to preview pages. Your files are still on this Mac.” with Show server.
 
 ### Open on phone
 
@@ -276,9 +296,7 @@ Use a 395-wide panel with the page title, close control and one of these states.
 
 Encode the LAN URL of this page only. Never encode localhost, a file path or a stale address. Keep a usable address if QR rendering fails. Do not enable sharing just by opening this panel.
 
-### Activity and menu bar
-
-Activity keeps navigation and replaces the other panes with a single dashboard. Put Library and Server in its toolbar. Summarize Last hour, Caddy, This Mac or Local network, address, watched folder and uptime. Show four labeled values with sparklines in order: Agent notifications (#327DEE), File events (#21A382), Requests (#8E70CE) and Avg. response (#758AA5). Display latency in ms. Under Recent events, filter by All, Agent, File, Request or Server. Newest rows come first. Preserve scroll and the active filter. Show zero for empty counts, a dash for unknown latency and an empty table with headings when no records match. Retain failures and HTTP status codes as text.
+### Menu bar
 
 The menu bar icon opens a compact popover. Mark a failure with a dot, not a running badge. Include PageDock, Settings, Server, Recent, up to three page rows with independent Copy Link actions, Open library and Quick open. Opening a row uses the browser. Copying keeps the popover usable. An empty list says “No pages yet”. Retain access to clipboard creation and Quit PageDock when the library window is closed.
 
@@ -302,7 +320,7 @@ Use SwiftUI content in a nonactivating AppKit panel. Calculate the housing from 
 | Compact notch | App icon, “New page · {title}” or “{n} new pages” and disclosure. Click expands without opening the document. |
 | Expanded single | 59 × 43 thumbnail, title, tool, folder and relative time. Copy link copies only the URL and closes. Open page enters reading. |
 | Expanded batch | Count and titles. Show pages reveals the latest in All pages. Omit the single-page copy action. |
-| Failure | Toast shows “Server failed to start”, reason and View. Notch shows a warning, “Server error · Port in use” or the actual cause, and a chevron. Reveal the main window and sidebar, leave reading or Activity if necessary, then open Server. |
+| Failure | Toast shows “Server failed to start”, reason and Show activity. Notch shows a warning, “Server error · Port in use” or the actual cause, and a chevron. Either action dismisses the alert and opens Settings › Activity with Server selected and the newest event visible. Keep the cause and fix above the log. |
 
 Include Close on toasts and expanded alerts. Start a four-second timer for an unexpanded notice. Pause on hover or keyboard focus and restart on exit. Expanded alerts persist until action, Close, Escape or outside click. Announce a new notice once. Make every transient action available through persistent navigation too.
 
@@ -314,7 +332,7 @@ Lead with the action or problem. Give one practical next step. Use an ellipsis c
 
 | Shortcut | Scope and action |
 |---|---|
-| ⌘1 / ⌘2 / ⌘3 / ⌘4 / ⌘5 | All Pages / Inbox / Recent / Favorites / Activity |
+| ⌘1 / ⌘2 / ⌘3 / ⌘4 | All Pages / Inbox / Recent / Favorites |
 | ⌃⌘S | Hide Sidebar or Show Sidebar |
 | ⌘K / ⌘F | Quick Open / Find Pages… |
 | ⌘N / ⇧⌘V | Add Files… / New Page from Clipboard |
@@ -340,7 +358,7 @@ Use the ease-out curve cubic-bezier(0.2, 0.8, 0.2, 1) unless specified. Animate 
 |---|---|---:|---|---|
 | Select page, destination or Preview / Info | Fade in content | 140 ms | Ease-out | 90 ms fade |
 | Open quick open, settings, menu or server | Rise 8 pt from 98% with opacity | 160 ms | Ease-out | 90 ms fade |
-| Size, device or Activity | Reflow, then fade in | 160 ms | Ease-out | 90 ms fade |
+| Size, device or Settings tab | Reflow, then fade in | 160 ms | Ease-out | 90 ms fade |
 | Expand Import | Reveal downward from zero height, parent top fixed | 200 ms | Ease-out | 90 ms fade |
 | Collapse Import | Clip height to zero and fade | 160 ms | CSS ease-out (0, 0, 0.58, 1) | 90 ms fade |
 | Enter / exit reading | Paper from 95.5% and 18 pt offset on entry, 102.5% on exit. Sidebar travels 12 pt. | 240 ms | Ease-out | 90 ms fade |
@@ -356,20 +374,23 @@ Use the ease-out curve cubic-bezier(0.2, 0.8, 0.2, 1) unless specified. Animate 
 
 ## Implementation alignment
 
+The app keeps these on purpose, also where the text above differs:
+
+- ⌘5 opens Settings › Activity.
+- Activity has an Errors filter after Server.
+- A server failure alert opens the server popover, which has the fix in it. The popover ends with Show activity.
+
 The design values above govern custom chrome. Preserve native macOS window behavior and system control metrics where indicated. The table identifies actionable differences with the SwiftUI implementation.
 
 | Area | SwiftUI behavior or value | Decision |
 |---|---|---|
-| Window | Default 1280 × 820, minimum 980 × 600 | Keep the app values. The 1352 × 810 composition is a layout example. At minimum width hide the sidebar on request, compress toolbar labels and scroll overflowing content. |
-| Navigation and page rows | Comfortable parent / child 37 / 32, icon gap 11, thumbnail gap 14. Child text 12 / 13. | App should use 32 / 28, 9 and 10 in Comfortable, and the body sizes for child rows. Keep deeper indentation. |
-| Materials | Sidebar #EAF2FF or #242C3D at 78% | App should use the sidebar tints above as the no-blur visual baseline. Preserve native vibrancy and accessibility behavior. |
-| Controls | Comfortable segment horizontal padding 12, server label 11 / 12, service panel padding 16 throughout | App should use 11, 12 / 12 and 14 vertical with 16 horizontal. |
-| First launch and AI Tools | Sheet 470 / 530, padding 16 / 20, rows 39 / 47 with an extra example action. Settings width 510. | App should share the three rows, 470-wide sheet, 16 inset and 39 / 42 rows. Keep Settings at 510. |
-| Claude import | Separate 430 / 480 panel, list capped at 280, flat items and a count with spinner | App should use inline expansion, grouped designs, the capped scroll area, progress track, retry and local summary. Expose stable design and board IDs from the data source. |
-| Preview | Wand visible in reading only. Notice height 38 / 42. Info inset 24 / 32 and rows 39 / 47. | App should include the wand beside Copy Link in Preview and show copied feedback. Use content-height notices and the denser two-column Info metrics. |
-| Quick open and Move to… | Shared picker with 40 / 48 footer, 18 / 22 input inset and 12 / 14 gap | App should use the 48 footer, 22 inset and 14 gap for quick open. Use the narrower destination picker for filing. Replace the app’s “Nothing found for …” with the recovery guidance above. |
-| Phone sharing | 250-wide popover, padding 16, 170 code with 8 inset and Copy address | App should use the larger panel, 190 QR field and separated network-off control. |
-| Service | Use another port asks for the next available port | Keep the safe app behavior. Show a numbered action only if the service can supply the candidate before confirmation. Keep address opening and copying. |
-| Menu bar | Width 300, padding 10, four Latest rows at 49, direct server action, clipboard and quit commands | Adopt the wider Recent layout and three rows. Keep native clipboard and quit commands. Route server changes through the status popover. |
-| Alerts | Expanded width 320 / 350 and title 13 / 15. Routing, coalescing and timeout are implemented. | Use 352 where the safe area permits, with the design title sizes. Keep the app’s safe-area calculation, failure precedence and fallback. |
-
+| Navigation and page rows | Comfortable parent / child 37 / 32, icon gap 11, thumbnail gap 14. Child text 12 / 13. | Use 32 / 28, 9 and 10 in Comfortable and body sizes for children. |
+| Materials | Sidebar #EAF2FF or #242C3D at 78% | Use the sidebar tints above with native vibrancy and accessibility behavior. |
+| Controls and server | Comfortable segment horizontal padding 12, Server label 11 / 12, popover state 13 and padding 16 throughout. Use another port requests the next available port. | Use 11, 12 / 12, 14 and 16 horizontal by 14 vertical. Add Show activity. Keep Use another port unless availability is known. |
+| First launch and AI Tools | Sheet 470 / 530, padding 16 / 20, rows 39 / 47 and a fourth Try it row. | Use three rows at 39 / 42, a 470-wide sheet and 16 inset. |
+| Claude import | Separate 430 / 480 sheet with flat items, list capped at 280 and progress counts with spinner. | Expand inline with grouped designs, capped results, progress track, retry and local summary. Use stable design and board IDs. |
+| Preview and Info | Copy for Agent writes to the clipboard without a dedicated confirmation. Notice height 38 / 42. Info inset 24 / 32 and rows 39 / 47. | Confirm successful copies. Use content-height notices and the two-column Info metrics. |
+| Quick open and Move to… | Shared picker with 40 / 48 footer, 18 / 22 input inset, 12 / 14 gap and 340 / 390 results cap. | Use 48, 22, 14 and 382 for quick open. Use the 410-wide filing picker and the no-match guidance above. |
+| Phone sharing | 250-wide popover, padding 16, 170 code with 8 inset and Copy address. | Use the 395-wide panel, 190 QR field and separated network-off control. |
+| Menu bar | Width 300, padding 10, four Latest rows at 49 and direct server action. | Use the wider Recent layout with three rows. Route server changes through the status popover. |
+| Alerts | Expanded width 320 / 350 and title 13 / 15. Server failures reveal the library sidebar and open the server popover. | Use 352 where the safe area permits and the specified title sizes. Open the Server filter in Settings › Activity directly. |

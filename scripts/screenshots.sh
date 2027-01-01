@@ -51,7 +51,8 @@ shot() { # name, arguments for the app
   open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" --env PAGEDOCK_NOTCH="${notch:-}" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
   sleep "${wait:-7}"
   case $name in
-  activity)
+  activity*)
+    ui 'keystroke "5" using command down'; sleep 2
     for i in 1 2 3 4; do
       for p in $(curl -s http://localhost:8080/work/reports/ | grep -o '/work/reports/[a-z-]*/' | sort -u); do
         curl -sL "http://localhost:8080$p" >/dev/null
@@ -103,6 +104,9 @@ shot() { # name, arguments for the app
   settings*)
     ui 'keystroke "," using command down'; sleep 2
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1 ;;
+  server-activity) # from the server's popover to Activity
+    osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' -e 'delay 2' -e 'tell application "System Events" to click at {x + 34, y + h - 105}'
+    sleep 1 ;;
   setup-import*)
     if [ "$name" = setup-import ]; then press 290 145; sleep 2; screencapture -x "$out/claude-code.png"; ui 'key code 36'; sleep 3; open dist/PageDock.app; sleep 1; fi
     if [[ $name = *comfortable* ]]; then press 215 171; else press 184 145; fi
@@ -132,9 +136,12 @@ shot quick-open -lastPlace all -lastPage "$(id sales)"
 shot reading -lastPlace all -lastPage "$(id sales)"
 shot reading-comfortable -lastPlace all -lastPage "$(id sales)" -displaySize comfortable
 shot server -lastPlace all -lastPage "$(id sales)"
-shot activity -lastPlace activity
+shot activity -lastPlace activity # a place saved by an older version
+shot activity-comfortable -lastPlace all -displaySize comfortable
+shot server-activity -lastPlace all -lastPage "$(id sales)"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 shot dark -lastPlace all -lastPage "$(id sales)"
+shot activity-dark -lastPlace all
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
 shot form -lastPlace inbox

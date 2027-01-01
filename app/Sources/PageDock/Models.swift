@@ -167,7 +167,7 @@ struct SkillInfo: Decodable {
 
 /// Where the person is in the sidebar. The raw value is saved so the app reopens in the same place.
 enum Place: Hashable {
-    case all, inbox, recent, favorites, online, activity
+    case all, inbox, recent, favorites, online
     case category(String), folder(String), source(String)
 
     init(saved: String) {
@@ -177,7 +177,6 @@ enum Place: Hashable {
         case ("recent", _): self = .recent
         case ("favorites", _): self = .favorites
         case ("online", _): self = .online
-        case ("activity", _): self = .activity
         case ("category", let id): self = .category(id)
         case ("folder", let id): self = .folder(id)
         case ("source", let id): self = .source(id)
@@ -192,7 +191,6 @@ enum Place: Hashable {
         case .recent: "recent"
         case .favorites: "favorites"
         case .online: "online"
-        case .activity: "activity"
         case .category(let id): "category:" + id
         case .folder(let id): "folder:" + id
         case .source(let id): "source:" + id
