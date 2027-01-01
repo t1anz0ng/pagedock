@@ -330,6 +330,7 @@ type Publish struct {
 	Tags       []string `json:"tags"`
 
 	dropPath, dropHash string
+	written            time.Time // when a dropped page was last changed
 }
 
 // Publish stores a page and returns its id.
@@ -401,6 +402,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		now := time.Now().UTC()
 		p := l.Page(id)
 		if p == nil {
+			if !r.written.IsZero() && r.written.Before(now) { // keeps the age of pages that are moved in
+				now = r.written.UTC()
+			}
 			if r.PageID != "" {
 				return library.ErrNotFound
 			}

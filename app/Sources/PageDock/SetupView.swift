@@ -4,7 +4,7 @@ import SwiftUI
 struct SetupView: View {
     @Environment(Store.self) private var store
     @State private var skill: SkillInfo?
-    @State private var copied = false
+    @State private var copied = "" // which copy button was pressed last
     @State private var picked: Set<String> = []
 
     var body: some View {
@@ -57,15 +57,18 @@ struct SetupView: View {
                     HStack {
                         Text("For another agent, paste the skill into its instructions.").font(.system(size: pt(11))).foregroundStyle(.secondary)
                         Spacer()
-                        Button(copied ? "Copied" : "Copy Skill") {
-                            store.copy(skill?.text ?? "")
-                            copied = true
-                        }
-                        .disabled(skill == nil)
+                        copyButton("Copy Skill", skill?.text)
                     }
                 }
             }
-            step("paperplane.fill", .green, "Try it", "Then ask your agent:") {
+            step("tray.and.arrow.down.fill", .orange, "Bring in existing pages", "Have an agent find the artifacts and static pages already on this Mac.") {
+                HStack {
+                    Text("It shows you a list first, then copies. Originals stay where they are.").font(.system(size: pt(11))).foregroundStyle(.secondary)
+                    Spacer()
+                    copyButton("Copy Prompt", skill?.migratePrompt)
+                }
+            }
+            step("paperplane.fill", .green, "Try it", "Ask your agent:") {
                 Text("Make a one-page HTML dashboard with sample data and save it to PageDock.")
                     .font(.system(size: pt(12.5))).italic().textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,6 +94,14 @@ struct SetupView: View {
                     .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
+    }
+
+    private func copyButton(_ title: String, _ text: String?) -> some View {
+        Button(copied == title ? "Copied" : title) {
+            store.copy(text ?? "")
+            copied = title
+        }
+        .disabled(text == nil)
     }
 
     private func set(_ ids: [String], _ on: Bool) {

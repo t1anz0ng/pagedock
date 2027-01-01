@@ -207,7 +207,7 @@ func (m *Manager) Scan(ctx context.Context, settle time.Duration) (ids []string,
 			again = true
 			continue
 		}
-		r := Publish{PageID: old.ID, Path: filepath.Join(dir, it.rel), dropPath: it.rel, dropHash: it.hash}
+		r := Publish{PageID: old.ID, Path: filepath.Join(dir, it.rel), dropPath: it.rel, dropHash: it.hash, written: it.changed}
 		if !seen {
 			var err error
 			if r.CategoryID, r.FolderID, err = m.ensurePlace(it.place); err != nil {

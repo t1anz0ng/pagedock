@@ -92,6 +92,7 @@ struct SkillInfo: Decodable {
         var detected, installed, outdated: Bool
     }
     var text: String
+    var migratePrompt: String
     var targets: [Target]
 }
 

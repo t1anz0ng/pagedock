@@ -11,6 +11,11 @@ import (
 //go:embed SKILL.md
 var skillText string
 
+// MigratePrompt asks an agent to bring existing pages in.
+//
+//go:embed MIGRATE.md
+var MigratePrompt string
+
 // SkillTarget is a place where agents look for skills.
 type SkillTarget struct {
 	ID   string `json:"id"`

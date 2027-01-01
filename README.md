@@ -32,6 +32,9 @@ The request is optional, because PageDock also watches the folder. `~/.pagedock/
 holds the current folder and address. The full instructions for agents are in
 [`SKILL.md`](daemon/manager/SKILL.md).
 
+To bring in pages you already have, use **Copy Prompt** in the same place and paste it into an agent.
+It lists what it finds, waits for your answer, then copies. The originals stay where they are.
+
 ## Good to know
 
 - New pages get a copy of the scripts, styles, fonts and images they load from the web. Calls that a

@@ -100,7 +100,7 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 
 	skill := func(w http.ResponseWriter) {
 		text, targets := m.Skill()
-		reply(w, map[string]any{"text": text, "targets": targets}, nil)
+		reply(w, map[string]any{"text": text, "targets": targets, "migratePrompt": manager.MigratePrompt}, nil)
 	}
 	mux.HandleFunc("GET /v1/skill", func(w http.ResponseWriter, r *http.Request) { skill(w) })
 	for method, install := range map[string]bool{"PUT": true, "DELETE": false} {

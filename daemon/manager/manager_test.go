@@ -286,6 +286,21 @@ func TestDropFolder(t *testing.T) {
 	}
 }
 
+func TestMigratedPagesKeepTheirDate(t *testing.T) {
+	m, home := open(t)
+	old := time.Date(2025, 3, 4, 5, 6, 7, 0, time.UTC)
+	f := write(t, filepath.Join(home, "PageDock", "Archive", "old.html"), "<title>Old</title>")
+	write(t, filepath.Join(home, "PageDock", ".staging", "half.html"), "<title>Half</title>")
+	if err := os.Chtimes(f, old, old); err != nil {
+		t.Fatal(err)
+	}
+	m.Scan(context.Background(), 0)
+	s := m.State()
+	if len(s.Pages) != 1 || !s.Pages[0].CreatedAt.Equal(old) || !s.Pages[0].UpdatedAt.Equal(old) {
+		t.Fatalf("%+v", s.Pages)
+	}
+}
+
 func TestReopenKeepsLibrary(t *testing.T) {
 	m, home := open(t)
 	p := publish(t, m, Publish{HTML: "<title>Keep</title><p>kept"})
