@@ -23,6 +23,8 @@ else
   helper "$(go env GOARCH)" "$app/Contents/Helpers/pagedock"
 fi
 cp scripts/Info.plist "$app/Contents/Info.plist"
+cp LICENSE "$app/Contents/Resources/LICENSE.txt"
+scripts/licenses.sh > "$app/Contents/Resources/ThirdPartyLicenses.txt"
 
 icons=$(mktemp -d)/AppIcon.iconset
 mkdir "$icons"
