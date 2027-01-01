@@ -1,0 +1,362 @@
+import AppKit
+import Observation
+import SwiftUI
+
+@MainActor @Observable
+final class Store {
+    static let shared = Store()
+
+    private(set) var state: LibraryState?
+    private(set) var requests: [RequestRecord] = []
+    private(set) var failure: String? // the server could not start, or stopped
+    private(set) var busy = 0
+    var message: String? // shown as an alert
+
+    var place = Place(saved: UserDefaults.standard.string(forKey: "lastPlace") ?? "") {
+        didSet {
+            UserDefaults.standard.set(place.saved, forKey: "lastPlace")
+            if place != oldValue { query = "" }
+        }
+    }
+    var pageID: String? = UserDefaults.standard.string(forKey: "lastPage") {
+        didSet { UserDefaults.standard.set(pageID, forKey: "lastPage") }
+    }
+    var query = "" { didSet { if query != oldValue { search() } } }
+    private(set) var hits: [SearchHit]?
+    var findOpen = false
+    var setupOpen = false
+    var naming: Naming?
+
+    private let plane = ControlPlane()
+    private var api: API?
+    private var searching: Task<Void, Never>?
+    private var refreshing = false
+
+    /// A name being typed for a new or existing item.
+    struct Naming: Identifiable {
+        enum Target { case newCategory, newFolder(category: String, parent: String), category(String), folder(String), page(String) }
+        let id = UUID()
+        var target: Target
+        var text = ""
+        var title: String {
+            switch target {
+            case .newCategory: "New Category"
+            case .newFolder: "New Folder"
+            case .category: "Rename Category"
+            case .folder: "Rename Folder"
+            case .page: "Rename Page"
+            }
+        }
+    }
+
+    // MARK: Connection
+
+    func start() async {
+        failure = nil
+        do {
+            let api = try await plane.start { [weak self] reason in
+                Task { @MainActor in
+                    self?.api = nil
+                    self?.failure = "The PageDock server stopped. \(reason)"
+                }
+            }
+            self.api = api
+            apply(try await api.send("GET", "state"))
+            requests = try await api.send("GET", "requests")
+            Task { await listen(api) }
+            if !UserDefaults.standard.bool(forKey: "setupSeen") {
+                UserDefaults.standard.set(true, forKey: "setupSeen")
+                setupOpen = true
+            }
+        } catch {
+            plane.stop()
+            failure = error.localizedDescription
+        }
+    }
+
+    func stop() { plane.stop() }
+
+    private func listen(_ api: API) async {
+        while self.api?.token == api.token {
+            do {
+                var request = api.request("GET", "events")
+                request.timeoutInterval = 3600
+                let (bytes, _) = try await URLSession.shared.bytes(for: request)
+                await refresh() // catch up on anything missed while disconnected
+                for try await line in bytes.lines where line.hasPrefix("data: ") {
+                    guard let event = try? API.decoder.decode(LiveEvent.self, from: Data(line.dropFirst(6).utf8)) else { continue }
+                    if let r = event.request {
+                        requests.append(r)
+                        if requests.count > 500 { requests.removeFirst(requests.count - 500) }
+                        if r.pageView { scheduleRefresh() }
+                    } else {
+                        await refresh()
+                    }
+                }
+            } catch {}
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    private func scheduleRefresh() {
+        guard !refreshing else { return }
+        refreshing = true
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            refreshing = false
+            await refresh()
+        }
+    }
+
+    private func refresh() async {
+        if let api, let s: LibraryState = try? await api.send("GET", "state") { apply(s) }
+    }
+
+    private func apply(_ s: LibraryState) {
+        state = s
+        if let id = pageID, page(id) == nil { pageID = nil }
+        switch place {
+        case .category(let id) where category(id) == nil: place = .all
+        case .folder(let id) where folder(id) == nil: place = .all
+        case .source(let id) where !s.pages.contains(where: { $0.source == id }): place = .all
+        default: break
+        }
+        emptyRemoved(s.dataDir)
+    }
+
+    /// The server sets deleted pages aside; the app moves them to the Trash so they can be put back.
+    private func emptyRemoved(_ dataDir: String) {
+        let dir = URL(filePath: dataDir).appending(path: "Removed")
+        let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        for item in items { try? FileManager.default.trashItem(at: item, resultingItemURL: nil) }
+    }
+
+    // MARK: Changes
+
+    func send(_ method: String, _ path: String, _ body: [String: Any]? = nil) {
+        Task { await change(method, path, body) }
+    }
+
+    @discardableResult
+    func change(_ method: String, _ path: String, _ body: [String: Any]? = nil) async -> Bool {
+        guard let api else { return false }
+        busy += 1
+        defer { busy -= 1 }
+        do {
+            apply(try await api.send(method, path, body: body))
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    func patch(_ page: Page, _ body: [String: Any]) { send("PATCH", "pages/\(page.id)", body) }
+
+    func publish(_ body: [String: Any]) async {
+        guard let api else { return }
+        busy += 1
+        defer { busy -= 1 }
+        do {
+            let result: PublishResult = try await api.send("POST", "pages", body: body)
+            apply(result.state)
+            query = ""
+            if !pages(in: place).contains(where: { $0.id == result.pageId }) { place = .all }
+            pageID = result.pageId
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    /// The category and folder that new pages go into, based on what is open.
+    private var destination: [String: Any] {
+        switch place {
+        case .category(let id): ["categoryId": id]
+        case .folder(let id): ["categoryId": folder(id)?.categoryId ?? "", "folderId": id]
+        default: [:]
+        }
+    }
+
+    func add(_ urls: [URL], link: Bool = false, to target: Place? = nil) {
+        if let target { place = target }
+        let base = destination
+        Task {
+            for url in urls {
+                var body = base
+                body["path"] = url.path(percentEncoded: false)
+                body["link"] = link
+                if let from = Self.whereFrom(url) { body["sourceUrl"] = from }
+                await publish(body)
+            }
+        }
+    }
+
+    func addVersion(_ url: URL, to page: Page) {
+        Task { await publish(["pageId": page.id, "path": url.path(percentEncoded: false)]) }
+    }
+
+    /// The web address a file was downloaded from, which macOS keeps with the file.
+    private static func whereFrom(_ url: URL) -> String? {
+        let name = "com.apple.metadata:kMDItemWhereFroms", path = url.path(percentEncoded: false)
+        let size = getxattr(path, name, nil, 0, 0, 0)
+        guard size > 0 else { return nil }
+        var data = Data(count: size)
+        let read = data.withUnsafeMutableBytes { getxattr(path, name, $0.baseAddress, size, 0, 0) }
+        guard read == size, let list = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String] else { return nil }
+        // The last entry is the page that held the link, which names the AI service.
+        return list.last { $0.hasPrefix("http") }
+    }
+
+    func addFromClipboard() {
+        let board = NSPasteboard.general
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            add(urls)
+            return
+        }
+        let text = board.string(forType: .string) ?? ""
+        let looksLikeHTML = text.range(of: #"<(!doctype|html|head|body|div|main|section|script|style|svg|h1|p)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        guard let html = looksLikeHTML ? text : board.string(forType: .html) else {
+            message = "There is no HTML on the clipboard. Copy a page's code first, then try again."
+            return
+        }
+        var body = destination
+        body["html"] = html
+        Task { await publish(body) }
+    }
+
+    func chooseFiles(link: Bool = false, version page: Page? = nil) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = !link
+        panel.allowsMultipleSelection = !link && page == nil
+        if !link { panel.allowedContentTypes = [.html, .svg, .zip, .folder] }
+        panel.message = link ? "Choose a folder to serve in place" : "Choose HTML files, folders or zips"
+        panel.prompt = page == nil ? "Add" : "Add Version"
+        guard panel.runModal() == .OK else { return }
+        if let page, let url = panel.url { addVersion(url, to: page) } else { add(panel.urls, link: link) }
+    }
+
+    func move(_ id: String, to target: Place) {
+        guard let page = page(id) else { return }
+        switch target {
+        case .inbox: patch(page, ["categoryId": "", "folderId": ""])
+        case .favorites: patch(page, ["favorite": true])
+        case .category(let id): patch(page, ["categoryId": id, "folderId": ""])
+        case .folder(let id): patch(page, ["categoryId": folder(id)?.categoryId ?? "", "folderId": id])
+        default: break
+        }
+    }
+
+    func commit(_ naming: Naming) {
+        switch naming.target {
+        case .newCategory: send("POST", "categories", ["name": naming.text])
+        case .newFolder(let category, let parent): send("POST", "folders", ["name": naming.text, "categoryId": category, "parentId": parent])
+        case .category(let id): send("PATCH", "categories/\(id)", ["name": naming.text])
+        case .folder(let id): send("PATCH", "folders/\(id)", ["name": naming.text])
+        case .page(let id): send("PATCH", "pages/\(id)", ["name": naming.text])
+        }
+    }
+
+    func newFolder() {
+        switch place {
+        case .category(let id): naming = Naming(target: .newFolder(category: id, parent: ""))
+        case .folder(let id): naming = Naming(target: .newFolder(category: folder(id)?.categoryId ?? "", parent: id))
+        default:
+            if let first = state?.categories.first {
+                naming = Naming(target: .newFolder(category: first.id, parent: ""))
+            } else {
+                naming = Naming(target: .newCategory)
+            }
+        }
+    }
+
+    func skill(_ method: String = "GET", _ id: String = "") async -> SkillInfo? {
+        guard let api else { return nil }
+        do {
+            return try await api.send(method, id.isEmpty ? "skill" : "skill/" + id)
+        } catch {
+            message = error.localizedDescription
+            return nil
+        }
+    }
+
+    private func search() {
+        searching?.cancel()
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, let api else { hits = nil; return }
+        searching = Task {
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled,
+                  let found: [SearchHit] = try? await api.send("GET", "search", query: [.init(name: "q", value: text)]),
+                  !Task.isCancelled else { return }
+            hits = found
+        }
+    }
+
+    func find(_ text: String) async -> [SearchHit] {
+        guard let api else { return [] }
+        return (try? await api.send("GET", "search", query: [.init(name: "q", value: text)])) ?? []
+    }
+
+    // MARK: Reading
+
+    func page(_ id: String) -> Page? { state?.pages.first { $0.id == id } }
+    func category(_ id: String) -> Category? { state?.categories.first { $0.id == id } }
+    func folder(_ id: String) -> Folder? { state?.folders.first { $0.id == id } }
+    func folders(in category: String, parent: String = "") -> [Folder] {
+        state?.folders.filter { $0.categoryId == category && $0.parentId == parent } ?? []
+    }
+
+    func pages(in place: Place) -> [Page] {
+        let all = (state?.pages ?? []).sorted { $0.updatedAt > $1.updatedAt }
+        switch place {
+        case .all, .activity: return all
+        case .inbox: return all.filter { $0.categoryId.isEmpty }
+        case .favorites: return all.filter(\.favorite)
+        case .category(let id): return all.filter { $0.categoryId == id }
+        case .source(let id): return all.filter { $0.source == id }
+        case .folder(let id):
+            var ids: Set<String> = [id], grew = true
+            while grew {
+                let more = state?.folders.filter { ids.contains($0.parentId) && !ids.contains($0.id) }.map(\.id) ?? []
+                ids.formUnion(more)
+                grew = !more.isEmpty
+            }
+            return all.filter { ids.contains($0.folderId) }
+        }
+    }
+
+    func location(of page: Page) -> String {
+        var names: [String] = []
+        var id = page.folderId
+        while let f = folder(id) { names.insert(f.name, at: 0); id = f.parentId }
+        names.insert(category(page.categoryId)?.name ?? "Inbox", at: 0)
+        return names.joined(separator: " / ")
+    }
+
+    func open(_ page: Page) {
+        if let url = URL(string: page.url) { NSWorkspace.shared.open(url) }
+    }
+
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    func confirmDelete(_ title: String, _ detail: String, path: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { send("DELETE", path) }
+    }
+
+    func delete(_ page: Page) {
+        confirmDelete("Delete “\(page.name)”?",
+                      page.isLinked ? "It is removed from PageDock. Its folder stays where it is."
+                          : page.dropPath.isEmpty ? "All its versions go to the Trash."
+                          : "All its versions and its file in the drop folder go to the Trash.",
+                      path: "pages/\(page.id)")
+    }
+}
