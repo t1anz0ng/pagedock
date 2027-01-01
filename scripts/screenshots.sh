@@ -77,7 +77,7 @@ shot() { # name, arguments for the app
   claude-app*)
     if [ "$name" = claude-app ]; then press 755 426; sleep 3; open dist/PageDock.app; sleep 1; fi
     press 630 426; sleep 2
-    if [ "$name" = claude-app-done ]; then press 445 420; press 445 466; ui 'key code 36'; sleep 4; ui 'key code 36'; sleep 2; fi ;;
+    if [ "$name" = claude-app-done ]; then press 459 417; press 459 463; ui 'key code 36'; sleep 4; ui 'key code 36'; sleep 2; fi ;;
   server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
   sleep 1
