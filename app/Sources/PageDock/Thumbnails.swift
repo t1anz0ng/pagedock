@@ -87,7 +87,7 @@ final class Thumbs: NSObject, WKNavigationDelegate {
         config.applicationNameForUserAgent = "PageDock-Preview"
         config.websiteDataStore = .nonPersistent() // drawing a picture must not change what a page has saved
         config.mediaTypesRequiringUserActionForPlayback = .all
-        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1160, height: 840), configuration: config)
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 580), configuration: config)
         view.navigationDelegate = self
         return view
     }

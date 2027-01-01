@@ -49,6 +49,7 @@ shot() { # name, arguments for the app
     ui 'keystroke "sample d"'; sleep 1
     ui 'key code 125' ;;
   reading) ui 'key code 36' ;;
+  server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
   sleep 1
   screencapture -x "$out/$name.png"
@@ -64,6 +65,7 @@ shot info -detailTab info -groupBy category -lastPlace all -lastPage "$(id sales
 shot inbox -lastPlace inbox -lastPage "$(id untitled)"
 shot quick-open -lastPlace all -lastPage "$(id sales)"
 shot reading -lastPlace all -lastPage "$(id sales)"
+shot server -lastPlace all -lastPage "$(id sales)"
 shot activity -lastPlace activity
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
 shot form -lastPlace inbox

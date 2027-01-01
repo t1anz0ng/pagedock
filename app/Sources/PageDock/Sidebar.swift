@@ -235,6 +235,7 @@ struct AddMenu: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .tint(Color.dim)
         .frame(width: ui(24, 28), height: ui(24, 28))
         .help("Add")
         .accessibilityLabel("Add")

@@ -72,7 +72,7 @@ struct LibraryView: View {
                 } label: {
                     Image(systemName: "line.3.horizontal.decrease").font(.system(size: ui(12, 14))).foregroundStyle(Color.dim)
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(Color.dim)
                 .help("Group pages").accessibilityLabel("Group pages")
             }
             .padding(.leading, ui(18, 24)).padding(.trailing, ui(16, 22)).padding(.top, ui(8, 12)).padding(.bottom, ui(4, 8))

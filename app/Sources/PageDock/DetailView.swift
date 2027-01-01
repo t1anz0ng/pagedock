@@ -29,16 +29,27 @@ struct DetailView: View {
     private var showsInfo: Bool { tab == "info" && !store.reading }
 
     private var bar: some View {
+        ViewThatFits(in: .horizontal) {
+            bar(narrow: false)
+            bar(narrow: true)
+        }
+        .padding(.horizontal, ui(17, 22)).frame(height: ui(52, 64))
+    }
+
+    private func bar(narrow: Bool) -> some View {
         HStack(spacing: ui(5, 7)) {
             tabButton("preview", "Preview", "eye")
             tabButton("info", "Info", "info.circle")
             Spacer(minLength: 8)
             tools
-            Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }
-                .buttonStyle(Pill()).help("Open in browser (⌘O)")
+            if narrow {
+                IconButton("arrow.up.forward.square", "Open in Browser (⌘O)", glass: true) { store.open(page) }
+            } else {
+                Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }
+                    .buttonStyle(Pill()).help("Open in browser (⌘O)")
+            }
             IconButton("arrow.up.left.and.arrow.down.right", "Read (Return)", glass: true) { withAnimation(Motion.layout) { store.reading = true } }
         }
-        .padding(.horizontal, ui(17, 22)).frame(height: ui(52, 64))
     }
 
     private var readingBar: some View {

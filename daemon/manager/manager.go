@@ -815,6 +815,9 @@ func (m *Manager) Search(query string) []Hit {
 			case strings.Contains(low, w):
 				s.score++
 				if s.Snippet == "" {
+					if phrase := strings.Join(words, " "); strings.Contains(low, phrase) {
+						w = phrase
+					}
 					s.Snippet = snippet(text, low, w)
 				}
 			default:
@@ -845,7 +848,7 @@ func snippet(text, low, word string) string {
 		text = low
 	}
 	i := strings.Index(low, word)
-	from, to := max(0, i-50), min(len(text), i+len(word)+90)
+	from, to := max(0, i-24), min(len(text), i+len(word)+120)
 	s := strings.TrimSpace(strings.ToValidUTF8(text[from:to], ""))
 	if from > 0 {
 		s = "…" + s
