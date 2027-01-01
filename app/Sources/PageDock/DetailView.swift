@@ -32,14 +32,15 @@ struct DetailView: View {
         ViewThatFits(in: .horizontal) {
             bar(narrow: false)
             bar(narrow: true)
+            bar(narrow: true, symbols: true)
         }
         .padding(.horizontal, ui(17, 22)).frame(height: ui(52, 64))
     }
 
-    private func bar(narrow: Bool) -> some View {
+    private func bar(narrow: Bool, symbols: Bool = false) -> some View {
         HStack(spacing: ui(5, 7)) {
-            tabButton("preview", "Preview", "eye")
-            tabButton("info", "Info", "info.circle")
+            tabButton("preview", "Preview", "eye", symbols)
+            tabButton("info", "Info", "info.circle", symbols)
             Spacer(minLength: 8)
             tools
             if narrow {
@@ -60,7 +61,7 @@ struct DetailView: View {
             tools
             Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }.buttonStyle(Pill())
         }
-        .overlay { Text(page.name).font(.system(size: ui(13, 14), weight: .semibold)).lineLimit(1).padding(.horizontal, 260) }
+        .overlay { Text(page.name).font(.system(size: ui(13, 14), weight: .semibold)).lineLimit(1).padding(.horizontal, 290) }
         .padding(.leading, WindowButtons.width).padding(.trailing, ui(17, 22)).frame(height: ui(52, 64))
     }
 
@@ -69,22 +70,23 @@ struct DetailView: View {
             store.patch(page, ["favorite": !page.favorite])
         }
         IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copy(page.link) }
+        IconButton("wand.and.stars", "Copy for Agent (⌥⌘C)") { store.copyForAgent(page) }
         IconButton("qrcode", "Open on Your Phone") { showQR = true }
             .popover(isPresented: $showQR, arrowEdge: .bottom) { PhonePopover(page: page) }
     }
 
-    private func tabButton(_ id: String, _ title: String, _ symbol: String) -> some View {
+    private func tabButton(_ id: String, _ title: String, _ symbol: String, _ symbolOnly: Bool) -> some View {
         let on = tab == id
         return Button { withAnimation(Motion.fade) { tab = id } } label: {
             let label = HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: ui(12, 14)))
-                Text(title).font(.system(size: ui(12, 13), weight: on ? .semibold : .medium)).fixedSize()
+                if !symbolOnly { Text(title).font(.system(size: ui(12, 13), weight: on ? .semibold : .medium)).fixedSize() }
             }
             .foregroundStyle(on ? Color.ink : .dim)
             .padding(.horizontal, ui(11, 15)).frame(height: ui(28, 32)).contentShape(Capsule())
             if on { label.capsuleGlass() } else { label }
         }
-        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var heading: some View {

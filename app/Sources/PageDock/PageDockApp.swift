@@ -15,7 +15,7 @@ struct PageDockApp: App {
 
         Settings { SettingsView().environment(store) }
 
-        MenuBarExtra("PageDock", systemImage: "square.stack.3d.up") { MenuPanel().environment(store) }
+        MenuBarExtra { MenuPanel().environment(store) } label: { MenuBarIcon(store: store) }
             .menuBarExtraStyle(.window)
     }
 }
@@ -32,6 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await Store.shared.start() }
     }
 
+    func applicationDidBecomeActive(_: Notification) { MainActor.assumeIsolated { Store.shared.focusChanged() } }
+    func applicationDidResignActive(_: Notification) { MainActor.assumeIsolated { Store.shared.focusChanged() } }
+
     // Pages stay available after the window closes; the menu bar icon shows that PageDock is running.
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }
 
@@ -41,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MainView: View {
     @Environment(Store.self) private var store
     @AppStorage("sidebarHidden") private var sidebarHidden = false
+    @State private var importing = ImportStage.closed // in the setup sheet
 
     var body: some View {
         @Bindable var store = store
@@ -58,15 +62,18 @@ struct MainView: View {
             if store.findOpen { QuickFind() }
             if let page = store.filing { PlacePicker(page: page) }
         }
+        .overlay(alignment: .bottomTrailing) { WindowToast() }
         .animation(Motion.popup, value: store.findOpen)
         .animation(Motion.popup, value: store.filing)
         .sheet(isPresented: $store.setupOpen, onDismiss: { Task { await store.finishSetup() } }) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Connect your AI tools").font(.system(size: ui(16, 18), weight: .semibold))
-                SetupView()
+                SetupView(importing: $importing)
                 HStack {
                     Spacer()
-                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction)
+                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: !importing.active))
+                        .keyboardShortcut(importing.active ? nil : .defaultAction) // Return imports then
+                        .disabled(importing == .copying)
                 }
             }
             .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530))
@@ -90,8 +97,6 @@ struct MainView: View {
             }
         } else if store.state == nil {
             message { ProgressView() }
-        } else if store.place == .activity {
-            ActivityView().transition(.opacity)
         } else if store.state?.pages.isEmpty == true {
             EmptyLibrary().overlay(alignment: .topLeading) {
                 if sidebarHidden { ShowSidebarButton().padding(.leading, WindowButtons.width).frame(height: ui(52, 64)) }
@@ -180,12 +185,14 @@ struct PageCommands: Commands {
             Button("Inbox") { store.place = .inbox }.keyboardShortcut("2")
             Button("Recent") { store.place = .recent }.keyboardShortcut("3")
             Button("Favorites") { store.place = .favorites }.keyboardShortcut("4")
-            Button("Activity") { store.place = .activity }.keyboardShortcut("5")
+            Divider()
+            ActivityButton(title: "Activity").keyboardShortcut("5")
         }
         CommandMenu("Page") {
             Group {
                 Button("Open in Browser") { if let page { store.open(page) } }.keyboardShortcut("o")
                 Button("Copy Link") { if let page = store.foundPage ?? page { store.copy(page.link) } }.keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Copy for Agent") { if let page = store.foundPage ?? page { store.copyForAgent(page) } }.keyboardShortcut("c", modifiers: [.command, .option])
                 Button(store.reading ? "Back to Library" : "Read") { withAnimation(Motion.layout) { store.reading.toggle() } }
                 Button("Reload Preview") { NotificationCenter.default.post(name: .reloadPreview, object: nil) }.keyboardShortcut("r")
                 Divider()

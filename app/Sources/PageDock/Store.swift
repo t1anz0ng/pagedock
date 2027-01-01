@@ -9,7 +9,9 @@ final class Store {
     private(set) var state: LibraryState?
     private(set) var requests: [RequestRecord] = []
     private(set) var activity: [ActivityRecord] = []
-    private(set) var failure: String? // the server could not start, or stopped
+    private(set) var failure: String? { // the server could not start, or stopped
+        didSet { if let failure { Alerts.shared.failed("Server stopped", failure) } }
+    }
     private(set) var busy = 0
     var message: String? // shown as an alert
 
@@ -78,6 +80,7 @@ final class Store {
             requests = try await api.send("GET", "requests")
             activity = try await api.send("GET", "activity")
             Task { await listen(api) }
+            focusChanged()
             if !UserDefaults.standard.bool(forKey: "setupSeen") {
                 UserDefaults.standard.set(true, forKey: "setupSeen")
                 setupOpen = true
@@ -105,6 +108,7 @@ final class Store {
                         if r.pageView { scheduleRefresh() }
                     } else if let a = event.activity {
                         activity.append(a)
+                        Alerts.shared.happened(a)
                         if activity.count > 500 { activity.removeFirst(activity.count - 500) }
                     } else {
                         await refresh()
@@ -119,9 +123,20 @@ final class Store {
         guard !refreshing else { return }
         refreshing = true
         Task {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(NSApp.isActive ? 1 : 15)) // only view counts changed
             refreshing = false
             await refresh()
+        }
+    }
+
+    /// Tells the server whether PageDock is the active app. If so, it shows changes at once; otherwise it looks less often.
+    func focusChanged() {
+        guard let api else { return }
+        let active = NSApp.isActive
+        Task {
+            guard let s: LibraryState = try? await api.send("PUT", "focus", body: ["active": active]) else { return }
+            if active { apply(s) }
+            if active != NSApp.isActive { focusChanged() } // quick switches may have reached the server out of order
         }
     }
 
@@ -130,8 +145,10 @@ final class Store {
     }
 
     private func apply(_ s: LibraryState) {
+        let before = state?.error ?? ""
         let arrived = state.map { old in Set(s.pages.map(\.id)).subtracting(old.pages.map(\.id)) } ?? []
         withAnimation(arrived.isEmpty ? nil : Motion.arrive) { state = s }
+        Alerts.shared.server(was: before, now: s.error)
         markOpened()
         Thumbs.shared.keep(s)
         if let id = pageID, page(id) == nil { pageID = nil }
@@ -350,7 +367,7 @@ final class Store {
     func pages(in place: Place) -> [Page] {
         let all = (state?.pages ?? []).sorted { $0.updatedAt > $1.updatedAt }
         switch place {
-        case .all, .activity: return all
+        case .all: return all
         case .recent:
             return Array(all.filter { lastOpened($0) != nil }.sorted { lastOpened($0)! > lastOpened($1)! }.prefix(30))
         case .inbox: return all.filter { $0.categoryId.isEmpty }
@@ -412,6 +429,19 @@ final class Store {
     func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Copies what an agent needs to edit the page. The server may first put a file for it in the drop folder.
+    func copyForAgent(_ page: Page) {
+        guard let api else { return }
+        Task {
+            do {
+                let note: [String: String] = try await api.send("POST", "pages/\(page.id)/agent-note")
+                copy(note["text"] ?? "")
+            } catch {
+                message = error.localizedDescription
+            }
+        }
     }
 
     func confirmDelete(_ title: String, _ detail: String, path: String) {

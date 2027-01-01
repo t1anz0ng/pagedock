@@ -308,6 +308,7 @@ private struct PageRow: View {
             VStack(alignment: .leading, spacing: ui(3, 5)) {
                 HStack(spacing: 6) {
                     Text(page.name).font(.system(size: ui(13, 15), weight: .semibold)).tracking(-0.1).lineLimit(1)
+                        .truncationMode(page.name.contains(" · ") ? .middle : .tail) // keeps a design's board names apart
                         .foregroundStyle(selected ? Color.accent : .ink)
                     if page.missing {
                         Badge(text: "Missing", color: .bad)
@@ -362,6 +363,7 @@ struct PageMenu: View {
     var body: some View {
         Button("Open in Browser") { store.open(page) }
         Button("Copy Link") { store.copy(page.link) }
+        Button("Copy for Agent") { store.copyForAgent(page) }
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.root)]) }
         Divider()
         Button(page.favorite ? "Remove from Favorites" : "Add to Favorites") { store.patch(page, ["favorite": !page.favorite]) }

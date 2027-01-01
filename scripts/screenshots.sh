@@ -47,12 +47,12 @@ ui() { osascript -e "tell application \"System Events\" to $1"; }
 windows="library quick-open activity dark import online" # pictures of the window alone
 
 shot() { # name, arguments for the app
-  [[ " first-run import setup claude-app claude-app-done " == *" $1 "* ]] || return 0 # temporary
   local name=$1; shift
-  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
-  sleep 7
+  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" --env PAGEDOCK_NOTCH="${notch:-}" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
+  sleep "${wait:-7}"
   case $name in
-  activity)
+  activity*)
+    ui 'keystroke "5" using command down'; sleep 2
     for i in 1 2 3 4; do
       for p in $(curl -s http://localhost:8080/work/reports/ | grep -o '/work/reports/[a-z-]*/' | sort -u); do
         curl -sL "http://localhost:8080$p" >/dev/null
@@ -63,6 +63,11 @@ shot() { # name, arguments for the app
     sed -i '' 's/Sample data by week/Sample data by month/' "$home/PageDock/Work/Reports/funnel.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
     sleep 2 ;;
+  focus) # with another app in front, changes keep showing at once for a few minutes
+    osascript -e 'tell application "Finder" to activate'; sleep 2
+    for n in first second; do echo "<!doctype html><title>Focus $n</title>$n" > "$home/PageDock/focus.html"; sleep 3; done
+    has() { curl -sL "$(python3 -c "import json;print(next(p['port'] for p in json.load(open('$home/data/library.json'))['pages'] if p.get('dropPath')=='focus.html'))" | sed 's|^|http://localhost:|')/" | grep -o 'first\|second' | tail -1; }
+    echo "in the background: $(has)"; open dist/PageDock.app; sleep 2; echo "in front: $(has)" ;;
   typing) # a new version arrives while a field in the page has focus
     sed -i '' 's/Version one/Version two/' "$home/PageDock/form.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
@@ -71,14 +76,44 @@ shot() { # name, arguments for the app
     ui 'keystroke "k" using command down'; sleep 1
     ui 'keystroke "re"'; sleep 1
     ui 'key code 125' ;;
-  reading) ui 'key code 36' ;;
+  toast* | notch* | menu-bar*)
+    [ "$name" = notch-opened ] && ui 'keystroke "w" using command down' && sleep 1
+    if [[ $name != *error* ]]; then
+      page "Travel/$name.html" "Kyoto transit" "Trains and buses" claude "trip" "#1d6a8a" "#8fd3ea" waves
+      curl -s -X POST http://localhost:8080/_pagedock/notify >/dev/null
+    fi
+    sleep 1
+    case $name in notch-expanded | notch-opened | notch-escape | notch-error-opened) ui 'click at {800, 54}'; sleep 1 ;; esac
+    [ "$name" = notch-opened ] && ui 'click at {880, 117}' && sleep 2
+    [ "$name" = notch-escape ] && ui 'key code 53' ;;
+  narrow) osascript -e 'tell application "System Events" to tell process "PageDock" to set size of window 1 to {980, 600}'; sleep 1 ;;
+  settings-general)
+    ui 'keystroke "," using command down'; sleep 2
+    osascript -e 'tell application "System Events" to tell process "PageDock" to click button 1 of toolbar 1 of window 1' || true; sleep 1 ;;
+  reading*)
+    ui 'key code 36'; sleep 2
+    printf '' | pbcopy; ui 'keystroke "c" using {command down, option down}'; sleep 2
+    echo "copied for an agent:"; pbpaste; echo ;;
+  settings-import*)
+    ui 'keystroke "," using command down'; sleep 2
+    osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1
+    at="219 207"; [[ $name = *comfortable* ]] && at="194 227"
+    frame() { echo "$name, $1: $(osascript -e 'tell application "System Events" to tell process "PageDock" to get {position, size} of window 1')"; }
+    frame closed; press $at; sleep 3; frame open; ui 'key code 53'; sleep 1; frame "after Esc"; press $at; sleep 3
+    [[ $name = *comfortable* ]] || { press 150 341; sleep 1; press 60 365; sleep 1; } ;; # shows a design's boards, and unticks one
   settings*)
     ui 'keystroke "," using command down'; sleep 2
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1 ;;
-  claude-app*)
-    if [ "$name" = claude-app ]; then press 696 426; sleep 2; screencapture -x "$out/claude-code.png"; ui 'key code 36'; sleep 3; open dist/PageDock.app; sleep 1; fi
-    press 592 426; sleep 2
-    if [ "$name" = claude-app-done ]; then press 459 417; press 459 463; ui 'key code 36'; sleep 4; ui 'key code 36'; sleep 2; fi ;;
+  server-activity) # from the server's popover to Activity
+    osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' -e 'delay 2' -e 'tell application "System Events" to click at {x + 34, y + h - 105}'
+    sleep 1 ;;
+  setup-import*)
+    if [ "$name" = setup-import ]; then press 290 145; sleep 2; screencapture -x "$out/claude-code.png"; ui 'key code 36'; sleep 3; open dist/PageDock.app; sleep 1; fi
+    if [[ $name = *comfortable* ]]; then press 215 171; else press 184 145; fi
+    sleep 3
+    [ "$name" = setup-import-escape ] && ui 'key code 53' && sleep 1
+    # Unticks the first page, ticks the second and third, imports with Return, and closes setup with Return.
+    if [ "$name" = setup-import-done ]; then press 100 204; press 100 228; press 100 252; sleep 1; screencapture -x "$out/setup-import-ticked.png"; ui 'key code 36'; sleep 6; screencapture -x "$out/setup-import-summary.png"; ui 'key code 36'; sleep 2; fi ;;
   server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
   sleep 1
@@ -99,13 +134,18 @@ shot info -detailTab info -groupBy category -lastPlace all -lastPage "$(id sales
 shot inbox -lastPlace inbox -lastPage "$(id untitled)"
 shot quick-open -lastPlace all -lastPage "$(id sales)"
 shot reading -lastPlace all -lastPage "$(id sales)"
+shot reading-comfortable -lastPlace all -lastPage "$(id sales)" -displaySize comfortable
 shot server -lastPlace all -lastPage "$(id sales)"
-shot activity -lastPlace activity
+shot activity -lastPlace activity # a place saved by an older version
+shot activity-comfortable -lastPlace all -displaySize comfortable
+shot server-activity -lastPlace all -lastPage "$(id sales)"
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 shot dark -lastPlace all -lastPage "$(id sales)"
+shot activity-dark -lastPlace all
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
 shot form -lastPlace inbox
+shot focus -lastPlace inbox
 shot typing -lastPlace inbox -lastPage "$(id form)"
 
 # Asks the internet for a file in a way that only shows when the page runs.
@@ -126,11 +166,16 @@ shot online -lastPlace online -lastPage "$(id weather)"
 
 # Importing from the Claude app, with made-up cache files, and a stand-in for Claude Code that notes the link it gets.
 python3 - "$home/Library/Application Support/Claude/Cache.noindex/Cache_Data" <<'PY'
-import gzip, hashlib, os, struct, sys, zlib
+import gzip, hashlib, json, os, struct, sys, zlib
 os.makedirs(sys.argv[1])
-pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Photo wall</title><img src="a.png">']
-for i, page in enumerate(pages):
-    key = f"1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-00000000000{i}.frame.claudeusercontent.com/_f/{1797840000 - i * 90000}-a/index.html".encode()
+pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Spring launch campaign · Photo wall</title><img src="a.png">']
+files = [(i, "index.html", page) for i, page in enumerate(pages)]
+for i, design, boards in (3, "Coffee shop redesign: warm and quiet or bright and bold", ["Home", "Menu", "Checkout"]), (4, "旅行手帐", ["封面", "行程"]):
+    files += [(i, f"project/{n}.dc.html", f"<h1>{b}</h1>") for n, b in enumerate(boards)]
+    files.append((i, "project/canvas.json", json.dumps({"title": design, "boards": {f"{n}.dc.html": {"title": b} for n, b in enumerate(boards)}})))
+files += [(i + 5, "index.html", f"<title>{t}</title><h1>{t}</h1>") for i, t in enumerate(["Reading list", "Budget planner", "Garden plan", "Weekly menu", "Chess clock"])]
+for i, name, page in files:
+    key = f"1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-00000000000{i}.frame.claudeusercontent.com/_f/{1797840000 - i * 90000}-a/{name}".encode()
     body, head = gzip.compress(page.encode()), b"HTTP/1.1 200\0content-encoding:gzip\0"
     end = lambda flags, data, size: struct.pack("<QIIII", 0xf4fa6f45970d41d8, flags, zlib.crc32(data), size, 0)
     name = struct.unpack("<Q", hashlib.sha1(key).digest()[:8])[0]
@@ -142,23 +187,56 @@ plutil -replace CFBundleIdentifier -string com.example.agent "$home/Agent.app/Co
 plutil -insert CFBundleURLTypes -json '[{"CFBundleURLName":"agent","CFBundleURLSchemes":["claude-cli"]}]' "$home/Agent.app/Contents/Info.plist"
 codesign -f -s - "$home/Agent.app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$home/Agent.app"
-press() { # clicks at a distance from the window's corner
-  osascript -e 'tell application "System Events" to tell process "PageDock" to set {x, y} to position of window 1' -e "tell application \"System Events\" to click at {x + $1, y + $2}" || true
+press() { # clicks at a distance from the corner of the window, or of its sheet
+  osascript -e 'tell application "System Events" to tell process "PageDock"' -e 'set w to window 1' -e 'if exists sheet 1 of w then set w to sheet 1 of w' -e 'set {x, y} to position of w' -e 'end tell' -e "tell application \"System Events\" to click at {x + $1, y + $2}" || true
 }
 shot setup -setupSeen NO
-shot claude-app -setupSeen NO
+shot setup-import -setupSeen NO
 echo "link: $(cat "$home/link.txt")"
-shot claude-app-done -setupSeen NO
+shot setup-import-escape -setupSeen NO
+shot setup-import-comfortable -setupSeen NO -displaySize comfortable
+shot setup-import-done -setupSeen NO
 shot setup-comfortable -setupSeen NO -displaySize comfortable
 shot incomplete -lastPlace all -lastPage "$(id photo || true)"
 shot settings -lastPlace all
 shot settings-comfortable -lastPlace all -displaySize comfortable
-for under in setup dialog; do # Quit must work while a sheet is open
+shot settings-import -lastPlace all
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
+shot settings-import-dark -lastPlace all
+shot settings-import-dark-comfortable -lastPlace all -displaySize comfortable
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
+shot settings-general -lastPlace all
+
+# Notices, with a drawn notch because the display has none.
+shot toast -lastPlace all -lastPage "$(id sales)"
+shot menu-bar -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+notch=180x32
+shot notch -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-expanded -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-opened -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-escape -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+python3 -m http.server 8080 >/dev/null 2>&1 & busy=$! # takes the port
+sleep 1; wait=3
+shot notch-error -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-error-opened -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+notch= wait=1 # the toast leaves after four seconds
+shot toast-error -lastPlace all -lastPage "$(id sales)"
+kill $busy; wait=
+for under in setup import; do # Quit must work while a sheet is open
   open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen NO; sleep 6
-  [ $under = dialog ] && press 592 426 && sleep 2
+  [ $under = import ] && press 184 145 && sleep 2
   ui 'keystroke "q" using command down'; sleep 3
   if pkill -x PageDock; then echo "quit under $under: still running"; else echo "quit under $under: ok"; fi; sleep 1
 done
+shot narrow -displaySize comfortable -lastPlace all -lastPage "$(id sales)" # last, because the app remembers its window size
 mv "$home" "$home-full"; mkdir "$home"; trap 'rm -rf "$home" "$home-full"' EXIT
 shot empty
-for n in setup claude-code claude-app claude-app-done; do sips -s format jpeg -Z 1400 "$out/$n.png" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n"; base64 -b 4000 -i "/tmp/$n.jpg" | sed "s/^/B64 /"; done # temporary
+
+# Pictures in the log, for agents that can't download the run's files. Each starts with SHOT and its name.
+if [ -n "${PRINT_SHOTS:-}" ]; then
+  for f in "$out"/*.png; do
+    sips -s format jpeg -Z 1400 "$f" --out "$home.jpg" >/dev/null
+    echo "SHOT $(basename "$f" .png)"; base64 -b 4000 -i "$home.jpg" | sed "s/^/B64 /"
+  done
+  rm -f "$home.jpg"
+fi

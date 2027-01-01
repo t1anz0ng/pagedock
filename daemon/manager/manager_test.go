@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/t1anz0ng/pagedock/daemon/claudecache"
+	"github.com/t1anz0ng/pagedock/daemon/host"
 	"github.com/t1anz0ng/pagedock/daemon/library"
 )
 
@@ -367,11 +368,16 @@ func TestPagesAreSeparateOrigins(t *testing.T) {
 		t.Fatal(err2)
 	}
 	defer other.Close()
+	// Caddy closes its ports in any order, so the library's own port can take a moment longer.
+	within(t, 2*time.Second, "the library's port is free", func() bool { return host.PortFree(m.State().Settings.Port) })
 	m2, err := Open(m.dir, home)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m2.Close()
+	if s := m2.State(); !s.Running {
+		t.Fatalf("not hosting: %s", s.Error)
+	}
 	if q := m2.Page(a.ID); q.Port == a.Port {
 		t.Fatal("kept a busy port")
 	}
@@ -508,14 +514,24 @@ func TestImportFromClaudeCache(t *testing.T) {
 	}
 	add("1", "<title>Plain</title><p>hello")
 	add("2", `<title>Stored</title><script>window.claude.use("db")</script>`)
+	const design = "1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-000000000009.frame.claudeusercontent.com/_f/1797841999-a/project/"
+	for name, body := range map[string]string{"A.dc.html": "<p>a", "B.dc.html": "<p>b", "canvas.json": `{"title":"Shop","boards":{"A.dc.html":{"title":"Checkout"}}}`} {
+		if _, err := claudecache.WriteForTest(dir, design+name, body); err != nil {
+			t.Fatal(err)
+		}
+	}
 	add("3", `<title>Partial</title><img src="img/a.png"><img src="data:image/png;base64,x">`)
 	list := look()
-	if list.Error != "" || list.Checked != 3 || list.Total != 3 {
+	if list.Error != "" || list.Checked != 6 || list.Total != 6 {
 		t.Fatalf("%+v", list)
 	}
 	got := map[string]CachedArtifact{}
 	for _, it := range list.Items {
 		got[it.Title] = it
+	}
+	a, b := got["Shop · Checkout"], got["Shop · B"]
+	if of, _, _ := strings.Cut(a.ID, "#"); a.Design != "Shop" || b.Design != "Shop" || !strings.HasPrefix(b.ID, of+"#") || got["Plain"].Design != "" {
+		t.Fatalf("%+v", list)
 	}
 	if got["Plain"].State != "ready" || got["Stored"].State != "account" || got["Partial"].State != "incomplete" {
 		t.Fatalf("%+v", list)

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/t1anz0ng/pagedock/daemon/host"
@@ -30,9 +31,14 @@ type Manager struct {
 	home   string
 	server host.Server
 
-	scan   sync.Mutex        // one drop folder scan at a time
-	failed map[string]string // files that couldn't be read, and why; guarded by scan
-	watch  chan struct{}
+	scan        sync.Mutex        // one drop folder scan at a time
+	failed      map[string]string // files that couldn't be read, and why; guarded by scan
+	watch       chan struct{}
+	focus       chan struct{}
+	focusLinked chan struct{}
+
+	background atomic.Bool  // the person is using another app
+	liveUntil  atomic.Int64 // when changes stop showing at once in the background, in Unix nanoseconds
 
 	// write serialises changes; mu guards the fields below.
 	write    sync.Mutex
@@ -110,7 +116,7 @@ func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), focusLinked: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -501,7 +507,7 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			}
 			np := library.Page{ID: id, Enabled: true, Source: source, SourceURL: r.SourceURL, Tags: library.CleanTags(r.Tags), CreatedAt: now}
 			if r.Link {
-				np.LinkPath = info.Root
+				np.LinkPath, np.LinkStamp = info.Root, stamp(info.Root)
 			}
 			if err := l.PlacePage(&np, name, r.CategoryID, r.FolderID); err != nil {
 				return err
@@ -531,7 +537,7 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		if r.dropPath != "" {
 			p.DropPath, p.DropHash = r.dropPath, r.dropHash
 		}
-		v := library.Version{Number: 1, CreatedAt: now, UpdatedAt: now, Entry: info.Entry, Files: info.Files, Bytes: info.Bytes, Source: source, Externals: info.Externals}
+		v := library.Version{Number: 1, CreatedAt: now, UpdatedAt: now, Entry: info.Entry, Files: info.Files, Bytes: info.Bytes, Source: source, Externals: info.Externals, Dropped: r.dropPath != ""}
 		var last library.Version
 		for _, old := range p.Versions {
 			if old.Number > last.Number {
@@ -539,7 +545,7 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			}
 		}
 		// An agent often saves the same file several times while it works. Count that as one version.
-		merge := r.dropPath != "" && last.Number != 0 && last.Number == p.Current && now.Sub(last.CreatedAt) < mergeWindow
+		merge := r.dropPath != "" && last.Dropped && last.Number == p.Current && now.Sub(last.CreatedAt) < mergeWindow
 		if merge {
 			v.Number, v.CreatedAt = last.Number, last.CreatedAt
 			p.Versions = slices.DeleteFunc(p.Versions, func(o library.Version) bool { return o.Number == last.Number })
@@ -557,6 +563,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		}
 		p.Versions = append(p.Versions, v)
 		p.Current, p.UpdatedAt = v.Number, now
+		if r.dropPath != "" {
+			p.DropVersion = v.Number
+		}
 		if p.Port == 0 {
 			p.Port = m.nextPort(l)
 		}
@@ -820,7 +829,7 @@ func (m *Manager) PatchSettings(r SettingsPatch) error {
 		if r.DropDir != nil && *r.DropDir != s.DropDir {
 			s.DropDir = *r.DropDir
 			for i := range l.Pages { // items in the old folder are no longer followed
-				l.Pages[i].DropPath, l.Pages[i].DropHash = "", ""
+				l.Pages[i].DropPath, l.Pages[i].DropHash, l.Pages[i].DropVersion = "", "", 0
 			}
 		}
 		return nil

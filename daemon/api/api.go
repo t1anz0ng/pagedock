@@ -66,6 +66,15 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 		}
 		return m.PatchSettings(p)
 	})
+	// The app reports whether it is the active app, which decides how eagerly changes are looked for.
+	change("PUT /v1/focus", func(r *http.Request, d *json.Decoder) error {
+		var b struct{ Active bool }
+		if err := decode(d, &b); err != nil {
+			return err
+		}
+		m.Focus(b.Active)
+		return nil
+	})
 	change("POST /v1/retry", func(*http.Request, *json.Decoder) error { m.Retry(); return nil })
 
 	mux.HandleFunc("POST /v1/welcome", func(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +103,10 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 	})
 	change("POST /v1/pages/{id}/offline", func(r *http.Request, _ *json.Decoder) error {
 		return m.MakeOffline(r.Context(), r.PathValue("id"))
+	})
+	mux.HandleFunc("POST /v1/pages/{id}/agent-note", func(w http.ResponseWriter, r *http.Request) {
+		text, err := m.AgentNote(r.PathValue("id"))
+		reply(w, map[string]string{"text": text}, err)
 	})
 	change("DELETE /v1/pages/{id}", func(r *http.Request, _ *json.Decoder) error {
 		return m.Delete(func(l *library.Library) ([]string, error) { return l.DeletePage(r.PathValue("id")) })
