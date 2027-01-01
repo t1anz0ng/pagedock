@@ -5,8 +5,6 @@ cd "$(dirname "$0")/.."
 out=${1:-dist/screenshots}
 mkdir -p "$out"
 home=$(mktemp -d)
-export PAGEDOCK_HOME=$home PAGEDOCK_DATA=$home/data
-bin=dist/PageDock.app/Contents/MacOS/PageDock
 
 page() { # path, title, source, tags, colour
   mkdir -p "$(dirname "$home/PageDock/$1")"
@@ -26,21 +24,34 @@ page "note.html" "Untitled experiment" "" "" "#888888"
 
 shot() { # name, arguments for the app
   local name=$1; shift
-  "$bin" -setupSeen YES "$@" &
-  local pid=$!
-  sleep 7
-  if [ "$name" = activity ]; then
-    for i in $(seq 12); do for p in $(curl -s http://localhost:8080/work/reports/ | grep -o '/work/reports/[a-z]*/'); do curl -sL "http://localhost:8080$p" >/dev/null; done; curl -sL http://localhost:8080/work/reports/sales/missing.js >/dev/null; done
-    sleep 2
-  fi
+  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen YES "$@"
+  sleep 6
+  case $name in
+  activity)
+    for i in 1 2 3; do
+      for p in $(curl -s http://localhost:8080/work/reports/ | grep -o '/work/reports/[a-z-]*/' | sort -u); do
+        curl -sL "http://localhost:8080$p" "http://localhost:8080${p}missing.js" >/dev/null
+      done
+    done
+    sleep 2 ;;
+  typing) # a new version arrives while a field in the page has focus
+    sed -i '' 's/Version one/Version two/' "$home/PageDock/form.html"
+    curl -s -X POST http://localhost:8080/_pagedock/notify
+    sleep 2 ;;
+  esac
   screencapture -x "$out/$name.png"
-  kill $pid; wait $pid 2>/dev/null || true
+  pkill -x PageDock || true
   sleep 1
 }
+id() { python3 -c "import json;print(next(p['id'] for p in json.load(open('$home/data/library.json'))['pages'] if '$1' in p['slug']))"; }
+
 shot first-run -setupSeen NO
-id=$(python3 -c "import json;print(next(p['id'] for p in json.load(open('$home/data/library.json'))['pages'] if 'sales' in p['slug']))")
-shot all -lastPlace all -lastPage "$id"
-shot list -lastPlace all -lastPage none
+shot page -lastPlace all -lastPage "$(id sales)"
+shot inbox -lastPlace inbox -lastPage "$(id untitled)"
 shot activity -lastPlace activity
-shot dark -lastPlace all -lastPage "$id" -AppleInterfaceStyle Dark
-cat "$home/.pagedock/config.json"
+echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
+shot form -lastPlace inbox
+shot typing -lastPlace inbox -lastPage "$(id form)"
+defaults write -g AppleInterfaceStyle Dark
+shot dark -lastPlace all -lastPage "$(id sales)"
+defaults delete -g AppleInterfaceStyle

@@ -27,7 +27,7 @@ private struct PreviewPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
                 Source.of(page.source).tile.padding(.trailing, 6)
-                Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(page.name).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
                 Text(verbatim: page.path).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).padding(.leading, 4)
                 Spacer(minLength: 8)
                 IconButton("desktopcomputer", "Full Width", active: width == 0) { width = 0 }
