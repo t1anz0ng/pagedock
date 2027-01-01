@@ -98,7 +98,8 @@ shot() { # name, arguments for the app
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1
     at="219 207"; [[ $name = *comfortable* ]] && at="194 227"
     frame() { echo "$name, $1: $(osascript -e 'tell application "System Events" to tell process "PageDock" to get {position, size} of window 1')"; }
-    frame closed; press $at; sleep 3; frame open; ui 'key code 53'; sleep 1; frame "after Esc"; press $at; sleep 3 ;;
+    frame closed; press $at; sleep 3; frame open; ui 'key code 53'; sleep 1; frame "after Esc"; press $at; sleep 3
+    [[ $name = *comfortable* ]] || { press 150 341; sleep 1; press 60 365; sleep 1; } ;; # shows a design's boards, and unticks one
   settings*)
     ui 'keystroke "," using command down'; sleep 2
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1 ;;
@@ -108,7 +109,7 @@ shot() { # name, arguments for the app
     sleep 3
     [ "$name" = setup-import-escape ] && ui 'key code 53' && sleep 1
     # Unticks the first page, ticks the second and third, imports with Return, and closes setup with Return.
-    if [ "$name" = setup-import-done ]; then press 100 204; press 100 228; press 100 252; sleep 1; screencapture -x "$out/setup-import-ticked.png"; ui 'key code 36'; sleep 6; ui 'key code 36'; sleep 2; fi ;;
+    if [ "$name" = setup-import-done ]; then press 100 204; press 100 228; press 100 252; sleep 1; screencapture -x "$out/setup-import-ticked.png"; ui 'key code 36'; sleep 6; screencapture -x "$out/setup-import-summary.png"; ui 'key code 36'; sleep 2; fi ;;
   server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
   sleep 1

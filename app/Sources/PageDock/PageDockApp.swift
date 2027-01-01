@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MainView: View {
     @Environment(Store.self) private var store
     @AppStorage("sidebarHidden") private var sidebarHidden = false
-    @State private var importing = false // in the setup sheet
+    @State private var importing = ImportStage.closed // in the setup sheet
 
     var body: some View {
         @Bindable var store = store
@@ -71,8 +71,9 @@ struct MainView: View {
                 SetupView(importing: $importing)
                 HStack {
                     Spacer()
-                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: !importing))
-                        .keyboardShortcut(importing ? nil : .defaultAction) // Return imports then
+                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: !importing.active))
+                        .keyboardShortcut(importing.active ? nil : .defaultAction) // Return imports then
+                        .disabled(importing == .copying)
                 }
             }
             .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530))
