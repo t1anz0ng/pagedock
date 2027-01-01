@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MainView: View {
     @Environment(Store.self) private var store
     @AppStorage("sidebarHidden") private var sidebarHidden = false
+    @State private var importing = false // in the setup sheet
 
     var body: some View {
         @Bindable var store = store
@@ -67,10 +68,11 @@ struct MainView: View {
         .sheet(isPresented: $store.setupOpen, onDismiss: { Task { await store.finishSetup() } }) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Connect your AI tools").font(.system(size: ui(16, 18), weight: .semibold))
-                SetupView()
+                SetupView(importing: $importing)
                 HStack {
                     Spacer()
-                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction)
+                    Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: !importing))
+                        .keyboardShortcut(importing ? nil : .defaultAction) // Return imports then
                 }
             }
             .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530))

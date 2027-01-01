@@ -128,13 +128,31 @@ struct PublishResult: Decodable {
 /// Artifacts found in the Claude desktop app's cache so far. The list is complete when `done` is true.
 struct CachedArtifacts: Decodable {
     struct Item: Decodable, Identifiable {
-        var id, title, state: String
+        var id, title, design, state: String
         var updated: Date
+    }
+    /// A page, or the boards of one design.
+    struct Row: Identifiable {
+        var id: String
+        var items: [Item]
+        var boards: Bool { items.count > 1 }
+        var title: String { !boards ? items[0].title : items[0].design.isEmpty ? "Untitled design" : items[0].design }
+        /// What isn't in PageDock yet.
+        var left: [Item] { items.filter { $0.state != "imported" } }
     }
     var items: [Item]
     var unread, checked, total: Int
     var done: Bool
     var error: String
+
+    var rows: [Row] {
+        var rows: [Row] = []
+        for item in items {
+            let artifact = String(item.id.prefix { $0 != "#" }) // the rest names the board
+            if let i = rows.firstIndex(where: { $0.id == artifact }) { rows[i].items.append(item) } else { rows.append(Row(id: artifact, items: [item])) }
+        }
+        return rows
+    }
 }
 
 struct SkillInfo: Decodable {
