@@ -101,6 +101,8 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 		}
 		return m.PatchPage(r.PathValue("id"), p)
 	})
+	change("POST /v1/pages/{id}/vault", func(r *http.Request, _ *json.Decoder) error { return m.PutBack(r.PathValue("id")) })
+	change("POST /v1/vault/retry", func(*http.Request, *json.Decoder) error { m.RetryVault(); return nil })
 	change("POST /v1/pages/{id}/offline", func(r *http.Request, _ *json.Decoder) error {
 		return m.MakeOffline(r.Context(), r.PathValue("id"))
 	})

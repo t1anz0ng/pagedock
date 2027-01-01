@@ -77,6 +77,7 @@ struct LibraryView: View {
             }
             .padding(.leading, ui(18, 24)).padding(.trailing, ui(16, 22)).padding(.top, ui(8, 12)).padding(.bottom, ui(4, 8))
 
+            VaultCard()
             ImportCard()
             if groups.isEmpty { empty } else { rows(groups) }
             if store.place == .inbox, let page = store.pageID.flatMap(store.page), page.categoryId.isEmpty { FilingBar(page: page) }
@@ -173,6 +174,33 @@ struct LibraryView: View {
             Text(words.1).font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).multilineTextAlignment(.center)
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Says once that the pages of an older library are in the Vault now.
+private struct VaultCard: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        if let state = store.state, state.vault.news {
+            HStack(spacing: 6) {
+                Image(systemName: "folder").foregroundStyle(Color.accent)
+                Text("Pages are in the Vault").lineLimit(1)
+                Spacer(minLength: 0)
+                Button("Show") {
+                    NSWorkspace.shared.open(URL(filePath: state.settings.dropDir))
+                    store.send("PATCH", "settings", ["vaultSeen": true])
+                }
+                .buttonStyle(Pill()).help("Show in Finder")
+                IconButton("xmark", "Dismiss", color: .dim) { store.send("PATCH", "settings", ["vaultSeen": true]) }
+            }
+            .font(.system(size: ui(12, 13)))
+            .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 4)
+            .background(Color.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: ui(10, 12), style: .continuous))
+            .padding(.horizontal, ui(9, 12)).padding(.vertical, 4)
+            .help("Every page now has a file in this folder. To back up or move your pages, copy the folder.")
+            .transition(.opacity)
+        }
     }
 }
 

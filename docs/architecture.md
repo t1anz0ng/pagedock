@@ -28,8 +28,9 @@ one quits. PageDock never ends a process that isn't the holder of this lock and 
 | `…/PageDock/pages/<page id>/v<n>/` | The files of each version |
 | `…/PageDock/Removed/` | Deleted files, until the app moves them to the Trash |
 | `…/PageDock/caddy/`, `…/PageDock/lock` | Caddy's storage, and the lock |
-| `~/PageDock` | The drop folder at first. People can choose another one. |
-| `~/.pagedock/config.json` | The drop folder and addresses, for agents. Written by PageDock, so edits don't last. |
+| `~/PageDock` | The Vault at first: a file for every page except linked ones. People can choose another folder. |
+| `…/.pagedock/` in the Vault | `vault.json` with ids, titles, tags, notes and places, and `ready/` with pages that are shown differently from their file |
+| `~/.pagedock/config.json` | The Vault (`dropDir`, and `vaultDir` with the same value) and addresses, for agents. Written by PageDock, so edits don't last. |
 | `~/.pagedock/migrate.md` | The instructions for an agent that imports existing pages |
 | `~/.claude/skills/pagedock`, `~/.agents/skills/pagedock` | The skill, if the person installs it |
 | The app's preferences | What is only about the window: size, sidebar, last page, notices |
@@ -41,16 +42,30 @@ Before a release, open a library from the last versions with the new one and com
 
 ## How a page comes in
 
-1. It arrives through the drop folder, the window, the clipboard, the Claude app's cache, or a linked folder.
+1. It arrives through the Vault, the window, the clipboard, the Claude app's cache, or a linked folder.
 2. `ingest` copies it into a temporary folder in the library and finds its main file, title and `pagedock:` tags.
 3. Scripts, styles, fonts and images from the web are saved in `_offline` next to the page, and the page is changed to use them.
-4. The copy becomes a new version. Saves from the drop folder within 2 minutes count as one version. 20 versions are kept unless the person chooses otherwise.
+4. The copy becomes a new version. Saves from the Vault within 2 minutes count as one version. 20 versions are kept unless the person chooses otherwise.
 5. Caddy serves the version, and the app gets an event.
 
-In the drop folder, a folder with an `index.html` is one page, and other folders are categories and folders. Writing to the same path
+In the Vault, a folder with an `index.html` is one page, and other folders are categories and folders. Writing to the same path
 again updates the same page. Where the person has filed a page wins over where its file is.
 
 A linked folder is served in place, with no copy and no versions. Deleting its page leaves the folder alone.
+
+## The Vault
+
+`vault.go` keeps the Vault in line with the library. The field names in the code still say "drop", because `library.json` and `config.json` keep theirs.
+
+- A page that comes in another way gets a file there soon after. The copy is made in `.pagedock/tmp`, compared with the original, renamed into place, and then
+  saved in the library. An interrupted copy is recognised by its path and content, so this can stop anywhere. Older libraries are filled the same way.
+- None of this counts as a new version or shows up as activity.
+- Filing a page elsewhere in PageDock moves its file. The old path is remembered, so an agent that saves there again updates the same page.
+- A file that is moved or renamed by hand is recognised by its content, and the page follows it. If that isn't clear, it becomes a new page.
+- A file that is deleted by hand leaves the page in PageDock, marked. If the whole folder is away, nothing counts as deleted and nothing is written.
+- PageDock only replaces files that it wrote itself. If a page shows something else than its file, `ready/` has what it shows.
+- A copied Vault can be opened on another Mac: `vault.json` gives the pages their ids, details and places again. Older versions stay behind.
+- Two Macs can't use one Vault at the same time.
 
 ## Addresses
 
@@ -73,7 +88,7 @@ data at both addresses, the page asks which to use. Data that can't be copied ke
 
 ## Staying up to date
 
-The system reports changes in the drop folder and in linked folders. PageDock also looks by itself, for what wasn't reported.
+The system reports changes in the Vault and in linked folders. PageDock also looks by itself, for what wasn't reported.
 
 | | Looks by itself | Between updates |
 | --- | --- | --- |
@@ -102,8 +117,11 @@ change a page's address between networks, and hide what the page saved.
 
 **A busy port is replaced only for now.** Links and saved data belong to the chosen port, so PageDock goes back to it when it can.
 
-**A drop folder and one request, instead of an integration for each AI.** Every agent can write a file and run `curl`. If PageDock isn't
+**The Vault and one request, instead of an integration for each AI.** Every agent can write a file and run `curl`. If PageDock isn't
 running, the file waits until it is. The request accepts no content and only works for programs on this Mac, which is why it needs no token.
+
+**Every page in the Vault, and in the library too.** One folder to back up or move is easy to understand. Files there can be edited or deleted by anyone, so the
+library keeps its own copies and serves those. On one APFS disk, a file clone takes little extra space.
 
 **Copies and versions.** A page must survive its chat, its tool and its original file. Linked folders are the exception, for work in progress.
 
@@ -114,8 +132,8 @@ things, so PageDock reads it only on request, never writes to it, opens nothing 
 other entries. The format isn't documented, so anything unexpected is skipped. Artifacts that were never opened on this Mac, or whose content
 stays on claude.ai, need an agent with the import prompt.
 
-**Copy for Agent gives a file to edit.** Only files in the drop folder and linked folders are read for changes. If a page has no such file, PageDock puts a
-copy in the drop folder and ties the page to it, so that an edit updates the same page.
+**Copy for Agent gives a file to edit.** Only files in the Vault and linked folders are read for changes. If a page has no such file, PageDock puts a
+copy in the Vault and ties the page to it, so that an edit updates the same page.
 
 **Slowing down in the background.** Updates are immediate where someone sees them. After 5 quiet minutes in the background, saving power matters more.
 

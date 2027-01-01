@@ -17,7 +17,7 @@ Read these when your work touches them:
 SwiftUI app  ── token-protected API, random port ──▶  Go helper (daemon/)  ── runs in-process ──▶  Caddy file server
      ▲  live events                                    library, versions, search                    pages on localhost
                                                        ▲
-                            agents: write a file to the drop folder, then POST /_pagedock/notify
+                            agents: write a file to the Vault, then POST /_pagedock/notify
 ```
 
 - The app shows things and asks for changes. The helper owns the library and every rule about it. Put logic in the helper.
@@ -29,8 +29,8 @@ SwiftUI app  ── token-protected API, random port ──▶  Go helper (daemo
 People replace the app and expect everything to be there. Keep these as they are:
 
 - The bundle identifier `com.t1anz0ng.pagedock`, and App Sandbox off.
-- `~/Library/Application Support/PageDock` (the library), `~/.pagedock/config.json` (what agents read), and the default drop folder `~/PageDock`.
-- Field names and meanings in `library.json`. New fields need a zero value that means "as before". There is no migration step.
+- `~/Library/Application Support/PageDock` (the library), `~/.pagedock/config.json` (what agents read), and the default Vault `~/PageDock`.
+- Field names and meanings in `library.json`. New fields need a zero value that means "as before". There is no migration step. Filling the Vault only adds files, and 0.0.6 can still open the library.
 - The names of app preferences, page ids, page ports, and links of the form `/p/<id>`.
 - `/_pagedock/notify`, its answer, and the keys in `config.json`. Installed copies of the skill depend on them.
 
@@ -38,6 +38,7 @@ People replace the app and expect everything to be there. Keep these as they are
 
 The reasons are in [docs/architecture.md](docs/architecture.md#decisions).
 
+- The Vault holds a file for every page except linked ones, and the library keeps its own copy of each version. Never leave a page with only one copy, and never replace a file that PageDock didn't write.
 - Originals are never changed or moved by an import. Deleted pages go to the Trash.
 - The Claude app's cache is read only when the person asks, read-only, and only for artifacts. Never log what else is in it.
 - Pages are open to this Mac only until the person turns sharing on.

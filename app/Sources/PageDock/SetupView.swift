@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Connects AI agents: the drop folder, and the skill that teaches agents to use it.
+/// Connects AI agents: the Vault, and the skill that teaches agents to use it.
 struct SetupView: View {
     @Environment(Store.self) private var store
     @State private var skill: SkillInfo?
@@ -10,11 +10,15 @@ struct SetupView: View {
     var body: some View {
         let importing = store.cacheImport
         VStack(spacing: 0) {
-            row("folder.fill", .blue, "Drop folder", "Agents write pages here. Folders inside become categories and folders in PageDock.") {
+            row("folder.fill", .blue, "Vault", "Agents write pages here. Folders inside become categories and folders in PageDock.") {
                 let dir = store.state?.settings.dropDir ?? ""
                 Button(dir.replacingOccurrences(of: NSHomeDirectory(), with: "~")) { NSWorkspace.shared.open(URL(filePath: dir)) }
                     .buttonStyle(.plain).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.middle).help("Show in Finder")
-                Button("Change…") { chooseFolder() }
+                if let vault = store.state?.vault, let problem = vault.problem {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.bad).help(problem).accessibilityLabel(problem)
+                    if !vault.gone { Button("Retry") { store.send("POST", "vault/retry") }.help(problem) }
+                }
+                Button("Change…") { chooseFolder() }.help("Copies the Vault to another folder. The old folder stays.")
             }
             row("wand.and.stars", .purple, "Skill", "Teaches agents where to write pages and how to tell PageDock.") {
                 ForEach(skill?.targets ?? []) { t in

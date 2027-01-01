@@ -135,6 +135,13 @@ private struct PreviewPanel: View {
                 }
                 .help(page.missingFiles.joined(separator: "\n"))
             }
+            if page.notInVault && !store.reading {
+                Notice(symbol: "folder.badge.questionmark", color: .bad, text: "Its file was deleted from the Vault.") {
+                    Button("Put Back") { store.send("POST", "pages/\(page.id)/vault") }.buttonStyle(Pill())
+                    Button("Delete…") { store.delete(page) }.buttonStyle(Pill())
+                }
+                .help("PageDock still has this page and its versions.")
+            }
             if waiting {
                 Notice(symbol: "arrow.triangle.2.circlepath", color: .accent, text: "A new version is ready. Your typing was left alone.") {
                     Button("Show it") { reload += 1 }.buttonStyle(Pill())

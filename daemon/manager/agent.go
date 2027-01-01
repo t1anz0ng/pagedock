@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/t1anz0ng/pagedock/daemon/ingest"
@@ -67,76 +66,46 @@ func (m *Manager) editable(p *PageView) (root, entry string, err error) {
 	return m.handOver(p, drop, zip)
 }
 
-// handOver copies the version being served into the drop folder and ties the page to that copy.
+// handOver copies the version being served into the Vault and ties the page to that copy.
 // A zip that the page came from is kept inside the new folder, hidden so that it isn't read again.
 func (m *Manager) handOver(p *PageView, drop, zip string) (root, entry string, err error) {
-	info, err := ingest.Inspect(p.Root)
+	l := m.snapshot()
+	lp := l.Page(p.ID)
+	if lp == nil {
+		return "", "", library.ErrNotFound
+	}
+	rel, hash, isNew, err := m.putFile(&l, lp)
 	if err != nil {
 		return "", "", err
-	}
-	m.mu.RLock()
-	l := clone(m.lib)
-	m.mu.RUnlock()
-	used := func(rel string) bool {
-		return exists(filepath.Join(drop, rel)) || slices.ContainsFunc(l.Pages, func(o library.Page) bool { return strings.EqualFold(o.DropPath, rel) })
-	}
-
-	// Mirror where the page is filed, unless the scan wouldn't look there.
-	var names []string
-	for f := l.Folder(p.FolderID); f != nil; f = l.Folder(f.ParentID) {
-		names = append(names, f.Name)
-	}
-	if c := l.Category(p.CategoryID); c != nil {
-		names = append(names, c.Name)
-	}
-	slices.Reverse(names)
-	place := filepath.Join(names...)
-	for i, n := range names {
-		if i == maxDepth || len(n) > 200 || hidden(n) || strings.HasSuffix(n, "_files") || strings.ContainsAny(n, "/:") || isPage(filepath.Join(append([]string{drop}, names[:i+1]...)...), "") {
-			place = ""
-			break
-		}
-	}
-
-	single := info.Files == 1 && info.Entry == "index.html" && zip == ""
-	base := filepath.Join(place, p.Slug)
-	for n := 2; used(base) || used(base+".html") || used(base+".htm") || used(base+"_files"); n++ {
-		base = filepath.Join(place, fmt.Sprintf("%s-%d", p.Slug, n))
-	}
-	rel := base
-	if single {
-		rel += ".html"
 	}
 	full := filepath.Join(drop, rel)
-
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		return "", "", err
-	}
-	tmp := filepath.Join(drop, ".pagedock-"+newID())
-	defer os.RemoveAll(tmp)
-	if err := os.CopyFS(tmp, os.DirFS(info.Root)); err != nil {
-		return "", "", err
-	}
-	from := tmp
-	if single {
-		from = filepath.Join(tmp, info.Entry)
-	}
-	if err := os.Rename(from, full); err != nil {
-		return "", "", err
-	}
-	hash, _, err := fingerprint(full)
-	if err == nil {
-		err = m.Update(func(l *library.Library) error {
-			lp := l.Page(p.ID)
-			if lp == nil {
-				return library.ErrNotFound
+	if zip != "" {
+		if st, serr := os.Stat(full); serr == nil && !st.IsDir() { // the zip needs a folder to stay in
+			dir := strings.TrimSuffix(rel, filepath.Ext(rel))
+			if err := os.Mkdir(filepath.Join(drop, dir), 0o755); err != nil {
+				return "", "", err
 			}
-			lp.DropPath, lp.DropHash, lp.DropVersion = rel, hash, p.Current
-			return nil
-		})
+			if err := os.Rename(full, filepath.Join(drop, dir, "index.html")); err != nil {
+				return "", "", err
+			}
+			rel, full = dir, filepath.Join(drop, dir)
+			if hash, _, err = fingerprint(full); err != nil {
+				return "", "", err
+			}
+		}
 	}
+	err = m.Update(func(l *library.Library) error {
+		lp := l.Page(p.ID)
+		if lp == nil {
+			return library.ErrNotFound
+		}
+		lp.DropPath, lp.DropHash, lp.DropVersion, lp.DropOwn, lp.DropMove = rel, hash, p.Current, zip == "", false
+		return nil
+	})
 	if err != nil {
-		_ = os.RemoveAll(full)
+		if isNew {
+			_ = os.RemoveAll(full)
+		}
 		return "", "", err
 	}
 	if zip != "" {
@@ -144,8 +113,10 @@ func (m *Manager) handOver(p *PageView, drop, zip string) (root, entry string, e
 			return "", "", err
 		}
 	}
-	if single {
+	if st, err := os.Stat(full); err != nil {
+		return "", "", err
+	} else if !st.IsDir() {
 		return filepath.Dir(full), filepath.Base(full), nil
 	}
-	return full, info.Entry, nil
+	return full, p.CurrentVersion().Entry, nil
 }

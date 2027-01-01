@@ -37,28 +37,32 @@ type Manager struct {
 	watch       chan struct{}
 	focus       chan struct{}
 	focusLinked chan struct{}
+	vault       chan struct{}   // the library changed, so the Vault may have to
+	cantPut     map[string]bool // pages that couldn't be put in the Vault; guarded by scan
 
 	background atomic.Bool  // the person is using another app
 	liveUntil  atomic.Int64 // when changes stop showing at once in the background, in Unix nanoseconds
 
 	// write serialises changes; mu guards the fields below.
-	write    sync.Mutex
-	mu       sync.RWMutex
-	lib      library.Library
-	hostErr  string
-	port     int                       // the shared port in use, or 0
-	pick     bool                      // look at the chosen port again, even if the one in use is fine
-	moved    string                    // why another port than the chosen one is in use
-	text     map[string]string         // page id to searchable text
-	needs    map[string][]library.Need // page id to what its code uses from the internet
-	absent   map[string][]string       // page id to its own files that aren't there
-	batch    Import
-	cache    cacheReader
-	requests []host.Request
-	activity []Activity
-	started  time.Time // when hosting last started; zero while it isn't running
-	subs     map[chan Event]bool
-	dirty    bool
+	write     sync.Mutex
+	mu        sync.RWMutex
+	lib       library.Library
+	hostErr   string
+	vaultErr  string                    // why pages can't be put in the Vault
+	vaultStop bool                      // the next ones would fail too
+	port      int                       // the shared port in use, or 0
+	pick      bool                      // look at the chosen port again, even if the one in use is fine
+	moved     string                    // why another port than the chosen one is in use
+	text      map[string]string         // page id to searchable text
+	needs     map[string][]library.Need // page id to what its code uses from the internet
+	absent    map[string][]string       // page id to its own files that aren't there
+	batch     Import
+	cache     cacheReader
+	requests  []host.Request
+	activity  []Activity
+	started   time.Time // when hosting last started; zero while it isn't running
+	subs      map[chan Event]bool
+	dirty     bool
 }
 
 // Event is pushed to connected clients.
@@ -91,6 +95,8 @@ type PageView struct {
 	Online []library.Need `json:"online"`
 	// MissingFiles lists the page's own files that it loads but that aren't there.
 	MissingFiles []string `json:"missingFiles"`
+	// NotInVault says that the page's file was deleted by hand. The page itself is still in the library.
+	NotInVault bool `json:"notInVault"`
 }
 
 // Import is a group of pages that arrived through the drop folder around the same time.
@@ -116,6 +122,7 @@ type State struct {
 	Folders    []library.Folder   `json:"folders"`
 	Pages      []PageView         `json:"pages"`
 	Import     *Import            `json:"import"`
+	Vault      VaultState         `json:"vault"`
 }
 
 // namesWork can be replaced in tests.
@@ -125,7 +132,7 @@ func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, names: namesWork(), watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), focusLinked: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, names: namesWork(), watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), focusLinked: make(chan struct{}, 1), vault: make(chan struct{}, 1), cantPut: map[string]bool{}, text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -134,7 +141,7 @@ func Open(dir, home string) (*Manager, error) {
 	data, err := os.ReadFile(m.file())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		m.lib = library.Library{Format: 1, Settings: library.Settings{Port: freePort(8080), Hosting: true, Offline: true, DropDir: filepath.Join(home, "PageDock"), KeepVersions: 20}}
+		m.lib = library.Library{Format: 1, Settings: library.Settings{Port: freePort(8080), Hosting: true, Offline: true, DropDir: filepath.Join(home, "PageDock"), KeepVersions: 20}, Vault: 1}
 		if err := m.save(m.lib); err != nil {
 			return nil, err
 		}
@@ -235,6 +242,7 @@ func (m *Manager) Update(fn func(*library.Library) error) error {
 			next.Pages[i].Views, next.Pages[i].LastOpenedAt = p.Views, p.LastOpenedAt
 		}
 	}
+	markMoves(&m.lib, &next)
 	if err := m.save(next); err != nil {
 		m.mu.Unlock()
 		return err
@@ -243,6 +251,7 @@ func (m *Manager) Update(fn func(*library.Library) error) error {
 	m.mu.Unlock()
 	m.apply()
 	m.publish(Event{Type: "changed"})
+	m.tidyVault()
 	return nil
 }
 
@@ -476,6 +485,7 @@ func (m *Manager) State() State {
 		b := Import{Time: m.batch.Time, PageIDs: slices.Clone(m.batch.PageIDs)}
 		s.Import = &b
 	}
+	s.Vault = m.vaultState(&l)
 	ip := ""
 	if l.Settings.LAN {
 		if ip = lanIP(); ip != "" {
@@ -487,6 +497,7 @@ func (m *Manager) State() State {
 		v := PageView{Page: *p, Path: l.PagePath(p), Root: m.root(p), Link: s.BaseURL + "/p/" + p.ID}
 		_, err := os.Stat(filepath.Join(v.Root, p.CurrentVersion().Entry))
 		v.Missing = err != nil
+		v.NotInVault = p.DropPath != "" && !s.Vault.Gone && !there(filepath.Join(l.Settings.DropDir, p.DropPath))
 		v.Online, v.MissingFiles = m.online(p), append([]string{}, m.absent[p.ID]...)
 		if m.names {
 			v.URL = host.PageOrigin(p.ID, l.Settings.Port) + "/"
@@ -526,7 +537,9 @@ type Publish struct {
 	Tags       []string `json:"tags"`
 
 	dropPath, dropHash string
-	written            time.Time // when a dropped page was last changed
+	written            time.Time  // when a dropped page was last changed
+	saved              *vaultPage // what a Vault from another library says about the page
+	refile             bool       // the dropped item belongs in another folder
 }
 
 // Publish stores a page and returns its id.
@@ -551,6 +564,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 	id := r.PageID
 	if id == "" {
 		id = newID()
+	}
+	if r.saved != nil {
+		id = r.saved.ID
 	}
 
 	var info ingest.Info
@@ -598,11 +614,11 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 	if source == "" {
 		source = library.SourceFrom(r.SourceURL)
 	}
-	if r.PageID == "" && r.dropPath != "" && r.SourceURL != "" {
+	if r.PageID == "" && r.dropPath != "" && r.SourceURL != "" && r.saved == nil {
 		// An agent brought in an artifact that came from the Claude app's cache before. Keep one page.
 		m.mu.RLock()
 		for _, p := range m.lib.Pages {
-			if p.SourceURL == r.SourceURL && p.DropPath == "" && p.LinkPath == "" {
+			if p.SourceURL == r.SourceURL && (p.DropPath == "" || p.DropOwn) && p.LinkPath == "" {
 				id, r.PageID = p.ID, p.ID
 				if p.CategoryID != "" {
 					r.CategoryID, r.FolderID = p.CategoryID, p.FolderID
@@ -619,6 +635,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			if !r.written.IsZero() && r.written.Before(now) { // keeps the age of pages that are moved in
 				now = r.written.UTC()
 			}
+			if r.saved != nil && !r.saved.UpdatedAt.IsZero() && r.saved.UpdatedAt.Before(now) {
+				now = r.saved.UpdatedAt
+			}
 			if r.PageID != "" {
 				return library.ErrNotFound
 			}
@@ -633,6 +652,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 				name = "Untitled page"
 			}
 			np := library.Page{ID: id, Enabled: true, Source: source, SourceURL: r.SourceURL, Tags: library.CleanTags(r.Tags), CreatedAt: now}
+			if r.saved != nil {
+				r.saved.apply(&np)
+			}
 			if r.Link {
 				np.LinkPath, np.LinkStamp = info.Root, stamp(info.Root)
 			}
@@ -654,7 +676,7 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			if p.Source == "" {
 				p.Source = source
 			}
-			if r.dropPath != "" && p.CategoryID == "" && r.CategoryID != "" && p.DropPath == "" {
+			if r.dropPath != "" && p.CategoryID == "" && r.CategoryID != "" && (p.DropPath == "" || p.DropOwn && p.DropPath != r.dropPath) {
 				if err := l.PlacePage(p, p.Name, r.CategoryID, r.FolderID); err != nil {
 					return err
 				}
@@ -662,7 +684,12 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			p.Tags = library.CleanTags(append(p.Tags, r.Tags...))
 		}
 		if r.dropPath != "" {
-			p.DropPath, p.DropHash = r.dropPath, r.dropHash
+			if own := filepath.Join(l.Settings.DropDir, p.DropPath); p.DropOwn && p.DropPath != "" && p.DropPath != r.dropPath && there(own) && !unread(own, p) {
+				if err := m.setAside(own, p.ID); err != nil { // what the agent wrote takes its place
+					return err
+				}
+			}
+			p.DropPath, p.DropHash, p.DropOwn, p.DropMove = r.dropPath, r.dropHash, false, p.DropMove || r.refile
 		}
 		v := library.Version{Number: 1, CreatedAt: now, UpdatedAt: now, Entry: info.Entry, Files: info.Files, Bytes: info.Bytes, Source: source, Externals: info.Externals, Dropped: r.dropPath != ""}
 		var last library.Version
@@ -692,6 +719,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		p.Current, p.UpdatedAt = v.Number, now
 		if r.dropPath != "" {
 			p.DropVersion = v.Number
+			if r.saved != nil && r.saved.Ready && r.saved.Older {
+				p.DropVersion = -1 // the file holds a version that isn't in this library
+			}
 		}
 		m.prune(p, l.Settings.KeepVersions)
 		m.setText(p)
@@ -924,14 +954,26 @@ type SettingsPatch struct {
 	Offline      *bool   `json:"offline"`
 	DropDir      *string `json:"dropDir"`
 	KeepVersions *int    `json:"keepVersions"`
+	VaultSeen    *bool   `json:"vaultSeen"` // the person was told that their pages are in the Vault
 	// NextPort moves to the next free port.
 	NextPort bool `json:"nextPort"`
 }
 
 func (m *Manager) PatchSettings(r SettingsPatch) error {
+	moved, done, undo := func(*library.Library) {}, func() {}, func() {}
 	if r.DropDir != nil {
 		if err := m.checkDropDir(*r.DropDir); err != nil {
 			return err
+		}
+		m.scan.Lock()
+		defer m.scan.Unlock()
+		if dir := filepath.Clean(*r.DropDir); dir != filepath.Clean(m.vaultDir()) {
+			r.DropDir = &dir
+			var err error
+			if moved, done, undo, err = m.changeVault(dir); err != nil {
+				undo()
+				return err
+			}
 		}
 	}
 	err := m.Update(func(l *library.Library) error {
@@ -956,15 +998,19 @@ func (m *Manager) PatchSettings(r SettingsPatch) error {
 		set(&s.Hosting, r.Hosting)
 		set(&s.Offline, r.Offline)
 		set(&s.KeepVersions, r.KeepVersions)
+		if r.VaultSeen != nil && *r.VaultSeen {
+			l.VaultNews = false
+		}
 		if r.DropDir != nil && *r.DropDir != s.DropDir {
 			s.DropDir = *r.DropDir
-			for i := range l.Pages { // items in the old folder are no longer followed
-				l.Pages[i].DropPath, l.Pages[i].DropHash, l.Pages[i].DropVersion = "", "", 0
-			}
+			moved(l)
 		}
 		return nil
 	})
-	if err == nil {
+	if err != nil {
+		undo()
+	} else {
+		done()
 		err = m.writeConfig()
 	}
 	if r.DropDir != nil {
@@ -972,6 +1018,11 @@ func (m *Manager) PatchSettings(r SettingsPatch) error {
 		case m.watch <- struct{}{}:
 		default:
 		}
+		clear(m.cantPut)
+		m.mu.Lock()
+		m.vaultStop, m.vaultErr = false, ""
+		m.mu.Unlock()
+		m.tidyVault()
 	}
 	return err
 }
@@ -1004,7 +1055,7 @@ func (m *Manager) Delete(fn func(*library.Library) ([]string, error)) error {
 		}
 		if d := dropped[id]; d != "" {
 			if _, serr := os.Lstat(d); serr == nil {
-				err = errors.Join(err, moveAway(d, filepath.Join(m.dir, "Removed", id+" "+filepath.Base(d))))
+				err = errors.Join(err, m.setAside(d, id))
 			}
 		}
 		m.mu.Lock()

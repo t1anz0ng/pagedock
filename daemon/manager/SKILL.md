@@ -5,7 +5,7 @@ description: Save an HTML page, artifact, report, prototype or small web app to 
 
 # Save pages to PageDock
 
-PageDock hosts HTML pages on this Mac. You write a file into its drop folder and send one
+PageDock hosts HTML pages on this Mac. You write a file into its Vault folder and send one
 HTTP request. The page then appears in the app and gets a local link.
 
 ## 1. Read the settings
@@ -14,7 +14,7 @@ HTTP request. The page then appears in the app and gets a local link.
 cat ~/.pagedock/config.json
 ```
 
-- `dropDir`: the folder to write into
+- `dropDir`: the Vault, the folder to write into
 - `notifyUrl`: the address to call when you are done
 - `baseUrl`: where the whole library can be browsed
 
@@ -32,7 +32,8 @@ The folders above a page decide where it is filed:
 
 - Run `ls` on `dropDir` first and reuse a category or folder that fits. Missing ones are created.
 - A page written directly into `dropDir` goes to the Inbox. Use that when no category is clear.
-- To update a page, write to the same path again. PageDock keeps earlier versions, and counts
+- To update a page, write to the same path again, or to the `file` from the last answer. That also works
+  after the user moved the page in PageDock. PageDock keeps earlier versions, and counts
   saves within two minutes as one.
 - Write built output, not source. JSX, TSX and Markdown must become HTML first.
 - Pages must work offline, so put styles, scripts and images in the file or next to it. PageDock

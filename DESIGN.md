@@ -138,7 +138,7 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 | Switch | On or Off, focusable or disabled. Move the white knob between ends with a 2 pt inset. Label the setting, not the switch position. |
 | SettingsRow | Label plus switch, choice, value or action. Add 8 pt vertical padding for helper text. Use a divider within groups. |
 | EntryField | Single-line name, port or tags, multiline notes, icon or color choice, file path or clipboard source. Use 7-radius wells with 9 × 6 padding for editable text. Validate before committing. |
-| SetupRow | Drop folder, Skill or Import. Colored symbol tile, label, flexible space and trailing controls. Support update available, copied and expanded states. |
+| SetupRow | Vault, Skill or Import. Colored symbol tile, label, flexible space and trailing controls. Support update available, copied and expanded states. |
 | ImportPanel | Inline region below the Import controls. Hidden, waiting, scanning, choosing, empty, importing, failed or complete. Keep status and actions outside its scroll view. |
 | ArtifactRow | Single page, design parent or indented board. Checked, unchecked, mixed parent, unavailable, incomplete, already imported or busy. Separate disclosure from selection. |
 | ImportProgress | Determinate scan or import with text counts. Show waiting text until totals are known. A 5 pt track spans the available width. |
@@ -186,7 +186,7 @@ Select the first result, keep the highlighted row in view with ↑ and ↓, and 
 | New Folder… / Rename… | Use “New folder” or “Rename page”. Prefill the current name for rename. Validate in context. “Enter a unique name without special characters” is the correction for invalid names. |
 | Category or folder menu | Support creation below a parent, rename and delete. Categories also offer color, Move Up and Move Down. Disable impossible moves. |
 | Serve Folder in Place… | “Choose a folder to serve in place”. Show the chosen location and “Files stay in this folder. PageDock won’t keep versions.” Offer Cancel and Serve in place. Track changes at the source. |
-| Delete… | Ask Delete “{title}”? For managed pages say “All versions and the file in the drop folder go to the Trash.” For linked pages say “The original folder stays where it is.” Offer Cancel and destructive Delete. |
+| Delete… | Ask Delete “{title}”? For managed pages say “All versions and the file in the Vault go to the Trash.” For linked pages say “The original folder stays where it is.” Offer Cancel and destructive Delete. |
 
 Use 410-wide custom name and confirmation panels with 22 pt padding in Compact. Native file choosers retain system dimensions. Keep errors next to the action and preserve valid input on failure.
 
@@ -211,6 +211,8 @@ Hosting includes Host this page, Single-page app and List folder contents. Expla
 | Saved | “Works without internet” in green with a check. Remove from Needs internet. Never claim success while required resources remain remote. |
 | Partial save | “Couldn’t save all files” and a specific reason, for example “This page still needs internet for a live data feed.” Keep the online state after OK. |
 | Hosting disabled | Off badge. Replace preview with “This page is off”, “PageDock isn’t hosting it.” and Host this page. |
+| Not in the Vault | “Its file was deleted from the Vault.” above the document, with Put Back and Delete…. The page keeps working. |
+| Vault filled | Once after an upgrade, one line above the page list: “Pages are in the Vault”, Show and dismiss. Show opens the folder. |
 | Missing root | Missing badge and “Files are missing” with the expected path. Retain metadata. Do not show a stale live preview. |
 | Update while typing | “A new version is ready. Your typing was left alone.” Keep focus, caret and live document. Show it applies the pending revision. Otherwise update automatically. |
 
@@ -222,7 +224,7 @@ Put **Settings** at the leading edge of the title bar row, keeping the sidebar b
 
 | Place | Groups and rows, in order |
 |---|---|
-| Left column | AI Tools: Drop folder, Skill, Import. Notifications: Show alerts below the notch, New pages, Server error, then its note. |
+| Left column | AI Tools: Vault, Skill, Import. Notifications: Show alerts below the notch, New pages, Server error, then its note. |
 | Right column | General: Interface size, Open at login. Hosting and pages: Port, Share on local network, Save web files for offline use, Versions kept for each page, Library. |
 | Full width | Activity: one line with state and filter, the four figures, the events. |
 
@@ -244,7 +246,7 @@ Keep exactly three single-line rows. Use an 18 pt blue folder, purple wand and o
 
 | Row | Controls and behavior |
 |---|---|
-| Drop folder | Show the watched location, initially `~/PageDock`. Change… opens a directory chooser. Cancel preserves the previous location. |
+| Vault | Show the watched location, initially `~/PageDock`. Change… opens a directory chooser. Cancel preserves the previous location. Choosing copies the files and leaves the old folder. If pages can’t be put there, show an amber triangle with the reason in help, and Retry. If the folder is gone, show the triangle alone. |
 | Skill | Claude Code and Other agents checkboxes reflect installed targets. Offer Update when installed instructions are stale. Copy Skill copies the instructions for another tool. |
 | Import | Claude app… toggles the inline list. Claude Code… opens “Import with Claude Code” with Cancel and Open Claude Code. “Finds pages on this Mac and all artifacts in your Claude account. Press Return in Claude Code to start.” Copy Prompt copies the migration request for another agent. |
 

@@ -35,7 +35,7 @@ struct API: Decodable {
         if !query.isEmpty { parts.queryItems = query }
         var r = URLRequest(url: parts.url!)
         r.httpMethod = method
-        r.timeoutInterval = 120
+        r.timeoutInterval = body?["dropDir"] == nil ? 120 : 3600 // copying the Vault to another disk can take long
         r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         if let body {
             r.httpBody = try? JSONSerialization.data(withJSONObject: body)

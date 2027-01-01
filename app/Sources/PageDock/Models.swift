@@ -16,9 +16,23 @@ struct LibraryState: Decodable {
     var folders: [Folder]
     var pages: [Page]
     var `import`: PageImport?
+    var vault: VaultState
 }
 
-/// Pages that arrived through the drop folder around the same time.
+/// How the folder that holds the pages' files is doing.
+struct VaultState: Decodable, Equatable {
+    var pending: Int // pages that aren't in it yet
+    var error: String
+    var gone, news: Bool
+
+    /// What the person should know, or nil when all is well.
+    var problem: String? {
+        if gone { return "PageDock can't find this folder. Your pages still work. Connect its disk, or choose another folder." }
+        return error.isEmpty ? nil : "\(pending == 1 ? "One page isn't" : "\(pending) pages aren't") in the Vault yet. \(error)"
+    }
+}
+
+/// Pages that arrived through the Vault around the same time.
 struct PageImport: Decodable, Equatable {
     var time: Date
     var pageIds: [String]
@@ -72,7 +86,7 @@ struct PageVersion: Decodable, Identifiable, Hashable {
 struct Page: Decodable, Identifiable, Hashable {
     var id, categoryId, folderId, name, source, sourceUrl, notes: String
     var tags: [String]
-    var favorite, enabled, spa, browse, missing: Bool
+    var favorite, enabled, spa, browse, missing, notInVault: Bool
     var linkPath, dropPath: String
     var port, current, views: Int
     var versions: [PageVersion]

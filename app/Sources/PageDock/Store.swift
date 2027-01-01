@@ -468,7 +468,7 @@ final class Store {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    /// Copies what an agent needs to edit the page. The server may first put a file for it in the drop folder.
+    /// Copies what an agent needs to edit the page. The server may first put a file for it in the Vault.
     func copyForAgent(_ page: Page) {
         guard let api else { return }
         Task {
@@ -494,7 +494,7 @@ final class Store {
         confirmDelete("Delete “\(page.name)”?",
                       page.isLinked ? "It is removed from PageDock. Its folder stays where it is."
                           : page.dropPath.isEmpty ? "All its versions go to the Trash."
-                          : "All its versions and its file in the drop folder go to the Trash.",
+                          : "All its versions and its file in the Vault go to the Trash.",
                       path: "pages/\(page.id)")
     }
 }

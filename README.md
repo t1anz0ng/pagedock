@@ -76,7 +76,7 @@ To update, replace the app with the newer version. Your pages and settings are k
 
 The page appears in your library, and your agent replies with its link.
 
-You can also save HTML files in the drop folder yourself. It is `~/PageDock` at first, and its subfolders become categories and folders.
+You can also save HTML files in the Vault yourself. It is `~/PageDock` at first, and its subfolders become categories and folders.
 
 ### Import existing pages
 

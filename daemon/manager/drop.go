@@ -19,12 +19,14 @@ import (
 	"github.com/fsnotify/fsnotify"
 
 	"github.com/t1anz0ng/pagedock/daemon/host"
+	"github.com/t1anz0ng/pagedock/daemon/ingest"
 	"github.com/t1anz0ng/pagedock/daemon/library"
 )
 
 // Config is written to ~/.pagedock/config.json so that agents can find the drop folder.
 type Config struct {
 	DropDir   string `json:"dropDir"`
+	VaultDir  string `json:"vaultDir"` // the same folder, by the name people see
 	NotifyURL string `json:"notifyUrl"`
 	BaseURL   string `json:"baseUrl"`
 }
@@ -35,10 +37,10 @@ func (m *Manager) writeConfig() error {
 	port := m.shared()
 	m.mu.RUnlock()
 	if err := os.MkdirAll(s.DropDir, 0o755); err != nil {
-		return err
+		log.Printf("the Vault isn't there: %v", err) // its disk may not be connected; the library works without it
 	}
 	base := fmt.Sprintf("http://localhost:%d", port)
-	data, _ := json.MarshalIndent(Config{DropDir: s.DropDir, NotifyURL: base + host.NotifyPath, BaseURL: base}, "", "  ")
+	data, _ := json.MarshalIndent(Config{DropDir: s.DropDir, VaultDir: s.DropDir, NotifyURL: base + host.NotifyPath, BaseURL: base}, "", "  ")
 	file := filepath.Join(m.home, ".pagedock", "config.json")
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
@@ -69,7 +71,7 @@ func (m *Manager) checkDropDir(dir string) error {
 	if rel, err := filepath.Rel(m.dir, dir); err == nil && filepath.IsLocal(rel) {
 		return library.Errorf("That folder belongs to PageDock. Choose another one.")
 	}
-	if list, err := os.ReadDir(dir); err == nil && len(list) > 200 {
+	if list, err := os.ReadDir(dir); err == nil && len(list) > 200 && !isVault(dir) {
 		return library.Errorf("That folder already holds a lot of files. Choose an empty one.")
 	}
 	return nil
@@ -106,6 +108,11 @@ type dropItem struct {
 	hash    string
 }
 
+func (it dropItem) isDir(dir string) bool {
+	st, err := os.Stat(filepath.Join(dir, it.rel))
+	return err == nil && st.IsDir()
+}
+
 func hidden(name string) bool { return strings.HasPrefix(name, ".") || name == "node_modules" }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -118,9 +125,72 @@ func isPage(dir, entry string) bool {
 	return exists(filepath.Join(dir, "index.html")) || exists(filepath.Join(dir, "package.json")) || entry != "" && exists(filepath.Join(dir, entry))
 }
 
+// wasPage reports whether a folder that doesn't look like a page is one that was moved by hand.
+func wasPage(dir string, gone []library.Page) bool {
+	for _, p := range gone {
+		if e := p.CurrentVersion().Entry; e != "" && exists(filepath.Join(dir, e)) {
+			if hash, _, err := fingerprint(dir); err == nil && hash == p.DropHash {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// movedPage finds the page that an unknown item was before someone moved or renamed it: its content
+// is the same. When several match, only one with the same name counts. It returns "" when that isn't clear.
+func movedPage(it dropItem, gone []library.Page) string {
+	var same, named []string
+	for _, p := range gone {
+		if p.DropHash == it.hash {
+			same = append(same, p.ID)
+			if filepath.Base(p.DropPath) == filepath.Base(it.rel) {
+				named = append(named, p.ID)
+			}
+		}
+	}
+	switch {
+	case len(named) == 1:
+		return named[0]
+	case len(same) == 1:
+		return same[0]
+	}
+	return ""
+}
+
+// follow ties a page to the new path of its file, and files it where the file is now.
+func (m *Manager) follow(id string, it dropItem) error {
+	p := m.Page(id)
+	if p == nil {
+		return library.ErrNotFound
+	}
+	cat, folder := p.CategoryID, p.FolderID
+	if from := filepath.Dir(p.DropPath); from != filepath.Dir(it.rel) { // a new name alone leaves the page where it was filed
+		var err error
+		if cat, folder, err = m.ensurePlace(it.place); err != nil {
+			return err
+		}
+	}
+	return m.Update(func(l *library.Library) error {
+		p := l.Page(id)
+		if p == nil {
+			return library.ErrNotFound
+		}
+		old := p.DropPath
+		p.DropPath = it.rel
+		if p.DropMove { // PageDock itself moved it, and was stopped before it could say so
+			p.DropMove = false
+			former(p, old)
+			return nil
+		}
+		return l.PlacePage(p, p.Name, cat, folder)
+	})
+}
+
 // findDrops lists the pages under dir. A folder with an index.html is one page; other folders are places.
-// known maps the paths of pages that were read before to their main files.
-func findDrops(dir string, place []string, known map[string]string) []dropItem {
+// known maps the paths of pages that were read before to their main files, and gone holds the pages
+// whose files aren't there, which may have been moved here.
+func findDrops(dir string, place []string, known map[string]string, gone []library.Page) []dropItem {
 	var out []dropItem
 	list, _ := os.ReadDir(filepath.Join(append([]string{dir}, place...)...))
 	for _, e := range list {
@@ -133,9 +203,9 @@ func findDrops(dir string, place []string, known map[string]string) []dropItem {
 			if page, ok := strings.CutSuffix(e.Name(), "_files"); ok && (exists(filepath.Join(filepath.Dir(full), page+".html")) || exists(filepath.Join(filepath.Dir(full), page+".htm"))) {
 				continue // assets that belong to the page beside it
 			}
-			if !isPage(full, known[rel]) {
+			if !isPage(full, known[rel]) && !wasPage(full, gone) {
 				if len(place) < maxDepth {
-					out = append(out, findDrops(dir, append(append([]string{}, place...), e.Name()), known)...)
+					out = append(out, findDrops(dir, append(append([]string{}, place...), e.Name()), known, gone)...)
 				}
 				continue
 			}
@@ -206,12 +276,18 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 	m.mu.RLock()
 	dir := m.lib.Settings.DropDir
 	known, entries := map[string]library.Page{}, map[string]string{}
+	var gone []library.Page
 	for _, p := range m.lib.Pages {
 		if p.DropPath != "" {
 			known[p.DropPath], entries[p.DropPath] = p, p.CurrentVersion().Entry
 		}
 	}
 	m.mu.RUnlock()
+	for rel, p := range known {
+		if _, err := os.Lstat(filepath.Join(dir, rel)); errors.Is(err, fs.ErrNotExist) {
+			gone = append(gone, p)
+		}
+	}
 	problems = map[string]string{}
 	fail := func(rel string, err error) {
 		problems[rel] = err.Error()
@@ -221,8 +297,47 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			m.note(Activity{Kind: kind, Detail: rel + ": " + err.Error(), Result: "failed"})
 		}
 	}
-	for _, it := range findDrops(dir, nil, entries) {
+	items := findDrops(dir, nil, entries, gone)
+	found := map[string]bool{}
+	for _, it := range items {
+		found[it.rel] = true
+	}
+	for _, it := range items { // on most disks, the old path still answers after only upper and lower case changed
+		if _, seen := known[it.rel]; !seen {
+			for rel, p := range known {
+				if !found[rel] && strings.EqualFold(rel, it.rel) && !slices.ContainsFunc(gone, func(g library.Page) bool { return g.ID == p.ID }) {
+					gone = append(gone, p)
+				}
+			}
+		}
+	}
+	// Files at known paths are read first, so that nothing unread is replaced below.
+	slices.SortStableFunc(items, func(a, b dropItem) int {
+		_, x := known[a.rel]
+		_, y := known[b.rel]
+		switch {
+		case x && !y:
+			return -1
+		case y && !x:
+			return 1
+		}
+		return 0
+	})
+	var list *vaultFile // what the Vault says about its pages; read when something is new
+	for _, it := range items {
 		old, seen := known[it.rel]
+		if id := movedPage(it, gone); !seen && id != "" {
+			if err := m.follow(id, it); err != nil {
+				fail(it.rel, err)
+				continue
+			}
+			gone = slices.DeleteFunc(gone, func(p library.Page) bool { return p.ID == id })
+			delete(m.failed, it.rel)
+			m.stayLive()
+			ids = append(ids, id)
+			m.note(Activity{Kind: kind, Source: m.Page(id).Source, Detail: it.rel, Result: "updated", PageID: id})
+			continue
+		}
 		if seen && old.DropHash == it.hash {
 			continue
 		}
@@ -232,8 +347,42 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 		}
 		r := Publish{PageID: old.ID, Path: filepath.Join(dir, it.rel), dropPath: it.rel, dropHash: it.hash, written: it.changed}
 		if !seen {
-			var err error
-			if r.CategoryID, r.FolderID, err = m.ensurePlace(it.place); err != nil {
+			if ok, err := m.claim(it); ok || err != nil {
+				if err != nil {
+					fail(it.rel, err)
+				}
+				continue
+			}
+			if p := m.returned(it.rel); p != nil {
+				// The page was filed elsewhere in PageDock, and an agent saved to its old path.
+				now := filepath.Join(dir, p.DropPath)
+				if there(now) {
+					if unread(now, &p.Page) {
+						again = true
+						continue
+					}
+					if _, err := ingest.Inspect(r.Path); err != nil && it.isDir(dir) {
+						fail(it.rel, err)
+						continue
+					}
+					if err := m.setAside(now, p.ID); err != nil {
+						fail(it.rel, err)
+						continue
+					}
+				}
+				r.PageID, r.refile, seen = p.ID, true, true
+			}
+		}
+		if !seen {
+			if list == nil {
+				v := readVault(dir)
+				list = &v
+			}
+			placed, err := m.saved(dir, it, list, &r)
+			if err == nil && !placed {
+				r.CategoryID, r.FolderID, err = m.ensurePlace(it.place)
+			}
+			if err != nil {
 				fail(it.rel, err)
 				continue
 			}
@@ -260,6 +409,7 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 		m.mu.Unlock()
 		m.note(a)
 	}
+	m.moveFiles()
 	return ids, problems, again
 }
 
@@ -283,7 +433,7 @@ func (m *Manager) ensurePlace(place []string) (categoryID, folderID string, err 
 	find := func(l *library.Library) bool {
 		categoryID, folderID = "", ""
 		for _, c := range l.Categories {
-			if strings.EqualFold(c.Name, place[0]) {
+			if strings.EqualFold(c.Name, place[0]) || strings.EqualFold(dirName(c.Name), place[0]) {
 				categoryID = c.ID
 				break
 			}
@@ -294,7 +444,7 @@ func (m *Manager) ensurePlace(place []string) (categoryID, folderID string, err 
 	next:
 		for _, name := range place[1:] {
 			for _, f := range l.Folders {
-				if f.CategoryID == categoryID && f.ParentID == folderID && strings.EqualFold(f.Name, name) {
+				if f.CategoryID == categoryID && f.ParentID == folderID && (strings.EqualFold(f.Name, name) || strings.EqualFold(dirName(f.Name), name)) {
 					folderID = f.ID
 					continue next
 				}
@@ -352,12 +502,15 @@ func (m *Manager) notify(path string) any {
 		if r, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(r) {
 			rel = r
 		} else {
-			problems[path] = "That path is outside the drop folder " + dir
+			problems[path] = "That path is outside the Vault " + dir
 		}
 	}
 	pages := []notifyPage{}
 	for _, p := range m.State().Pages {
 		match := rel != "" && p.DropPath != "" && (p.DropPath == rel || strings.HasPrefix(rel, p.DropPath+string(filepath.Separator)))
+		for _, f := range p.DropFormer {
+			match = match || rel != "" && (f == rel || strings.HasPrefix(rel, f+string(filepath.Separator)))
+		}
 		for _, id := range ids {
 			match = match || id == p.ID
 		}
@@ -376,6 +529,9 @@ func (m *Manager) Watch(ctx context.Context) {
 	done := make(chan struct{})
 	go func() { m.watchLinked(ctx); close(done) }()
 	defer func() { <-done }()
+	kept := make(chan struct{})
+	go func() { m.keepVault(ctx); close(kept) }()
+	defer func() { <-kept }()
 	for ctx.Err() == nil {
 		if err := m.watchOnce(ctx); err != nil {
 			log.Printf("watching the drop folder: %v", err)
