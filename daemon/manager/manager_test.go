@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/t1anz0ng/pagedock/daemon/claudecache"
+	"github.com/t1anz0ng/pagedock/daemon/host"
 	"github.com/t1anz0ng/pagedock/daemon/library"
 )
 
@@ -367,11 +368,16 @@ func TestPagesAreSeparateOrigins(t *testing.T) {
 		t.Fatal(err2)
 	}
 	defer other.Close()
+	// Caddy closes its ports in any order, so the library's own port can take a moment longer.
+	within(t, 2*time.Second, "the library's port is free", func() bool { return host.PortFree(m.State().Settings.Port) })
 	m2, err := Open(m.dir, home)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m2.Close()
+	if s := m2.State(); !s.Running {
+		t.Fatalf("not hosting: %s", s.Error)
+	}
 	if q := m2.Page(a.ID); q.Port == a.Port {
 		t.Fatal("kept a busy port")
 	}
