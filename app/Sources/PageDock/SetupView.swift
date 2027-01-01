@@ -61,7 +61,7 @@ struct SetupView: View {
                     }
                 }
             }
-            step("tray.and.arrow.down.fill", .orange, "Bring in existing pages", "Have an agent find the artifacts and static pages already on this Mac.") {
+            step("tray.and.arrow.down.fill", .orange, "Bring in existing pages", "Have an agent find the pages on this Mac and the artifacts in your Claude account.") {
                 HStack {
                     Text("It shows you a list first, then copies. Originals stay where they are.").font(.system(size: ui(11, 12))).foregroundStyle(Color.dim)
                         .fixedSize(horizontal: false, vertical: true)

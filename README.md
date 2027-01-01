@@ -50,7 +50,8 @@ holds the current folder and address. The full instructions for agents are in
 [`SKILL.md`](daemon/manager/SKILL.md).
 
 To bring in pages you already have, use **Copy Prompt** in the same place and paste it into an agent.
-It lists what it finds, waits for your answer, then copies. The originals stay where they are.
+It lists what it finds on this Mac, waits for your answer, then copies. The originals stay where they are.
+If the agent has Claude's artifact tools, it also brings in the artifacts from your Claude account.
 
 ## Good to know
 
