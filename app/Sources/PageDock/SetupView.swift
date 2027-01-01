@@ -10,14 +10,14 @@ struct SetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Connect your AI tools").font(.system(size: pt(20), weight: .bold))
+                Text("Connect your AI tools").font(.system(size: ui(18, 20), weight: .bold))
                 Text("Any agent on this Mac can save pages here. It writes a file, tells PageDock, and the page shows up right away.")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
             }
             step("folder.fill", .blue, "Drop folder", "Agents write pages here. Folders inside become categories and folders in PageDock.") {
                 HStack {
                     Text((store.state?.settings.dropDir ?? "").replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .font(.system(size: pt(12), design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                        .font(.system(size: ui(12, 13), design: .monospaced)).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Show") { NSWorkspace.shared.open(URL(filePath: store.state?.settings.dropDir ?? "/")) }
                     Button("Change…") { chooseFolder() }
@@ -37,12 +37,12 @@ struct SetupView: View {
                                     if t.detected && !t.installed { Badge(text: "Found on this Mac") }
                                 }
                                 Text(t.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                                    .font(.system(size: pt(11))).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(t.path)
+                                    .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.middle).help(t.path)
                             }
                             Spacer()
                             if t.outdated { Button("Update") { set([t.id], true) } }
                             if t.installed {
-                                if !t.outdated { Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: pt(12))) }
+                                if !t.outdated { Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(Color.good).font(.system(size: ui(12, 13))) }
                                 Button("Remove") { set([t.id], false) }
                             }
                         }
@@ -55,7 +55,7 @@ struct SetupView: View {
                     }
                     Divider()
                     HStack {
-                        Text("For another agent, paste the skill into its instructions.").font(.system(size: pt(11))).foregroundStyle(.secondary)
+                        Text("For another agent, paste the skill into its instructions.").font(.system(size: ui(11, 12))).foregroundStyle(Color.dim)
                         Spacer()
                         copyButton("Copy Skill", skill?.text)
                     }
@@ -63,14 +63,14 @@ struct SetupView: View {
             }
             step("tray.and.arrow.down.fill", .orange, "Bring in existing pages", "Have an agent find the artifacts and static pages already on this Mac.") {
                 HStack {
-                    Text("It shows you a list first, then copies. Originals stay where they are.").font(.system(size: pt(11))).foregroundStyle(.secondary)
+                    Text("It shows you a list first, then copies. Originals stay where they are.").font(.system(size: ui(11, 12))).foregroundStyle(Color.dim)
                     Spacer()
                     copyButton("Copy Prompt", skill?.migratePrompt)
                 }
             }
             step("paperplane.fill", .green, "Try it", "Ask your agent:") {
                 Text("Make a one-page HTML dashboard with sample data and save it to PageDock.")
-                    .font(.system(size: pt(12.5))).italic().textSelection(.enabled)
+                    .font(.system(size: ui(12, 13))).italic().textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -86,8 +86,8 @@ struct SetupView: View {
             Tile(symbol: symbol, color: color, size: 26)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: pt(13), weight: .semibold))
-                    Text(detail).font(.system(size: pt(12))).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.system(size: ui(13, 14), weight: .semibold))
+                    Text(detail).font(.system(size: ui(12, 13))).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 content()
                     .padding(10)

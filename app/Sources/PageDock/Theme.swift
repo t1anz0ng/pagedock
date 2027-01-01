@@ -8,10 +8,18 @@ extension Color {
         self.init(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? make(dark) : make(light) })
     }
 
-    static let canvas = Color(light: 0xEFEFF1, dark: 0x19191B)
-    static let panel = Color(light: 0xFFFFFF, dark: 0x242426)
-    static let selectedRow = Color(light: 0xFFFFFF, dark: 0x38383B)
-    static let chartBlue = Color(light: 0x257DE0, dark: 0x338CED)
+    static let ink = Color(light: 0x20252D, dark: 0xF1F3F7)
+    static let dim = Color(light: 0x616B79, dark: 0xB0B7C3)
+    static let accent = Color(light: 0x1666DC, dark: 0x80B8FF)
+    static let button = Color(light: 0x1767DE, dark: 0x1767DE)
+    static let chosen = Color(light: 0xE4EFFF, dark: 0x293F61)
+    static let list = Color(light: 0xFFFFFF, dark: 0x24252A)
+    static let canvas = Color(light: 0xF5F6F9, dark: 0x1C1D21)
+    static let good = Color(light: 0x16824D, dark: 0x51DE93)
+    static let bad = Color(light: 0xB6431B, dark: 0xFFAD7E)
+    static let gold = Color(light: 0xEA9B0D, dark: 0xFFC252)
+    static let line = Color.primary.opacity(0.09)
+    static let wash = Color.primary.opacity(0.05)
 
     static let choices = ["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "indigo", "gray"]
     static func named(_ name: String) -> Color {
@@ -30,24 +38,82 @@ extension Color {
     }
 }
 
-/// Every transition in the app uses one of these.
-enum Motion {
-    static let quick = Animation.snappy(duration: 0.18)
-    static let layout = Animation.snappy(duration: 0.28)
+/// Every transition in the app uses one of these. With Reduce Motion they are short fades.
+@MainActor enum Motion {
+    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var fade: Animation { ease(0.14) }
+    static var popup: Animation { ease(0.16) }
+    static var arrive: Animation { ease(0.22) }
+    static var layout: Animation { ease(0.24) }
+
+    private static func ease(_ seconds: Double) -> Animation {
+        .timingCurve(0.2, 0.8, 0.2, 1, duration: reduced ? 0.09 : seconds)
+    }
+
+    /// Floating panels rise a little and grow to full size.
+    static var rise: AnyTransition { reduced ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.98)) }
+    static var fromLeft: AnyTransition { reduced ? .opacity : .opacity.combined(with: .offset(x: -12)) }
+    static var fromTop: AnyTransition { reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: -8)), removal: .opacity) }
 }
 
-struct PanelStyle: ViewModifier {
+/// Blurs what is behind the window.
+private struct Backdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        return view
+    }
+
+    func updateNSView(_: NSVisualEffectView, context: Context) {}
+}
+
+struct SidebarGlass: View {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    var body: some View {
+        if solid {
+            Color.canvas
+        } else {
+            Backdrop().overlay(Color(light: 0xEAF2FF, dark: 0x242C3D).opacity(0.78))
+        }
+    }
+}
+
+/// The look of floating controls and panels: bright inside edge, fine outline, short shadow.
+private struct Glass<S: InsettableShape>: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorScheme) private var scheme
+    var shape: S
+    var floating: Bool
+
     func body(content: Content) -> some View {
+        let fill = Color(light: 0xFFFFFF, dark: floating ? 0x2D3038 : 0x383A40)
         content
-            .background(Color.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.07)))
-            .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
+            .background {
+                ZStack {
+                    if floating && !solid { shape.fill(.regularMaterial) }
+                    shape.fill(solid ? Color.list : fill.opacity(floating ? 0.95 : scheme == .dark ? 0.9 : 0.73))
+                }
+                .shadow(color: .black.opacity(floating ? 0.22 : 0.08), radius: floating ? 28 : 2, y: floating ? 14 : 1)
+            }
+            .overlay { shape.strokeBorder(.white.opacity(solid ? 0 : scheme == .dark ? 0.1 : 0.85)) }
+            .overlay { shape.strokeBorder(Color.line).padding(-1) }
     }
 }
 
 extension View {
-    func panel() -> some View { modifier(PanelStyle()) }
+    func capsuleGlass() -> some View { modifier(Glass(shape: Capsule(), floating: false)) }
+    func floatingGlass(_ radius: CGFloat) -> some View {
+        modifier(Glass(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), floating: true))
+    }
+
+    /// The white sheet that holds a page or its details.
+    func paper() -> some View {
+        let shape = RoundedRectangle(cornerRadius: ui(13, 16), style: .continuous)
+        return background(Color.list).clipShape(shape)
+            .overlay { shape.strokeBorder(Color.line) }
+            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+    }
 }
 
 /// The small coloured app-like icon used in lists.
@@ -58,7 +124,6 @@ struct Tile: View {
     var size: CGFloat = 20
 
     var body: some View {
-        let size = ui(self.size)
         RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
             .fill(color.gradient)
             .frame(width: size, height: size)
@@ -100,33 +165,37 @@ struct Source: Identifiable {
         known.first { $0.id == id } ?? Source(id: id, name: id.isEmpty ? "Unknown" : id, color: .gray)
     }
 
-    var tile: Tile {
-        id.isEmpty ? Tile(symbol: "doc.richtext", color: .gray) : Tile(letter: String(name.prefix(1)).uppercased(), color: color)
+    func tile(size: CGFloat) -> Tile {
+        id.isEmpty ? Tile(symbol: "doc.richtext", color: .gray, size: size) : Tile(letter: String(name.prefix(1)).uppercased(), color: color, size: size)
     }
 }
 
 struct IconButton: View {
     var symbol: String
     var help: String
-    var active = false
+    var color: Color
+    var glass: Bool
     var action: () -> Void
     @State private var hover = false
 
-    init(_ symbol: String, _ help: String, active: Bool = false, action: @escaping () -> Void) {
+    init(_ symbol: String, _ help: String, color: Color = .ink, glass: Bool = false, action: @escaping () -> Void) {
         self.symbol = symbol
         self.help = help
-        self.active = active
+        self.color = color
+        self.glass = glass
         self.action = action
     }
 
     var body: some View {
+        let size = ui(28, 32)
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: pt(13), weight: .medium))
-                .foregroundStyle(active ? Color.accentColor : .secondary)
-                .frame(width: ui(26), height: ui(24))
-                .background(.primary.opacity(hover ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
+            let icon = Image(systemName: symbol)
+                .font(.system(size: ui(13, 15)))
+                .foregroundStyle(color)
+                .frame(width: size, height: size)
+                .background(hover ? Color.wash : .clear, in: Circle())
+                .contentShape(Circle())
+            if glass { icon.capsuleGlass() } else { icon }
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
@@ -135,15 +204,68 @@ struct IconButton: View {
     }
 }
 
+/// A capsule button: blue when it is the main action, glass otherwise.
+struct Pill: ButtonStyle {
+    var primary = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label
+            .font(.system(size: ui(12, 13), weight: .medium)).lineLimit(1).fixedSize()
+            .foregroundStyle(primary ? Color.white : .ink)
+            .padding(.horizontal, ui(11, 14))
+            .frame(height: primary ? ui(28, 34) : ui(28, 32))
+            .contentShape(Capsule())
+        Group {
+            if primary { label.background(Color.button, in: Capsule()) } else { label.capsuleGlass() }
+        }
+        .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+/// A row of choices in a capsule, with the chosen one raised.
+struct Segments<Value: Hashable>: View {
+    var label: String
+    @Binding var value: Value
+    var options: [(Value, String, symbol: String)]
+    var iconsOnly = false
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.0) { option, title, symbol in
+                let picked = option == value
+                Button { withAnimation(Motion.popup) { value = option } } label: {
+                    HStack(spacing: 5) {
+                        if !symbol.isEmpty { Image(systemName: symbol).font(.system(size: ui(11, 13))) }
+                        if !iconsOnly { Text(title).font(.system(size: ui(12, 13), weight: .medium)).lineLimit(1).fixedSize() }
+                    }
+                    .foregroundStyle(picked ? Color.ink : .dim)
+                    .padding(.horizontal, ui(10, 12)).frame(height: ui(23, 28))
+                    .background {
+                        if picked { Capsule().fill(Color(light: 0xFFFFFF, dark: 0x3B3D45)).shadow(color: .black.opacity(0.12), radius: 2, y: 1) }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain).help(title).accessibilityLabel(title)
+                .accessibilityAddTraits(picked ? .isSelected : [])
+            }
+        }
+        .padding(ui(2, 3))
+        .background(Color.wash, in: Capsule())
+        .overlay { Capsule().strokeBorder(Color.line) }
+        .accessibilityElement(children: .contain).accessibilityLabel(label)
+    }
+}
+
 struct Badge: View {
     var text: String
-    var color: Color = .secondary
+    var color: Color = .dim
     var body: some View {
         Text(text)
-            .font(.system(size: pt(10.5), weight: .medium))
+            .font(.system(size: 10, weight: .medium))
             .foregroundStyle(color)
-            .padding(.horizontal, ui(6)).padding(.vertical, ui(2))
-            .background(color.opacity(0.12), in: Capsule())
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .lineLimit(1)
             .fixedSize()
     }

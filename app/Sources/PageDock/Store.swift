@@ -8,6 +8,7 @@ final class Store {
 
     private(set) var state: LibraryState?
     private(set) var requests: [RequestRecord] = []
+    private(set) var activity: [ActivityRecord] = []
     private(set) var failure: String? // the server could not start, or stopped
     private(set) var busy = 0
     var message: String? // shown as an alert
@@ -15,23 +16,34 @@ final class Store {
     var place = Place(saved: UserDefaults.standard.string(forKey: "lastPlace") ?? "") {
         didSet {
             UserDefaults.standard.set(place.saved, forKey: "lastPlace")
-            if place != oldValue { query = "" }
         }
     }
     var pageID: String? = UserDefaults.standard.string(forKey: "lastPage") {
-        didSet { UserDefaults.standard.set(pageID, forKey: "lastPage") }
+        didSet {
+            UserDefaults.standard.set(pageID, forKey: "lastPage")
+            if pageID == nil { reading = false }
+            markOpened()
+        }
     }
-    var query = "" { didSet { if query != oldValue { search() } } }
-    private(set) var hits: [SearchHit]?
     var findOpen = false
+    var foundPage: Page? // the page highlighted in Quick Open
+    var serverOpen = false // the popover with the server's address and switch
+    var reading = false // the page fills the window
     var setupOpen = false
     var naming: Naming?
     var filing: Page? // the page whose new place is being picked
 
     private let plane = ControlPlane()
     private var api: API?
-    private var searching: Task<Void, Never>?
+    private var opened = UserDefaults.standard.dictionary(forKey: "opened") as? [String: Double] ?? [:]
+    private let badgesSince: Double = {
+        if UserDefaults.standard.object(forKey: "badgesSince") == nil {
+            UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "badgesSince")
+        }
+        return UserDefaults.standard.double(forKey: "badgesSince")
+    }()
     private var refreshing = false
+    private var marked: String?
 
     /// A name being typed for a new or existing item.
     struct Naming: Identifiable {
@@ -64,6 +76,7 @@ final class Store {
             self.api = api
             apply(try await api.send("GET", "state"))
             requests = try await api.send("GET", "requests")
+            activity = try await api.send("GET", "activity")
             Task { await listen(api) }
             if !UserDefaults.standard.bool(forKey: "setupSeen") {
                 UserDefaults.standard.set(true, forKey: "setupSeen")
@@ -90,6 +103,9 @@ final class Store {
                         requests.append(r)
                         if requests.count > 500 { requests.removeFirst(requests.count - 500) }
                         if r.pageView { scheduleRefresh() }
+                    } else if let a = event.activity {
+                        activity.append(a)
+                        if activity.count > 500 { activity.removeFirst(activity.count - 500) }
                     } else {
                         await refresh()
                     }
@@ -114,7 +130,10 @@ final class Store {
     }
 
     private func apply(_ s: LibraryState) {
-        state = s
+        let arrived = state.map { old in Set(s.pages.map(\.id)).subtracting(old.pages.map(\.id)) } ?? []
+        withAnimation(arrived.isEmpty ? nil : Motion.arrive) { state = s }
+        markOpened()
+        Thumbs.shared.keep(s)
         if let id = pageID, page(id) == nil { pageID = nil }
         switch place {
         case .category(let id) where category(id) == nil: place = .all
@@ -161,7 +180,6 @@ final class Store {
         do {
             let result: PublishResult = try await api.send("POST", "pages", body: body)
             apply(result.state)
-            query = ""
             if !pages(in: place).contains(where: { $0.id == result.pageId }) { place = .all }
             pageID = result.pageId
         } catch {
@@ -294,23 +312,10 @@ final class Store {
     /// Files a page. In the Inbox, the next page is selected so that several can be filed in a row.
     func file(_ page: Page, to target: Place) {
         let list = pages(in: .inbox)
-        if place == .inbox, target != .inbox, hits == nil, let i = list.firstIndex(where: { $0.id == page.id }) {
+        if place == .inbox, target != .inbox, let i = list.firstIndex(where: { $0.id == page.id }) {
             pageID = list.count > 1 ? list[i + 1 < list.count ? i + 1 : i - 1].id : nil
         }
         move(page.id, to: target)
-    }
-
-    private func search() {
-        searching?.cancel()
-        let text = query.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty, let api else { hits = nil; return }
-        searching = Task {
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled,
-                  let found: [SearchHit] = try? await api.send("GET", "search", query: [.init(name: "q", value: text)]),
-                  !Task.isCancelled else { return }
-            hits = found
-        }
     }
 
     func find(_ text: String) async -> [SearchHit] {
@@ -331,6 +336,8 @@ final class Store {
         let all = (state?.pages ?? []).sorted { $0.updatedAt > $1.updatedAt }
         switch place {
         case .all, .activity: return all
+        case .recent:
+            return Array(all.filter { lastOpened($0) != nil }.sorted { lastOpened($0)! > lastOpened($1)! }.prefix(30))
         case .inbox: return all.filter { $0.categoryId.isEmpty }
         case .favorites: return all.filter(\.favorite)
         case .category(let id): return all.filter { $0.categoryId == id }
@@ -345,6 +352,34 @@ final class Store {
             return all.filter { ids.contains($0.folderId) }
         }
     }
+
+    /// When the page was last opened, here or in a browser.
+    func lastOpened(_ page: Page) -> Date? {
+        [opened[page.id].map(Date.init(timeIntervalSince1970:)), page.lastOpenedAt].compactMap { $0 }.max()
+    }
+
+    private func markOpened() {
+        guard let id = pageID, let page = page(id) else { return }
+        let last = opened[id] ?? 0
+        // The page on screen counts as opened again only when it changes.
+        guard id != marked || last < page.version?.updatedAt.timeIntervalSince1970 ?? 0 else { return }
+        marked = id
+        opened[id] = Date.now.timeIntervalSince1970
+        opened = opened.filter { self.page($0.key) != nil }
+        UserDefaults.standard.set(opened, forKey: "opened")
+    }
+
+    enum News: String { case new = "New", updated = "Updated" }
+
+    /// Whether the page arrived or changed since it was last opened.
+    func news(_ page: Page) -> News? {
+        guard let changed = page.version?.updatedAt, changed.timeIntervalSince1970 > badgesSince else { return nil }
+        guard let last = lastOpened(page) else { return .new }
+        return last < changed ? .updated : nil
+    }
+
+    /// The name of the folder or category that holds the page.
+    func shelf(of page: Page) -> String { folder(page.folderId)?.name ?? category(page.categoryId)?.name ?? "Inbox" }
 
     func location(of page: Page) -> String {
         var names: [String] = []

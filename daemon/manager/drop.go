@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -184,8 +185,8 @@ func fingerprint(path string) (string, time.Time, error) {
 
 // Scan reads the drop folder and publishes what is new or changed. Files written less than
 // settle ago are left for the next scan; again says there were some. It returns the ids of
-// published pages and the problems found, keyed by relative path.
-func (m *Manager) Scan(ctx context.Context, settle time.Duration) (ids []string, problems map[string]string, again bool) {
+// published pages and the problems found, keyed by relative path. kind says who asked: "agent" or "file".
+func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (ids []string, problems map[string]string, again bool) {
 	m.scan.Lock()
 	defer m.scan.Unlock()
 	m.mu.RLock()
@@ -198,6 +199,14 @@ func (m *Manager) Scan(ctx context.Context, settle time.Duration) (ids []string,
 	}
 	m.mu.RUnlock()
 	problems = map[string]string{}
+	fail := func(rel string, err error) {
+		problems[rel] = err.Error()
+		// The same file is tried again on every scan, but is worth mentioning once.
+		if last := m.failed[rel]; last != err.Error() {
+			m.failed[rel] = err.Error()
+			m.note(Activity{Kind: kind, Detail: rel + ": " + err.Error(), Result: "failed"})
+		}
+	}
 	for _, it := range findDrops(dir, nil) {
 		old, seen := known[it.rel]
 		if seen && old.DropHash == it.hash {
@@ -211,16 +220,27 @@ func (m *Manager) Scan(ctx context.Context, settle time.Duration) (ids []string,
 		if !seen {
 			var err error
 			if r.CategoryID, r.FolderID, err = m.ensurePlace(it.place); err != nil {
-				problems[it.rel] = err.Error()
+				fail(it.rel, err)
 				continue
 			}
 		}
 		id, err := m.Publish(ctx, r)
 		if err != nil {
-			problems[it.rel] = err.Error()
+			fail(it.rel, err)
 			continue
 		}
+		delete(m.failed, it.rel)
 		ids = append(ids, id)
+		a := Activity{Kind: kind, Detail: it.rel, Result: "added", PageID: id}
+		if seen {
+			a.Result = "updated"
+		}
+		m.mu.RLock()
+		if p := m.lib.Page(id); p != nil {
+			a.Source = p.Source
+		}
+		m.mu.RUnlock()
+		m.note(a)
 	}
 	return ids, problems, again
 }
@@ -290,7 +310,7 @@ type notifyPage struct {
 
 // notify handles a call from an agent: read the drop folder now and report the pages' addresses.
 func (m *Manager) notify(path string) any {
-	ids, problems, _ := m.Scan(context.Background(), 0)
+	ids, problems, _ := m.Scan(context.Background(), "agent", 0)
 	m.mu.RLock()
 	dir := m.lib.Settings.DropDir
 	m.mu.RUnlock()
@@ -309,6 +329,9 @@ func (m *Manager) notify(path string) any {
 			match = match || id == p.ID
 		}
 		if match {
+			if !slices.Contains(ids, p.ID) {
+				m.note(Activity{Kind: "agent", Source: p.Source, Detail: p.DropPath, Result: "unchanged", PageID: p.ID})
+			}
 			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath)})
 		}
 	}
@@ -382,7 +405,7 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 			}
 			timer.Reset(settle)
 		case <-timer.C:
-			_, problems, again := m.Scan(ctx, settle)
+			_, problems, again := m.Scan(ctx, "file", settle)
 			for p, msg := range problems {
 				log.Printf("drop folder: %s: %s", p, msg)
 			}
