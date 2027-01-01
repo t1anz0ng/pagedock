@@ -43,6 +43,7 @@ extension Color {
     static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     static var fade: Animation { ease(0.14) }
     static var popup: Animation { ease(0.16) }
+    static var notice: Animation { ease(0.18) }
     static var arrive: Animation { ease(0.22) }
     static var layout: Animation { ease(0.24) }
 
@@ -50,10 +51,21 @@ extension Color {
         .timingCurve(0.2, 0.8, 0.2, 1, duration: reduced ? 0.09 : seconds)
     }
 
+    static var leave: Animation { .linear(duration: reduced ? 0.09 : 0.14) }
+
     /// Floating panels rise a little and grow to full size.
     static var rise: AnyTransition { reduced ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.98)) }
     static var fromLeft: AnyTransition { reduced ? .opacity : .opacity.combined(with: .offset(x: -12)) }
+    static var fromBelow: AnyTransition { reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 7)), removal: .opacity) }
+    static var fromNotch: AnyTransition {
+        reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .modifier(active: Squeeze(x: 0.86, y: 0.68), identity: Squeeze(x: 1, y: 1))), removal: .opacity)
+    }
     static var fromTop: AnyTransition { reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: -8)), removal: .opacity) }
+}
+
+private struct Squeeze: ViewModifier {
+    var x, y: CGFloat
+    func body(content: Content) -> some View { content.scaleEffect(x: x, y: y, anchor: .top) }
 }
 
 /// Blurs what is behind the window.
@@ -85,6 +97,7 @@ private struct Glass<S: InsettableShape>: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     var shape: S
     var floating: Bool
+    var shadow = true
 
     func body(content: Content) -> some View {
         let fill = Color(light: 0xFFFFFF, dark: floating ? 0x2D3038 : 0x383A40)
@@ -94,7 +107,7 @@ private struct Glass<S: InsettableShape>: ViewModifier {
                     if floating && !solid { shape.fill(.regularMaterial) }
                     shape.fill(solid ? Color.list : fill.opacity(floating ? 0.95 : scheme == .dark ? 0.9 : 0.73))
                 }
-                .shadow(color: .black.opacity(floating ? 0.22 : 0.08), radius: floating ? 28 : 2, y: floating ? 14 : 1)
+                .shadow(color: .black.opacity(!shadow ? 0 : floating ? 0.22 : 0.08), radius: floating ? 28 : 2, y: floating ? 14 : 1)
             }
             .overlay { shape.strokeBorder(.white.opacity(solid ? 0 : scheme == .dark ? 0.1 : 0.85)) }
             .overlay { shape.strokeBorder(Color.line).padding(-1) }
@@ -103,8 +116,8 @@ private struct Glass<S: InsettableShape>: ViewModifier {
 
 extension View {
     func capsuleGlass() -> some View { modifier(Glass(shape: Capsule(), floating: false)) }
-    func floatingGlass(_ radius: CGFloat) -> some View {
-        modifier(Glass(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), floating: true))
+    func floatingGlass(_ radius: CGFloat, shadow: Bool = true) -> some View {
+        modifier(Glass(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), floating: true, shadow: shadow))
     }
 
     /// The white sheet that holds a page or its details.
