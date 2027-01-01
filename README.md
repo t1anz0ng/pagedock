@@ -110,3 +110,7 @@ You see a list first and choose what to copy. The originals stay where they are.
 ## Contributing
 
 Found a bug or have an idea? [Open an issue](https://github.com/t1anz0ng/pagedock/issues). To build PageDock yourself, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+PageDock is open source under the [MIT License](LICENSE). It also includes [third-party software](docs/third-party.md) under its own licenses.
