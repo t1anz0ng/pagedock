@@ -166,7 +166,7 @@ private struct SidebarRow<Icon: View, Trailing: View>: View {
             if targeted {
                 shape.fill(Color.accentColor.opacity(0.2))
             } else if selected {
-                shape.fill(Color.panel).shadow(color: .black.opacity(0.1), radius: 1.5, y: 0.5)
+                shape.fill(Color.selectedRow).shadow(color: .black.opacity(0.1), radius: 1.5, y: 0.5)
             } else if hover {
                 shape.fill(.primary.opacity(0.045))
             }

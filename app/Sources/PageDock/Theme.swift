@@ -10,6 +10,7 @@ extension Color {
 
     static let canvas = Color(light: 0xEFEFF1, dark: 0x19191B)
     static let panel = Color(light: 0xFFFFFF, dark: 0x242426)
+    static let selectedRow = Color(light: 0xFFFFFF, dark: 0x38383B)
     static let chartBlue = Color(light: 0x257DE0, dark: 0x338CED)
 
     static let choices = ["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "indigo", "gray"]
