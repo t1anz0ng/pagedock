@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -353,10 +354,18 @@ func TestPagesAreSeparateOrigins(t *testing.T) {
 
 	// A port taken while PageDock was closed is replaced.
 	m.Close()
-	srv := &http.Server{Addr: "127.0.0.1:" + strconv.Itoa(a.Port)}
-	go srv.ListenAndServe()
-	defer srv.Close()
-	time.Sleep(50 * time.Millisecond)
+	var other net.Listener
+	var err2 error
+	for range 40 { // the port can take a moment to come free
+		if other, err2 = net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(a.Port)); err2 == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	defer other.Close()
 	m2, err := Open(m.dir, home)
 	if err != nil {
 		t.Fatal(err)
