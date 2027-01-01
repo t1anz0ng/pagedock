@@ -85,6 +85,7 @@ shot() { # name, arguments for the app
     case $name in notch-expanded | notch-opened | notch-escape | notch-error-opened) ui 'click at {800, 54}'; sleep 1 ;; esac
     [ "$name" = notch-opened ] && ui 'click at {880, 117}' && sleep 2
     [ "$name" = notch-escape ] && ui 'key code 53' ;;
+  narrow) osascript -e 'tell application "System Events" to tell process "PageDock" to set size of window 1 to {980, 600}'; sleep 1 ;;
   settings-general)
     ui 'keystroke "," using command down'; sleep 2
     osascript -e 'tell application "System Events" to tell process "PageDock" to click button 1 of toolbar 1 of window 1' || true; sleep 1 ;;
@@ -150,7 +151,7 @@ shot online -lastPlace online -lastPage "$(id weather)"
 python3 - "$home/Library/Application Support/Claude/Cache.noindex/Cache_Data" <<'PY'
 import gzip, hashlib, os, struct, sys, zlib
 os.makedirs(sys.argv[1])
-pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Photo wall</title><img src="a.png">']
+pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Spring launch campaign · Photo wall</title><img src="a.png">']
 for i, page in enumerate(pages):
     key = f"1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-00000000000{i}.frame.claudeusercontent.com/_f/{1797840000 - i * 90000}-a/index.html".encode()
     body, head = gzip.compress(page.encode()), b"HTTP/1.1 200\0content-encoding:gzip\0"
@@ -189,7 +190,7 @@ python3 -m http.server 8080 >/dev/null 2>&1 & busy=$! # takes the port
 sleep 1; wait=3
 shot notch-error -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
 shot notch-error-opened -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
-notch=
+notch= wait=1 # the toast leaves after four seconds
 shot toast-error -lastPlace all -lastPage "$(id sales)"
 kill $busy; wait=
 for under in setup dialog; do # Quit must work while a sheet is open
@@ -198,6 +199,7 @@ for under in setup dialog; do # Quit must work while a sheet is open
   ui 'keystroke "q" using command down'; sleep 3
   if pkill -x PageDock; then echo "quit under $under: still running"; else echo "quit under $under: ok"; fi; sleep 1
 done
+shot narrow -displaySize comfortable -lastPlace all -lastPage "$(id sales)" # last, because the app remembers its window size
 mv "$home" "$home-full"; mkdir "$home"; trap 'rm -rf "$home" "$home-full"' EXIT
 shot empty
 
