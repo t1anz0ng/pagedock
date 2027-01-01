@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The middle panel: the pages in the selected place, or search results.
+/// The middle column: the pages in the selected place.
 struct LibraryView: View {
     @Environment(Store.self) private var store
+    @AppStorage("groupBy") private var groupBy = "date"
+    @AppStorage("sidebarHidden") private var sidebarHidden = false
     @State private var targeted = false
-    @FocusState private var searching: Bool
     @FocusState private var listFocused: Bool
 
     private struct Group: Identifiable {
@@ -13,157 +14,213 @@ struct LibraryView: View {
     }
 
     private var groups: [Group] {
-        if let hits = store.hits {
-            return [Group(id: "hits", title: "", pages: hits.compactMap { store.page($0.pageId) })]
-        }
         let pages = store.pages(in: store.place)
-        func split(_ key: (Page) -> String, _ order: [(String, String)]) -> [Group] {
-            let by = Dictionary(grouping: pages, by: key)
-            return order.compactMap { id, title in by[id].map { Group(id: id, title: title, pages: $0) } }
+        if groupBy == "category" {
+            func split(_ key: (Page) -> String, _ order: [(String, String)]) -> [Group] {
+                let by = Dictionary(grouping: pages, by: key)
+                return order.compactMap { id, title in by[id].map { Group(id: id, title: title, pages: $0) } }
+            }
+            switch store.place {
+            case .category(let c), .folder(let c):
+                let isFolder = store.folder(c) != nil
+                return split(\.folderId, [("", "")] + (store.state?.folders.map { ($0.id, isFolder && $0.id == c ? "" : $0.name) } ?? []))
+            default:
+                return split(\.categoryId, [("", "Inbox")] + (store.state?.categories.map { ($0.id, $0.name) } ?? []))
+            }
         }
-        switch store.place {
-        case .all:
-            return split(\.categoryId, [("", "Inbox")] + (store.state?.categories.map { ($0.id, $0.name) } ?? []))
-        case .category(let c), .folder(let c):
-            let isFolder = store.folder(c) != nil
-            return split(\.folderId, [("", "")] + (store.state?.folders.map { ($0.id, isFolder && $0.id == c ? "" : $0.name) } ?? []))
-        default:
-            return [Group(id: "all", title: "", pages: pages)]
+        // Pages are sorted by this date already, so each day is one run.
+        let recent = store.place == .recent
+        var out: [Group] = []
+        for page in pages {
+            let day = Calendar.current.startOfDay(for: recent ? store.lastOpened(page) ?? page.updatedAt : page.updatedAt)
+            let id = "\(day.timeIntervalSince1970)"
+            if out.last?.id == id { out[out.count - 1].pages.append(page) } else { out.append(Group(id: id, title: Self.name(day), pages: [page])) }
         }
+        return out
+    }
+
+    private static func name(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        let sameYear = Calendar.current.isDate(day, equalTo: .now, toGranularity: .year)
+        return day.formatted(sameYear ? .dateTime.month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
     }
 
     var body: some View {
-        @Bindable var store = store
         let groups = groups
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                heading
-                Spacer(minLength: 8)
-                if store.busy > 0 { ProgressView().controlSize(.small) }
+            HStack(spacing: 8) {
+                if sidebarHidden {
+                    IconButton("sidebar.left", "Show Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { sidebarHidden = false } }
+                }
+                SearchButton()
             }
-            .padding(.horizontal, ui(18)).padding(.top, ui(18)).padding(.bottom, ui(12))
+            .padding(.leading, sidebarHidden ? WindowButtons.width : ui(14, 19)).padding(.trailing, ui(14, 19))
+            .frame(height: ui(52, 64))
 
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: pt(12))).foregroundStyle(.secondary)
-                TextField("Search names, tags and page text", text: $store.query)
-                    .textFieldStyle(.plain).font(.system(size: pt(13))).focused($searching)
-                    .onExitCommand { store.query = ""; searching = false }
-                if !store.query.isEmpty {
-                    Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(.system(size: ui(19, 23), weight: .semibold)).tracking(-0.4).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Text("\(groups.reduce(0) { $0 + $1.pages.count })").font(.system(size: ui(12, 14))).monospacedDigit().foregroundStyle(Color.dim)
+                Spacer(minLength: 4)
+                if store.busy > 0 { ProgressView().controlSize(.mini) }
+                Menu {
+                    Picker("Group by", selection: $groupBy) {
+                        Text("Date").tag("date")
+                        Text("Category").tag("category")
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: ui(12, 14))).foregroundStyle(Color.dim)
                 }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Group pages").accessibilityLabel("Group pages")
             }
-            .padding(.horizontal, ui(9)).frame(height: ui(28))
-            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .padding(.horizontal, ui(14)).padding(.bottom, ui(8))
+            .padding(.leading, ui(18, 24)).padding(.trailing, ui(16, 22)).padding(.top, ui(8, 12)).padding(.bottom, ui(4, 8))
 
-            if groups.allSatisfy(\.pages.isEmpty) {
-                empty
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 1) {
-                            ForEach(groups) { group in
-                                if !group.title.isEmpty {
-                                    VStack(alignment: .leading, spacing: 5) {
-                                        Text(group.title).font(.system(size: pt(13), weight: .semibold)).foregroundStyle(Color.accentColor)
-                                        Divider()
-                                    }
-                                    .padding(.horizontal, ui(8)).padding(.top, ui(16)).padding(.bottom, ui(4))
-                                }
-                                ForEach(group.pages) { page in
-                                    PageRow(page: page, snippet: store.hits?.first { $0.pageId == page.id }?.snippet ?? "") { listFocused = true }
-                                        .id(page.id)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, ui(10)).padding(.bottom, ui(16))
-                    }
-                    .onChange(of: store.pageID) { _, id in if let id { proxy.scrollTo(id) } }
-                }
-                .focusable()
-                .focusEffectDisabled()
-                .focused($listFocused)
-                .onKeyPress(characters: .decimalDigits) { press in
-                    let categories = store.state?.categories ?? []
-                    guard press.modifiers.isEmpty, let n = Int(press.characters), categories.indices.contains(n - 1),
-                          let page = store.pageID.flatMap(store.page) else { return .ignored }
-                    store.file(page, to: .category(categories[n - 1].id))
-                    return .handled
-                }
-                .onKeyPress("m") {
-                    guard let page = store.pageID.flatMap(store.page) else { return .ignored }
-                    store.filing = page
-                    return .handled
-                }
-                .onAppear { listFocused = true }
-                .onMoveCommand { direction in
-                    let ids = groups.flatMap(\.pages).map(\.id)
-                    let at = ids.firstIndex { $0 == store.pageID }
-                    switch direction {
-                    case .up: store.pageID = at.map { ids[max($0 - 1, 0)] } ?? ids.last
-                    case .down: store.pageID = at.map { ids[min($0 + 1, ids.count - 1)] } ?? ids.first
-                    default: break
-                    }
-                }
-            }
+            if groups.isEmpty { empty } else { rows(groups) }
             if store.place == .inbox, let page = store.pageID.flatMap(store.page), page.categoryId.isEmpty { FilingBar(page: page) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .panel()
+        .background(Color.list)
+        .overlay(alignment: .trailing) { Color.line.frame(width: 1) }
         .overlay {
-            if targeted { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2) }
+            if targeted { Rectangle().strokeBorder(Color.accent, lineWidth: 2) }
         }
         .dropDestination(for: Dropped.self) { items, _ in
             Dropped.handle(items, on: nil, store: store)
         } isTargeted: { targeted = $0 }
-        .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in searching = true }
     }
 
-    @ViewBuilder private var heading: some View {
+    private func rows(_ groups: [Group]) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(groups) { group in
+                        if !group.title.isEmpty {
+                            Text(group.title).font(.system(size: ui(11, 12), weight: .medium)).foregroundStyle(Color.dim)
+                                .padding(.horizontal, ui(9, 12)).padding(.top, group.id == groups.first?.id ? ui(6, 8) : ui(14, 22)).padding(.bottom, ui(4, 6))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(group.pages) { page in
+                            PageRow(page: page, byDate: groupBy == "date") { listFocused = true }
+                                .id(page.id).transition(Motion.fromTop)
+                        }
+                    }
+                }
+                .padding(.horizontal, ui(9, 12)).padding(.bottom, ui(12, 16))
+            }
+            .scrollIndicators(.automatic)
+            .onChange(of: store.pageID) { _, id in if let id { proxy.scrollTo(id) } }
+            .onChange(of: Display.shared.size) { if let id = store.pageID { proxy.scrollTo(id, anchor: .center) } }
+            .onAppear { if let id = store.pageID { proxy.scrollTo(id) } }
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($listFocused)
+        .onKeyPress(characters: .decimalDigits) { press in
+            let categories = store.state?.categories ?? []
+            guard press.modifiers.isEmpty, let n = Int(press.characters), categories.indices.contains(n - 1),
+                  let page = store.pageID.flatMap(store.page) else { return .ignored }
+            store.file(page, to: .category(categories[n - 1].id))
+            return .handled
+        }
+        .onKeyPress("m") {
+            guard let page = store.pageID.flatMap(store.page) else { return .ignored }
+            store.filing = page
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard store.pageID != nil else { return .ignored }
+            withAnimation(Motion.layout) { store.reading = true }
+            return .handled
+        }
+        .onAppear { listFocused = true }
+        .onMoveCommand { direction in
+            let ids = groups.flatMap(\.pages).map(\.id)
+            let at = ids.firstIndex { $0 == store.pageID }
+            switch direction {
+            case .up: store.pageID = at.map { ids[max($0 - 1, 0)] } ?? ids.last
+            case .down: store.pageID = at.map { ids[min($0 + 1, ids.count - 1)] } ?? ids.first
+            default: break
+            }
+        }
+    }
+
+    private var title: String {
         switch store.place {
-        case .category(let id):
-            if let c = store.category(id) { title(c.name, Tile(symbol: c.symbol, color: .named(c.color), size: 24)) }
-        case .folder(let id):
-            if let f = store.folder(id) { title(f.name, Tile(symbol: "folder.fill", color: .named(store.category(f.categoryId)?.color ?? ""), size: 24)) }
-        case .source(let id):
-            let s = Source.of(id)
-            title(s.name, Tile(letter: String(s.name.prefix(1)).uppercased(), color: s.color, size: 24))
-        case .inbox: title("Inbox", Tile(symbol: "tray.fill", color: .teal, size: 24))
-        case .favorites: title("Favorites", Tile(symbol: "star.fill", color: .yellow, size: 24))
-        default: title("All Pages", Tile(symbol: "square.stack.fill", color: .blue, size: 24))
+        case .category(let id): store.category(id)?.name ?? ""
+        case .folder(let id): store.folder(id)?.name ?? ""
+        case .source(let id): Source.of(id).name
+        case .inbox: "Inbox"
+        case .recent: "Recent"
+        case .favorites: "Favorites"
+        default: "All pages"
         }
-    }
-
-    private func title(_ text: String, _ tile: Tile) -> some View {
-        HStack(spacing: 10) {
-            tile
-            Text(text).font(.system(size: pt(21), weight: .bold)).lineLimit(1)
-        }
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var empty: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            if store.hits != nil {
-                Text("No pages match “\(store.query)”").foregroundStyle(.secondary)
-            } else {
-                Image(systemName: "square.and.arrow.down.on.square").font(.system(size: pt(30), weight: .light)).foregroundStyle(.tertiary)
-                Text("Drop HTML files, folders or zips here").font(.system(size: pt(14), weight: .medium))
-                Text("Artifacts you download from Claude, ChatGPT or any other AI work too.")
-                    .font(.system(size: pt(12))).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                HStack {
-                    Button("Paste HTML") { store.addFromClipboard() }
-                    Button("Connect AI Tools…") { store.setupOpen = true }
-                }
-                .padding(.top, ui(4))
-            }
-            Spacer()
-            Spacer()
+        let words: (String, String) = switch store.place {
+        case .inbox: ("Inbox is empty", "New pages without a category arrive here.")
+        case .recent: ("Nothing opened yet", "Pages you open show up here.")
+        case .favorites: ("No favorites yet", "Star a page to keep it here.")
+        default: ("No pages here", "Drop an HTML file, folder or zip, or drag a page onto this place in the sidebar.")
         }
-        .padding(ui(24))
-        .frame(maxWidth: .infinity)
+        return VStack(spacing: 6) {
+            Text(words.0).font(.system(size: ui(13, 15), weight: .semibold))
+            Text(words.1).font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).multilineTextAlignment(.center)
+        }
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Looks like a search field and opens Quick Open, the one place to search.
+struct SearchButton: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        Button { store.findOpen = true } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.system(size: ui(12, 14)))
+                Text("Search pages").font(.system(size: ui(12, 13))).lineLimit(1)
+                Spacer(minLength: 4)
+                Text("⌘K").font(.system(size: ui(11, 12)))
+            }
+            .foregroundStyle(Color.dim)
+            .padding(.horizontal, 11).frame(height: ui(29, 34))
+            .background(Color.wash, in: Capsule())
+            .overlay { Capsule().strokeBorder(Color.line) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Shown in place of the library while it has no pages.
+struct EmptyLibrary: View {
+    @Environment(Store.self) private var store
+    @State private var targeted = false
+
+    var body: some View {
+        let folder = (store.state?.settings.dropDir ?? "").replacingOccurrences(of: NSHomeDirectory(), with: "~")
+        VStack(spacing: ui(12, 16)) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72).accessibilityHidden(true)
+            Text("No pages yet").font(.system(size: ui(20, 24), weight: .semibold))
+            Text("Save an HTML file in this folder, or drop one here.\nYou can also ask your agent to save it.")
+                .font(.system(size: ui(12, 13))).lineSpacing(4).foregroundStyle(Color.dim).multilineTextAlignment(.center)
+            Button { NSWorkspace.shared.open(URL(filePath: store.state?.settings.dropDir ?? "/")) } label: {
+                Label(folder, systemImage: "folder")
+            }
+            .buttonStyle(Pill())
+            HStack(spacing: 8) {
+                Button("Paste HTML") { store.addFromClipboard() }.buttonStyle(Pill())
+                Button("Connect AI tools…") { store.setupOpen = true }.buttonStyle(Pill(primary: true))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.canvas)
+        .overlay { if targeted { Rectangle().strokeBorder(Color.accent, lineWidth: 2) } }
+        .dropDestination(for: Dropped.self) { items, _ in
+            Dropped.handle(items, on: nil, store: store)
+        } isTargeted: { targeted = $0 }
     }
 }
 
@@ -174,7 +231,7 @@ private struct FilingBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Divider().opacity(0.6)
+            Color.line.frame(height: 1)
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(Array((store.state?.categories ?? []).prefix(9).enumerated()), id: \.element.id) { i, c in
@@ -182,7 +239,7 @@ private struct FilingBar: View {
                     }
                     key("M", "Choose…") { store.filing = page }
                 }
-                .padding(.horizontal, ui(12)).padding(.vertical, ui(8))
+                .padding(.horizontal, ui(12, 16)).padding(.vertical, 8)
             }
             .scrollIndicators(.never)
         }
@@ -191,9 +248,9 @@ private struct FilingBar: View {
     private func key(_ key: String, _ name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Text(key).font(.system(size: pt(10.5), weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
-                    .frame(width: ui(16), height: ui(16)).background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-                Text(name).font(.system(size: pt(12))).lineLimit(1)
+                Text(key).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.dim)
+                    .frame(width: 16, height: 16).background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                Text(name).font(.system(size: ui(11, 12))).lineLimit(1)
             }
             .contentShape(Rectangle())
         }
@@ -205,37 +262,39 @@ private struct FilingBar: View {
 private struct PageRow: View {
     @Environment(Store.self) private var store
     var page: Page
-    var snippet: String
+    var byDate: Bool
     var onSelect: () -> Void
     @State private var hover = false
 
     var body: some View {
         let selected = store.pageID == page.id
-        HStack(spacing: 10) {
-            Source.of(page.source).tile
-            VStack(alignment: .leading, spacing: 2) {
+        let news = store.news(page)
+        HStack(spacing: ui(10, 14)) {
+            Thumb(page: page, width: ui(58, 73), height: ui(42, 52), radius: ui(7, 8))
+            VStack(alignment: .leading, spacing: ui(3, 5)) {
                 HStack(spacing: 6) {
-                    Text(page.name).font(.system(size: pt(13), weight: .medium)).lineLimit(1)
-                    if page.favorite { Image(systemName: "star.fill").font(.system(size: pt(9))).foregroundStyle(.yellow).accessibilityLabel("Favorite") }
+                    Text(page.name).font(.system(size: ui(13, 15), weight: .semibold)).tracking(-0.1).lineLimit(1)
+                        .foregroundStyle(selected ? Color.accent : .ink)
+                    if page.missing {
+                        Badge(text: "Missing", color: .bad)
+                    } else if !page.enabled {
+                        Badge(text: "Off")
+                    } else if let news {
+                        Badge(text: news.rawValue, color: news == .new ? .accent : .good)
+                    }
                 }
-                Text(snippet.isEmpty ? detail : snippet).font(.system(size: pt(11.5))).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.system(size: ui(11, 12))).monospacedDigit().foregroundStyle(Color.dim).lineLimit(1)
             }
-            Spacer(minLength: 4)
-            if hover {
-                IconButton("safari", "Open in Browser") { store.open(page) }
-            } else if page.missing {
-                Badge(text: "Missing", color: .red)
-            } else if !page.enabled {
-                Badge(text: "Off")
-            } else if page.current > 1 {
-                Badge(text: "v\(page.current)")
+            Spacer(minLength: 0)
+            if page.favorite {
+                Image(systemName: "star.fill").font(.system(size: ui(11, 13))).foregroundStyle(Color.gold).accessibilityLabel("Favorite")
             }
         }
-        .padding(.horizontal, ui(8))
-        .frame(height: ui(44))
+        .padding(.horizontal, ui(10, 12))
+        .frame(height: ui(64, 80))
         .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(selected ? Color.accentColor.opacity(0.13) : .primary.opacity(hover ? 0.035 : 0))
+            RoundedRectangle(cornerRadius: ui(10, 12), style: .continuous)
+                .fill(selected ? Color.chosen : hover ? Color.wash : .clear)
         }
         .opacity(page.enabled ? 1 : 0.6)
         .contentShape(Rectangle())
@@ -250,8 +309,10 @@ private struct PageRow: View {
     }
 
     private var detail: String {
-        let when = page.updatedAt.formatted(.relative(presentation: .named))
-        return ([store.location(of: page), when] + page.tags.map { "#" + $0 }).joined(separator: " · ")
+        let date = store.place == .recent ? store.lastOpened(page) ?? page.updatedAt : page.updatedAt
+        let today = Calendar.current.isDateInToday(date)
+        let when = byDate || today ? date.formatted(date: .omitted, time: .shortened) : date.formatted(.dateTime.month(.abbreviated).day())
+        return store.shelf(of: page) + " · " + when
     }
 }
 
@@ -302,6 +363,5 @@ struct PlaceItems: View {
 }
 
 extension Notification.Name {
-    static let focusSearch = Notification.Name("PageDockFocusSearch")
     static let reloadPreview = Notification.Name("PageDockReloadPreview")
 }
