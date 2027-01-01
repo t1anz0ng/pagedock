@@ -70,12 +70,21 @@ struct MainView: View {
         @Bindable var store = store
         HStack(spacing: 0) {
             let settings = store.showsSettings
-            if !store.reading || settings { Sidebar().frame(width: Sidebar.width(narrow: sidebarHidden)).clipped().transition(Motion.fromLeft) }
+            if !store.reading || settings {
+                Sidebar().frame(width: Sidebar.width(narrow: sidebarHidden)).clipped().transition(Motion.fromLeft)
+            }
             // The library stays below Settings, so that it is as it was when Settings closes.
             content.opacity(settings ? 0 : 1).disabled(settings).allowsHitTesting(!settings)
                 // Hiding alone leaves the groups inside in the accessibility tree.
                 .accessibilityElement(children: settings ? .ignore : .contain).accessibilityHidden(settings)
                 .overlay { if settings { SettingsView().transition(.opacity) } }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading) // as wide as the window, also while the columns don't fit yet
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { Columns.shared.window = $0 }
+        .overlay(alignment: .leading) {
+            let settings = store.showsSettings
+            if !sidebarHidden && (!store.reading || settings) { ColumnEdge(column: .sidebar, strip: false) }
+            if !store.reading && !settings && store.failure == nil && store.state?.pages.isEmpty == false { ColumnEdge(column: .library, strip: sidebarHidden) }
         }
         .font(.system(size: ui(13, 14)))
         .controlSize(Display.shared.size.controls)
@@ -134,7 +143,9 @@ struct MainView: View {
             EmptyLibrary()
         } else {
             HStack(spacing: 0) {
-                if !store.reading { LibraryView().frame(width: ui(296, 344)).transition(Motion.fromLeft) }
+                if !store.reading {
+                    LibraryView().frame(width: Columns.shared.width(.library, strip: sidebarHidden)).transition(Motion.fromLeft)
+                }
                 if let page = store.pageID.flatMap(store.page) {
                     DetailView(page: page)
                 } else {

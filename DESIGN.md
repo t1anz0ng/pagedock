@@ -72,6 +72,7 @@ Use one persisted `displaySize` setting for Settings › Interface size and View
 | Layout and control metrics | Compact | Comfortable |
 |---|---:|---:|
 | Sidebar / collection width | 196 / 296 | 224 / 344 |
+| Sidebar / collection width range | 160–320 / 240–480 | 184–366 / 280–560 |
 | Collapsed sidebar width / icon target width | 64 / 40 | 64 / 44 |
 | Title bar / detail heading height | 52 / 72 | 64 / 90 |
 | Sidebar / collection / preview horizontal inset | 10 / 9 / 16 | 13 / 12 / 21 |
@@ -158,7 +159,7 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 
 ## Library and navigation
 
-Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 600. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. The sidebar is either full or collapsed to a strip of icons, and hides only while reading. Preserve this preference across launches. Let the middle and detail panes scroll independently.
+Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 600. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. The sidebar is either full or collapsed to a strip of icons, and hides only while reading. Preserve this preference across launches. Let the middle and detail panes scroll independently. People drag the trailing edge of the sidebar and of the collection to change their widths, with the resize pointer over 9 pt around the line, and double-click it for the normal width. Keep the choice in proportion across interface sizes and launches. The page keeps at least 400 pt: an edge stops there, and in a narrower window the collection gives way first, then the sidebar. The strip has a fixed width.
 
 **Sidebar.** Place the app identity above All pages, Inbox, Recent and Favorites. Show Needs internet when applicable. Show Categories with an add button, collapsible nested folders, then **Made with** with one row per identified AI tool. Counts follow the current library, including descendants for parent categories. Hide zero counts. Under the pointer, a category or folder shows a pencil in place of its count, which opens the editor beside the row. The pencil stays in the accessibility tree without the pointer. Pin Server and Settings to the bottom and scroll the destinations if necessary. Show the current selection even when keyboard focus is in the preview.
 

@@ -7,7 +7,7 @@ struct Sidebar: View {
     @AppStorage("sidebarHidden") private var narrow = false
 
     /// The strip is only as wide as the window's buttons above the icons, which move together for it.
-    static func width(narrow: Bool) -> CGFloat { narrow ? 64 : ui(196, 224) }
+    static func width(narrow: Bool) -> CGFloat { narrow ? Columns.strip : Columns.shared.width(.sidebar, strip: false) }
 
     private var closedIDs: Set<String> { Set(closed.split(separator: ",").map(String.init)) }
 
