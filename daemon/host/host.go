@@ -44,6 +44,8 @@ type Plan struct {
 	LAN  bool
 	// Names serves each page as <id>.localhost on the shared port.
 	Names bool
+	// Secret signs PageDock's cookies. See collect.go.
+	Secret string
 	// Former are the shared ports used before this one.
 	Former   []Former
 	Sites    []Site
@@ -130,7 +132,7 @@ func Config(p Plan) ([]byte, error) {
 			}
 			routes = append(routes, obj{"match": []any{obj{"host": []string{s.ID + ".localhost"}}}, "terminal": true, "handle": []any{obj{"handler": "subroute", "routes": []any{
 				loads(s),
-				obj{"handle": append([]any{obj{"handler": "pagedock_collect", "page": s.ID, "home": PageOrigin(s.ID, p.Port), "from": from}}, s.handlers()...)},
+				obj{"handle": append([]any{obj{"handler": "pagedock_collect", "page": s.ID, "home": PageOrigin(s.ID, p.Port), "from": from, "secret": p.Secret}}, s.handlers()...)},
 			}}}})
 		}
 		// A name that belongs to no page, or to one that is off.
@@ -166,9 +168,9 @@ func Config(p Plan) ([]byte, error) {
 			if p.Names {
 				home := PageOrigin(s.ID, p.Port)
 				own = append(own,
-					obj{"match": []any{obj{"path": []string{movePath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_move", "home": home}}},
+					obj{"match": []any{obj{"path": []string{movePath}}}, "terminal": true, "handle": []any{obj{"handler": "pagedock_move", "home": home, "page": s.ID, "secret": p.Secret}}},
 					// A browser with data that can't be copied has this cookie, and uses the page here.
-					obj{"match": []any{obj{"host": loopback, "not": []any{obj{"header_regexp": obj{"Cookie": obj{"pattern": "(^|; )pagedock-stay-" + s.ID + "=1"}}}}}},
+					obj{"match": []any{obj{"host": loopback, "not": []any{obj{"header_regexp": obj{"Cookie": obj{"pattern": "(^|; )" + stayPrefix + s.ID + "=" + sign(p.Secret, s.ID, "stay") + "(;|$)"}}}}}},
 						"terminal": true, "handle": []any{forward(home, "{http.request.uri}")}})
 			}
 			servers[fmt.Sprintf("page-%s-%d", s.ID, port)] = obj{

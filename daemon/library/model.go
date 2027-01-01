@@ -131,6 +131,8 @@ type Library struct {
 	LastPort int `json:"lastPort,omitempty"`
 	// FormerPorts were used before it. Browsers may keep data of the pages there.
 	FormerPorts []FormerPort `json:"formerPorts,omitempty"`
+	// Secret signs the cookies that remember which saved data was copied.
+	Secret string `json:"secret,omitempty"`
 
 	Settings   Settings   `json:"settings"`
 	Categories []Category `json:"categories"`

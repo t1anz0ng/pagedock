@@ -2,15 +2,17 @@ package host
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -71,7 +73,8 @@ type Source struct {
 type trip struct {
 	page, home, path string
 	from             Source
-	kept             bool // the data has arrived
+	kept             bool   // the data has arrived
+	seen             string // stands for that data
 	until            time.Time
 }
 
@@ -113,6 +116,8 @@ type Collect struct {
 	Page string   `json:"page"`
 	Home string   `json:"home"` // the page's current origin
 	From []Source `json:"from"`
+	// Secret signs cookies.
+	Secret string `json:"secret"`
 }
 
 func (Collect) CaddyModule() caddy.ModuleInfo {
@@ -155,27 +160,43 @@ func opensPage(r *http.Request) bool {
 	return dest == "" || dest == "document"
 }
 
-// cookie is named after the port because ports share cookies but not what pages save.
-func (c Collect) cookie() string {
-	u, _ := url.Parse(c.Home)
-	return cookiePrefix + u.Port()
+// Cookies aren't private to a page. In Safari a page can set one for every address on this computer.
+// So each is signed for its page, and one that isn't is ignored. Otherwise a page could claim that
+// another page's data had been copied already.
+const (
+	donePrefix = "pagedock-done-" // and the port: the addresses whose data was copied
+	seenPrefix = "pagedock-seen-" // and the port: what was found there last
+	stayPrefix = "pagedock-stay-" // and the page: it is used at its old port
+)
+
+func sign(secret, page, text string) string {
+	h := hmac.New(sha256.New, []byte(secret))
+	fmt.Fprintf(h, "%s|%s", page, text)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
-const (
-	cookiePrefix = "pagedock-"
-	// seenPrefix is for a digest of what was found at a port, to notice when that hasn't changed.
-	seenPrefix = "pagedock-seen-"
-)
+func setCookie(w http.ResponseWriter, name, value string) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: rememberFor, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+}
+
+// hasCookie looks at every cookie with this name, because a planted one can come along with the real one.
+func hasCookie(r *http.Request, name, value string) bool {
+	return slices.ContainsFunc(r.CookiesNamed(name), func(c *http.Cookie) bool { return hmac.Equal([]byte(c.Value), []byte(value)) })
+}
 
 // done lists the addresses that this browser has been to, leaving out ones that no longer matter.
 // It counts visits made from other ports too: what was collected there comes along from there.
 func (c Collect) done(r *http.Request) []string {
 	var out []string
 	for _, v := range r.Cookies() {
-		if !strings.HasPrefix(v.Name, cookiePrefix) || strings.HasPrefix(v.Name, seenPrefix) {
+		if !strings.HasPrefix(v.Name, donePrefix) {
 			continue
 		}
-		for k := range strings.SplitSeq(v.Value, ".") {
+		list, mac, _ := strings.Cut(v.Value, ":")
+		if !hmac.Equal([]byte(mac), []byte(sign(c.Secret, c.Page, v.Name+"="+list))) {
+			continue
+		}
+		for k := range strings.SplitSeq(list, ".") {
 			if !slices.Contains(out, k) && slices.ContainsFunc(c.From, func(s Source) bool { return s.Key == k }) {
 				out = append(out, k)
 			}
@@ -184,16 +205,17 @@ func (c Collect) done(r *http.Request) []string {
 	return out
 }
 
-// setCookie hides the cookie from the page's own scripts, except for the digest, which keep.js reads.
-func setCookie(w http.ResponseWriter, name, value string) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: rememberFor, HttpOnly: !strings.HasPrefix(name, seenPrefix), SameSite: http.SameSiteLaxMode})
-}
-
 func (c Collect) remember(w http.ResponseWriter, done []string) {
-	setCookie(w, c.cookie(), strings.Join(done, "."))
+	u, _ := url.Parse(c.Home)
+	name, list := donePrefix+u.Port(), strings.Join(done, ".") // ports share cookies but not what pages save
+	setCookie(w, name, list+":"+sign(c.Secret, c.Page, name+"="+list))
 }
 
-var digest = regexp.MustCompile("^[0-9a-f]{64}$")
+// seen is the cookie for what was found at a port, to notice when that hasn't changed.
+func (c Collect) seen(s Source, data []byte) (name, value string) {
+	name = seenPrefix + strconv.Itoa(s.Open)
+	return name, sign(c.Secret, c.Page, name+"="+string(data))
+}
 
 func (c Collect) keep(w http.ResponseWriter, r *http.Request) error {
 	if id := r.URL.Query().Get("done"); id != "" { // keep.js has saved everything
@@ -207,8 +229,8 @@ func (c Collect) keep(w http.ResponseWriter, r *http.Request) error {
 		if done := c.done(r); !slices.Contains(done, t.from.Key) {
 			c.remember(w, append(done, t.from.Key))
 		}
-		if seen := r.URL.Query().Get("seen"); digest.MatchString(seen) && t.from.Open != 0 {
-			setCookie(w, seenPrefix+strconv.Itoa(t.from.Open), seen)
+		if t.from.Open != 0 {
+			setCookie(w, seenPrefix+strconv.Itoa(t.from.Open), t.seen)
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
@@ -238,12 +260,13 @@ func (c Collect) keep(w http.ResponseWriter, r *http.Request) error {
 	if !ok || t.page != c.Page || t.home != c.Home || r.Header.Get("Origin") != t.from.Origin || !json.Valid(fields["data"]) {
 		return caddyhttp.Error(http.StatusForbidden, nil)
 	}
+	name, seen := c.seen(t.from, fields["data"])
 	trips.Lock()
 	if t := trips.m[id]; t != nil {
-		t.kept = true
+		t.kept, t.seen = true, seen
 	}
 	trips.Unlock()
-	info := map[string]any{"path": t.path, "done": keepPath + "?done=" + id, "from": strings.TrimPrefix(t.from.Origin, "http://"), "seen": seenPrefix + strconv.Itoa(t.from.Open)}
+	info := map[string]any{"path": t.path, "done": keepPath + "?done=" + id, "from": strings.TrimPrefix(t.from.Origin, "http://"), "same": t.from.Open != 0 && hasCookie(r, name, seen)}
 	if t.from.Own {
 		info["stay"] = t.from.Origin + movePath + "?stay=1&trip=" + id
 	}
@@ -254,7 +277,9 @@ func (c Collect) keep(w http.ResponseWriter, r *http.Request) error {
 
 // Move answers at an old address.
 type Move struct {
-	Home string `json:"home"` // where to send someone whose visit is no longer known
+	Home   string `json:"home"` // where to send someone whose visit is no longer known
+	Page   string `json:"page"`
+	Secret string `json:"secret"`
 }
 
 func (Move) CaddyModule() caddy.ModuleInfo {
@@ -272,8 +297,19 @@ func (m Move) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Hand
 		http.Redirect(w, r, m.Home+"/", http.StatusTemporaryRedirect)
 		return nil
 	}
+	if t.from.Own && m.Page == t.page {
+		mark := sign(m.Secret, m.Page, "stay")
+		if q.Get("stay") != "" || hasCookie(r, stayPrefix+m.Page, mark) {
+			// The data can't be copied, so the page goes on here.
+			setCookie(w, stayPrefix+m.Page, mark)
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Location", t.from.Origin+t.path)
+			w.WriteHeader(http.StatusTemporaryRedirect)
+			return nil
+		}
+	}
 	return script(w, "", map[string]any{
-		"page": t.page, "id": id, "path": t.path, "keep": t.home + keepPath, "own": t.from.Own, "stay": q.Get("stay") != "",
+		"id": id, "keep": t.home + keepPath, "own": t.from.Own, "stay": movePath + "?stay=1&trip=" + id,
 	}, collectScript)
 }
 

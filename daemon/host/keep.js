@@ -1,12 +1,9 @@
 // Runs at a page's new address, and saves what collect.js found at an old one. If something else was
 // saved here since, the person chooses. TRIP is set above this script.
 (async () => {
-  const text = document.getElementById('data').textContent
-  const data = JSON.parse(text)
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  const seen = [...hash].map(b => b.toString(16).padStart(2, '0')).join('')
+  const data = JSON.parse(document.getElementById('data').textContent)
   // Nothing changed there since the last visit, so there is nothing new to bring or to ask.
-  if (document.cookie.split('; ').includes(TRIP.seen + '=' + seen)) data.local = data.cookies = data.databases = []
+  if (TRIP.same) data.local = data.cookies = data.databases = []
   function unpack({ roots, nodes }) {
     const made = new Array(nodes.length)
     const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0))
@@ -84,7 +81,7 @@
     for (const c of data.cookies) if (!names.includes(c.split('=')[0])) document.cookie = c + '; path=/; max-age=31536000; SameSite=Lax'
   } catch (e) { whole = false }
   if (!whole && TRIP.stay) return location.replace(TRIP.stay + location.hash)
-  await fetch(TRIP.done + '&seen=' + seen, { method: 'POST' }).catch(() => {})
+  await fetch(TRIP.done, { method: 'POST' }).catch(() => {})
   // Without cookies there is no way to remember this, so say it in the address instead.
   const to = TRIP.path + (navigator.cookieEnabled ? '' : (TRIP.path.includes('?') ? '&' : '?') + 'pagedock=kept')
   location.replace(to + location.hash)

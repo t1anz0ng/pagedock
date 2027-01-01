@@ -154,6 +154,12 @@ func Open(dir, home string) (*Manager, error) {
 			}
 		}
 	}
+	if m.lib.Secret == "" {
+		m.lib.Secret = rand.Text()
+		if err := m.save(m.lib); err != nil {
+			return nil, err
+		}
+	}
 	m.clean()
 	for i := range m.lib.Pages {
 		p := &m.lib.Pages[i]
@@ -275,7 +281,7 @@ func (m *Manager) apply() {
 	m.mu.RLock()
 	var plan *host.Plan
 	if m.lib.Settings.Hosting {
-		plan = &host.Plan{Port: m.port, LAN: m.lib.Settings.LAN, Names: m.names, CaddyDir: filepath.Join(m.dir, "caddy")}
+		plan = &host.Plan{Port: m.port, LAN: m.lib.Settings.LAN, Names: m.names, Secret: m.lib.Secret, CaddyDir: filepath.Join(m.dir, "caddy")}
 		for _, f := range m.lib.FormerPorts {
 			plan.Former = append(plan.Former, host.Former{Port: f.Port, Left: f.Left.Unix()})
 		}

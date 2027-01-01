@@ -20,6 +20,11 @@ struct PageDockApp: App {
     }
 }
 
+extension Notification.Name {
+    /// Sent between copies of the app. Its object is the process id of the copy that should come to the front.
+    static let showPageDock = Notification.Name("com.t1anz0ng.pagedock.show")
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -28,6 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
             }
+        }
+        // Another copy of the app was opened. It asks this one to show itself, and quits.
+        DistributedNotificationCenter.default().addObserver(forName: .showPageDock, object: String(getpid()), queue: .main) { _ in
+            MainActor.assumeIsolated { Alerts.shared.showLibrary() }
         }
         Task { await Store.shared.start() }
     }

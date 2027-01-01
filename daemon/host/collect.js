@@ -2,15 +2,10 @@
 // page's new address, and leaves the original alone. TRIP is set above this script.
 (async () => {
   const maxSize = 64 << 20
-  const stayCookie = 'pagedock-stay-' + TRIP.page
   const cookies = document.cookie ? document.cookie.split('; ') : []
-  const stay = () => {
-    document.cookie = stayCookie + '=1; path=/; max-age=34560000; SameSite=Lax'
-    location.replace(TRIP.path + location.hash)
-  }
+  const stay = () => location.replace(TRIP.stay + location.hash)
   // At a page's own old port the page can simply go on, so nothing is left behind.
   const fail = () => { if (TRIP.own) { stay(); return true } }
-  if (TRIP.own && (TRIP.stay || cookies.some(c => c.startsWith(stayCookie + '=')))) return stay()
 
   const data = { local: [], cookies: [], databases: [] }
   try {

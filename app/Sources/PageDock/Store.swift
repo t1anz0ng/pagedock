@@ -91,7 +91,11 @@ final class Store {
                 failure = "PageDock is already open with this library."
                 return
             }
-            app.activate()
+            // macOS lets an app come to the front only when the active one gives way to it.
+            NSApp.yieldActivation(to: app)
+            DistributedNotificationCenter.default().postNotificationName(.showPageDock, object: String(other.openIn), userInfo: nil, deliverImmediately: true)
+            app.activate(from: .current)
+            try? await Task.sleep(for: .milliseconds(500))
             NSApp.terminate(nil)
         } catch {
             plane.stop()
