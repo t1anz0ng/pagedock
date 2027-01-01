@@ -9,7 +9,9 @@ final class Store {
     private(set) var state: LibraryState?
     private(set) var requests: [RequestRecord] = []
     private(set) var activity: [ActivityRecord] = []
-    private(set) var failure: String? // the server could not start, or stopped
+    private(set) var failure: String? { // the server could not start, or stopped
+        didSet { if let failure { Alerts.shared.failed("Server stopped", failure) } }
+    }
     private(set) var busy = 0
     var message: String? // shown as an alert
 
@@ -106,6 +108,7 @@ final class Store {
                         if r.pageView { scheduleRefresh() }
                     } else if let a = event.activity {
                         activity.append(a)
+                        Alerts.shared.happened(a)
                         if activity.count > 500 { activity.removeFirst(activity.count - 500) }
                     } else {
                         await refresh()
@@ -142,8 +145,10 @@ final class Store {
     }
 
     private func apply(_ s: LibraryState) {
+        let before = state?.error ?? ""
         let arrived = state.map { old in Set(s.pages.map(\.id)).subtracting(old.pages.map(\.id)) } ?? []
         withAnimation(arrived.isEmpty ? nil : Motion.arrive) { state = s }
+        Alerts.shared.server(was: before, now: s.error)
         markOpened()
         Thumbs.shared.keep(s)
         if let id = pageID, page(id) == nil { pageID = nil }

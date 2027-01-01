@@ -48,8 +48,8 @@ windows="library quick-open activity dark import online" # pictures of the windo
 
 shot() { # name, arguments for the app
   local name=$1; shift
-  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
-  sleep 7
+  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" --env PAGEDOCK_NOTCH="${notch:-}" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
+  sleep "${wait:-7}"
   case $name in
   activity)
     for i in 1 2 3 4; do
@@ -70,6 +70,17 @@ shot() { # name, arguments for the app
     ui 'keystroke "k" using command down'; sleep 1
     ui 'keystroke "re"'; sleep 1
     ui 'key code 125' ;;
+  toast* | notch* | menu-bar*)
+    [ "$name" = notch-opened ] && ui 'keystroke "w" using command down' && sleep 1
+    if [[ $name != *error* ]]; then
+      page "Travel/$name.html" "Kyoto transit" "Trains and buses" claude "trip" "#1d6a8a" "#8fd3ea" waves
+      curl -s -X POST http://localhost:8080/_pagedock/notify >/dev/null
+    fi
+    sleep 1
+    case $name in notch-expanded | notch-opened | notch-escape | notch-error-opened) ui 'click at {800, 54}'; sleep 1 ;; esac
+    [ "$name" = notch-opened ] && ui 'click at {880, 117}' && sleep 2
+    [ "$name" = notch-escape ] && ui 'key code 53' ;;
+  settings-general) ui 'keystroke "," using command down'; sleep 2 ;;
   reading*)
     ui 'key code 36'; sleep 2
     printf '' | pbcopy; ui 'keystroke "c" using {command down, option down}'; sleep 2
@@ -156,6 +167,23 @@ shot setup-comfortable -setupSeen NO -displaySize comfortable
 shot incomplete -lastPlace all -lastPage "$(id photo || true)"
 shot settings -lastPlace all
 shot settings-comfortable -lastPlace all -displaySize comfortable
+shot settings-general -lastPlace all
+
+# Notices, with a drawn notch because the display has none.
+shot toast -lastPlace all -lastPage "$(id sales)"
+shot menu-bar -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+notch=180x32
+shot notch -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-expanded -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-opened -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-escape -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+python3 -m http.server 8080 >/dev/null 2>&1 & busy=$! # takes the port
+sleep 1; wait=3
+shot notch-error -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+shot notch-error-opened -notchAlerts YES -lastPlace all -lastPage "$(id sales)"
+notch=
+shot toast-error -lastPlace all -lastPage "$(id sales)"
+kill $busy; wait=
 for under in setup dialog; do # Quit must work while a sheet is open
   open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen NO; sleep 6
   [ $under = dialog ] && press 592 426 && sleep 2

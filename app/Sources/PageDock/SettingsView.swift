@@ -18,6 +18,7 @@ struct SettingsView: View {
         if let s = store.state?.settings {
             Form {
                 Section("Appearance") { DisplaySizePicker().pickerStyle(.segmented) }
+                AlertSettings()
                 Section("Hosting") {
                     TextField("Port", text: $port).onSubmit(savePort)
                         .onAppear { port = String(s.port) }

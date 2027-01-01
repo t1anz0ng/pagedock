@@ -68,6 +68,7 @@ You see a list first, and only what you approve is copied. The originals stay wh
 - Only this Mac can open your pages until you turn on **Share on local network**.
 - Files and folders whose names start with a dot are never served.
 - The interface is compact at first. Choose Comfortable in Settings or the View menu for larger text and rows.
+- A short notice appears when a page arrives or the server fails. Settings can show it below the camera notch instead.
 - Deleted pages go to the Trash.
 
 ## Code

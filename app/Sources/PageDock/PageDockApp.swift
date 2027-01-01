@@ -15,7 +15,7 @@ struct PageDockApp: App {
 
         Settings { SettingsView().environment(store) }
 
-        MenuBarExtra("PageDock", systemImage: "square.stack.3d.up") { MenuPanel().environment(store) }
+        MenuBarExtra { MenuPanel().environment(store) } label: { MenuBarIcon(store: store) }
             .menuBarExtraStyle(.window)
     }
 }
@@ -61,6 +61,7 @@ struct MainView: View {
             if store.findOpen { QuickFind() }
             if let page = store.filing { PlacePicker(page: page) }
         }
+        .overlay(alignment: .bottomTrailing) { WindowToast() }
         .animation(Motion.popup, value: store.findOpen)
         .animation(Motion.popup, value: store.filing)
         .sheet(isPresented: $store.setupOpen, onDismiss: { Task { await store.finishSetup() } }) {
