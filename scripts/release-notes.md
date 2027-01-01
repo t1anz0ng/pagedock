@@ -6,7 +6,7 @@ PageDock hosts HTML pages and AI artifacts on your Mac, sorted into categories a
 
 - **Copy for Agent** (⌥⌘C) copies a page's title, link and the file to edit, ready to paste into an agent's chat. A page without a file in the drop folder gets one there.
 - A short notice appears when a page arrives or the server fails. **Settings > General > Notifications** can show it below the camera notch instead.
-- Changes show at once while PageDock is the active app. In the background it updates at most every 15 seconds, to save power. Requests from agents always show at once.
+- Changes show at once while PageDock is the active app, and in the background until nothing has changed for 5 minutes. After that it updates at most every 15 seconds until you come back, to save power. Requests from agents always show at once.
 - Linked folders now refresh by themselves.
 - Boards imported from a Claude design are named after the design and the board.
 

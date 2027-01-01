@@ -47,8 +47,9 @@ curl -X POST http://localhost:8080/_pagedock/notify    # answers with the page's
 ```
 
 The request is optional, because PageDock also watches the folder. While PageDock is the active app,
-changes show at once, also in linked folders. In the background it updates at most every 15 seconds and
-looks at linked folders once a minute, to save power. A request always shows the page at once. `~/.pagedock/config.json` always
+changes show at once, also in linked folders. In the background that goes on until nothing has changed
+for 5 minutes. After that it updates at most every 15 seconds until you come back, to save power.
+A request always shows the page at once. `~/.pagedock/config.json` always
 holds the current folder and address. The full instructions for agents are in
 [`SKILL.md`](daemon/manager/SKILL.md).
 
