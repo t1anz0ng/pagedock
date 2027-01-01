@@ -88,17 +88,17 @@ func TestZip(t *testing.T) {
 		return f.Name()
 	}
 	dst := filepath.Join(t.TempDir(), "out")
-	info, err := CopyPath(make("__MACOSX/x", "site/index.html", "site/a/b.js"), dst)
+	info, err := CopyPath(t.Context(), make("__MACOSX/x", "site/index.html", "site/a/b.js"), dst)
 	if err != nil || info.Title != "Zip" || info.Files != 2 {
 		t.Fatal(info, err)
 	}
 	if _, err := os.Stat(filepath.Join(dst, "a", "b.js")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CopyPath(make("../evil.html"), filepath.Join(t.TempDir(), "out")); err == nil {
+	if _, err := CopyPath(t.Context(), make("../evil.html"), filepath.Join(t.TempDir(), "out")); err == nil {
 		t.Fatal("unsafe zip accepted")
 	}
-	if _, err := CopyPath(make("notes.txt"), filepath.Join(t.TempDir(), "out")); err == nil {
+	if _, err := CopyPath(t.Context(), make("notes.txt"), filepath.Join(t.TempDir(), "out")); err == nil {
 		t.Fatal("zip without a page accepted")
 	}
 }

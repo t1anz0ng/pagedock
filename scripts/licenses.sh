@@ -15,6 +15,12 @@ show() { # title, source, files
 echo "PageDock includes the software below. Each project's license applies to its own code."
 show "Go standard library and runtime, $(go env GOVERSION)" https://go.dev "$(go env GOROOT)/LICENSE"
 
+# These go into the pages that PageDock makes from React code.
+for name in "react:React, react-dom and scheduler:https://github.com/facebook/react" "tailwind:Tailwind CSS:https://tailwindcss.com" "shadcn:shadcn/ui:https://ui.shadcn.com"; do
+  IFS=: read -r file title source <<< "$name"
+  show "$title" "$source" "ingest/web/$file.LICENSE"
+done
+
 # Each module, its folder, and the folders of the packages that are used.
 list=$(for arch in arm64 amd64; do
   GOARCH=$arch go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Version}}|{{.Dir}}|{{$.Dir}}{{end}}{{end}}' ./cmd/pagedock

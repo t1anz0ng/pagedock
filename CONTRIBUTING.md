@@ -33,7 +33,7 @@ The pictures in the README show its sample pages.
 | `app/` | The SwiftUI app. Colours and panel style are in `Theme.swift`. |
 | `daemon/library` | Data model and organising rules |
 | `daemon/claudecache` | Finds artifacts in the Claude desktop app's cache, when asked to |
-| `daemon/ingest` | Reads files, folders and zips, saves web files for offline use, and finds what still needs the internet |
+| `daemon/ingest` | Reads files, folders and zips, turns React code into pages, saves web files for offline use, and finds what still needs the internet. `web/` holds the unchanged files of React and Tailwind that go into those pages. |
 | `daemon/host` | Caddy configuration and the request log |
 | `daemon/manager` | Library on disk, versions, search, Vault, skill |
 | `daemon/api` | Local API for the app, protected by a token that changes at each launch |

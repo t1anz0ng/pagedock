@@ -53,6 +53,14 @@ again updates the same page. Where the person has filed a page wins over where i
 
 A linked folder is served in place, with no copy and no versions. Deleting its page leaves the folder alone.
 
+**React code.** AI chats often answer with one React component. `react.go` compiles it with esbuild, which is built into the helper, and puts everything into one
+`index.html`. React and Tailwind come with PageDock. Other libraries and the parts of shadcn/ui are downloaded while the page is made, so the page itself works offline.
+The code stays beside it as `source.tsx` or `source.jsx`. When that file is edited in the Vault, PageDock makes the page again. Only pasted code and files that the person adds
+are converted: a loose `.jsx` or `.tsx` file in the Vault is left alone, because it may be part of something else, and an agent that reports one is told to save HTML.
+
+**Projects.** `project.go` recognises source that still has to be built, such as a Vite or Next.js app, and says so instead of adding a blank page. If the built folder is there, that is used.
+PageDock never runs a project's own scripts. Pages that are in the library already aren't checked.
+
 ## The Vault
 
 `vault.go` keeps the Vault in line with the library. The field names in the code still say "drop", because `library.json` and `config.json` keep theirs.
@@ -134,6 +142,14 @@ library keeps its own copies and serves those. On one APFS disk, a file clone ta
 **Copies and versions.** A page must survive its chat, its tool and its original file. Linked folders are the exception, for work in progress.
 
 **Saving web files at import.** Many artifacts load libraries from a CDN. Without this they would break offline, which is the reason PageDock exists.
+
+**React is compiled in the helper, not in the page.** A compiler in every page would be slow and large. esbuild is Go, so it adds about 5 MB to the helper for each kind of processor
+and needs no Node. It only translates and combines code, and runs none of it.
+
+**Tailwind runs in the page.** It looks for the classes a page uses while it runs, so it has to be there. It is added only if the code seems to use it. This is version 4, because the older
+browser version isn't published as a package. `react.go` translates what differs most from version 3.
+
+**Library versions for React code.** Some libraries are pinned to the versions AI tools write for. The others use their newest version.
 
 **Reading the Claude app's cache.** It is the only way to bring in opened artifacts without an agent. The cache also holds private
 things, so PageDock reads it only on request, never writes to it, opens nothing outside the cache folder, and keeps and logs nothing about

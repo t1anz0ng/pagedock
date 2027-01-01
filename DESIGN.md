@@ -163,7 +163,7 @@ Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 6
 
 **Collection.** Put Search pages with ⌘K above the destination title, count and Group pages menu. Default to Date with newest first and Today, Yesterday or a localized date as headers. Category groups by location. Persist this choice. A row shows its own thumbnail and meaningful secondary context without repeating the group header. Single click selects, double click reads. Preserve selection by identity through updates. If a move removes the selected page, select an adjacent page or clear the detail.
 
-**Empty states.** An empty library keeps the sidebar and search, with one centered region replacing collection and detail. Use a small fan of example thumbnails, the app icon, “No pages yet” and “Save an HTML file in this folder to add it to your library. You can also ask your agent to save it here.” Show the configured folder as a copyable capsule, “Watching for changes” when active, Paste HTML and primary Connect AI tools…. For an empty destination use “No pages here yet” and “Select a page to preview it.” Do not invite setup again.
+**Empty states.** An empty library keeps the sidebar and search, with one centered region replacing collection and detail. Use a small fan of example thumbnails, the app icon, “No pages yet” and “Save an HTML file in this folder to add it to your library. You can also ask your agent to save it here.” Show the configured folder as a copyable capsule, “Watching for changes” when active, Paste Code and primary Connect AI tools…. For an empty destination use “No pages here yet” and “Select a page to preview it.” Do not invite setup again.
 
 **Arrivals.** A local notification refreshes immediately. File observation also picks up changes. Coalesce repeated sightings of a revision. Mark additions New and later revisions Updated until opened. Keep a reading user in place. Show “{n} pages came in” above the collection for a batch, with a dismiss button. Use “Ready in your library.” or “{n} needs internet.” with Show targeting Needs internet. Inflect counts correctly. An explicit Claude import reports inside its own row instead of duplicating this banner.
 
@@ -179,9 +179,9 @@ Select the first result, keep the highlighted row in view with ↑ and ↓, and 
 
 | Entry | Behavior and wording |
 |---|---|
-| Add Files… | Allow multiple HTML files, folders or ZIP archives. Use the selected destination where valid, otherwise Inbox. |
+| Add Files… | Allow multiple HTML or React (JSX, TSX) files, folders or ZIP archives. Use the selected destination where valid, otherwise Inbox. |
 | Drag to window / folder | Say “Drop HTML files, folders or ZIP archives here” or “… into {folder}”. Highlight the actual destination. Remove feedback on exit, drop or cancel. |
-| Paste HTML | Prefer clipboard file URLs, then HTML source or HTML clipboard data. Empty or invalid input opens “Paste HTML” with “There is no HTML on the clipboard. Copy a page’s code first, then try again.” and OK. |
+| Paste Code | Prefer clipboard file URLs, then HTML or React source, then HTML clipboard data. Empty or invalid input says “There is no page on the clipboard. Copy its HTML or React code first, then try again.” with OK. When code can’t become a page, say why in one sentence and what to ask the AI for in the next. |
 | New Category… | Open “New category” with Name, Icon and Color. Use a row of symbol options and checked swatches. Save commits a valid unique name. |
 | New Folder… / Rename… | Use “New folder” or “Rename page”. Prefill the current name for rename. Validate in context. “Enter a unique name without special characters” is the correction for invalid names. |
 | Category or folder menu | Support creation below a parent, rename and delete. Categories also offer color, Move Up and Move Down. Disable impossible moves. |

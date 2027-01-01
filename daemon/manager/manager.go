@@ -581,7 +581,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		if st, serr := os.Stat(r.Path); serr != nil || !st.IsDir() {
 			return "", library.Errorf("Only a folder can be served in place.")
 		}
-		info, err = ingest.Inspect(r.Path)
+		if err = ingest.Check(r.Path); err == nil {
+			info, err = ingest.Inspect(r.Path)
+		}
 	} else {
 		staged = filepath.Join(m.dir, "pages", id, "import-"+newID())
 		defer func() {
@@ -589,9 +591,9 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			_ = os.Remove(filepath.Dir(staged)) // only succeeds when nothing was kept
 		}()
 		if r.HTML != "" {
-			info, err = ingest.CopyHTML(r.HTML, staged)
+			info, err = ingest.CopyHTML(ctx, r.HTML, staged)
 		} else {
-			info, err = ingest.CopyPath(r.Path, staged)
+			info, err = ingest.CopyPath(ctx, r.Path, staged)
 		}
 		if err == nil {
 			if err = ingest.BakeData(staged, info.Entry); err == nil {

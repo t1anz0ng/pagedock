@@ -64,12 +64,16 @@ type walker struct {
 
 // MakeOffline saves the CDN files that the pages in dir load, and returns the addresses it could not save.
 func MakeOffline(ctx context.Context, dir string) ([]string, error) {
-	return makeOffline(ctx, dir, &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	return makeOffline(ctx, dir, downloads())
+}
+
+func downloads() *http.Client {
+	return &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) > 8 || !fetchable(r.URL) {
 			return fmt.Errorf("refused redirect")
 		}
 		return nil
-	}})
+	}}
 }
 
 func makeOffline(ctx context.Context, dir string, client *http.Client) ([]string, error) {
@@ -426,6 +430,10 @@ func (w *walker) get(u *url.URL) ([]byte, string, error) {
 
 // Text returns the searchable text of an HTML file.
 func Text(file string) string {
+	if name := ReactSource(filepath.Dir(file)); name != "" && filepath.Base(file) == "index.html" {
+		code, _ := os.ReadFile(filepath.Join(filepath.Dir(file), name)) // the page itself is mostly React
+		return strings.Join(strings.Fields(string(code)), " ")
+	}
 	f, err := os.Open(file)
 	if err != nil {
 		return ""

@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/caddyserver/caddy/v2 v2.11.9
+	github.com/evanw/esbuild v0.28.2
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/klauspost/compress v1.20.1
 	golang.org/x/net v0.60.0

@@ -30,8 +30,16 @@ func (m *Manager) AgentNote(id string) (string, error) {
 	if src := filepath.Dir(root); ingest.IsOutput(root) && exists(filepath.Join(src, "package.json")) {
 		how += " It is built output, so change the source in " + src + " and build it again."
 	}
+	if src := ingest.ReactSource(root); src != "" && entry == "index.html" {
+		entry = src
+		how += " It is a React component. PageDock makes index.html from it, so don't edit that one."
+	}
 	if p = m.Page(id); p.DropVersion != 0 && p.DropVersion != p.Current {
-		how += fmt.Sprintf(" The page now shows version %d, which differs from that file. Start from the copy in %s, but don't edit the copy.", p.Current, filepath.Join(p.Root, p.CurrentVersion().Entry))
+		from := p.CurrentVersion().Entry
+		if src := ingest.ReactSource(p.Root); src != "" {
+			from = src
+		}
+		how += fmt.Sprintf(" The page now shows version %d, which differs from that file. Start from the copy in %s, but don't edit the copy.", p.Current, filepath.Join(p.Root, from))
 	}
 	return fmt.Sprintf("Title: %s\nLink: %s\nFile: %s\n%s\n", p.Name, p.Link, filepath.Join(root, entry), how), nil
 }

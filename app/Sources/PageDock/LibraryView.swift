@@ -274,7 +274,7 @@ struct EmptyLibrary: View {
             }
             .buttonStyle(Pill())
             HStack(spacing: 8) {
-                Button("Paste HTML") { store.addFromClipboard() }.buttonStyle(Pill())
+                Button("Paste Code") { store.addFromClipboard() }.buttonStyle(Pill())
                 Button("Connect AI tools…") { store.setupOpen = true }.buttonStyle(Pill(primary: true))
             }
         }

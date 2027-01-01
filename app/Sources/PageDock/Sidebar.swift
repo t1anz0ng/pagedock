@@ -254,7 +254,7 @@ struct AddMenu: View {
     var body: some View {
         Menu {
             Button("Add Files…", systemImage: "doc.badge.plus") { store.chooseFiles() }
-            Button("Paste HTML", systemImage: "doc.on.clipboard") { store.addFromClipboard() }
+            Button("Paste Code", systemImage: "doc.on.clipboard") { store.addFromClipboard() }
             Button("Serve Folder in Place…", systemImage: "link") { store.chooseFiles(link: true) }
             Divider()
             Button("New Category…", systemImage: "square.stack.3d.up") { store.naming = .init(target: .newCategory) }

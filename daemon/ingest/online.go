@@ -29,6 +29,7 @@ var (
 func Needs(root string) []library.Need {
 	w := &walker{}
 	left := maxCode
+	source := ReactSource(root)
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -41,6 +42,12 @@ func Needs(root string) []library.Need {
 		}
 		ext := strings.ToLower(filepath.Ext(p))
 		isJS := ext == ".js" || ext == ".mjs"
+		if source != "" { // the page also holds the code of libraries, which says little about it
+			isJS = p == filepath.Join(root, source)
+			if !isJS {
+				return nil
+			}
+		}
 		if !d.Type().IsRegular() || left <= 0 || !isJS && !isHTML(p) {
 			return nil
 		}

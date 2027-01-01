@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class Store {
@@ -289,8 +290,10 @@ final class Store {
         }
         let text = board.string(forType: .string) ?? ""
         let looksLikeHTML = text.range(of: #"<(!doctype|html|head|body|div|main|section|script|style|svg|h1|p)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-        guard let html = looksLikeHTML ? text : board.string(forType: .html) else {
-            message = "There is no HTML on the clipboard. Copy a page's code first, then try again."
+        // The helper turns React code into a page.
+        let looksLikeReact = text.contains("<") && text.range(of: #"(?m)^(import\b.*["']|export\s+(default|const|function)\b|(const|let|var)\b.*=|(async\s+)?function\s+[A-Z])"#, options: .regularExpression) != nil
+        guard let html = looksLikeHTML || looksLikeReact ? text : board.string(forType: .html) else {
+            message = "There is no page on the clipboard. Copy its HTML or React code first, then try again."
             return
         }
         var body = destination
@@ -303,8 +306,11 @@ final class Store {
         panel.canChooseDirectories = true
         panel.canChooseFiles = !link
         panel.allowsMultipleSelection = !link && page == nil
-        if !link { panel.allowedContentTypes = [.html, .svg, .zip, .folder] }
-        panel.message = link ? "Choose a folder to serve in place" : "Choose HTML files, folders or zips"
+        if !link {
+            let react = ["jsx", "tsx"].compactMap { UTType(filenameExtension: $0) }
+            panel.allowedContentTypes = [.html, .svg, .zip, .folder] + react
+        }
+        panel.message = link ? "Choose a folder to serve in place" : "Choose HTML or React files, folders or zips"
         panel.prompt = page == nil ? "Add" : "Add Version"
         guard panel.runModal() == .OK else { return }
         if let page, let url = panel.url { addVersion(url, to: page) } else { add(panel.urls, link: link) }

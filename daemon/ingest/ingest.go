@@ -4,9 +4,11 @@ package ingest
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -132,20 +134,33 @@ func (b *budget) addZip(src, dst string) error {
 	return nil
 }
 
-// CopyHTML writes one HTML document into dst.
-func CopyHTML(html, dst string) (Info, error) {
+// CopyHTML writes one HTML document into dst. React code becomes a page first.
+func CopyHTML(ctx context.Context, html, dst string) (Info, error) {
+	if code := reactCode(html); code != "" {
+		if err := writeReact(ctx, downloads(), code, "source.tsx", dst); err != nil {
+			return Info{}, err
+		}
+		return Inspect(dst)
+	}
 	if !strings.Contains(html, "<") {
 		return Info{}, library.Errorf("That text isn't HTML.")
 	}
 	var b budget
+	if isTemplate([]byte(html), "", false) {
+		return Info{}, (&project{}).unbuilt()
+	}
 	if err := b.add(strings.NewReader(html), filepath.Join(dst, "index.html")); err != nil {
 		return Info{}, err
 	}
 	return Inspect(dst)
 }
 
-// CopyPath copies a file, folder or zip into dst, which must be empty or missing.
-func CopyPath(src, dst string) (Info, error) {
+// CopyPath copies a file, folder or zip into dst, which must be empty or missing. React code becomes a page.
+func CopyPath(ctx context.Context, src, dst string) (Info, error) {
+	return copyPath(ctx, downloads(), src, dst)
+}
+
+func copyPath(ctx context.Context, client *http.Client, src, dst string) (Info, error) {
 	st, err := os.Stat(src)
 	if err != nil {
 		return Info{}, library.Errorf("%s can't be read. Check that it still exists.", filepath.Base(src))
@@ -154,6 +169,9 @@ func CopyPath(src, dst string) (Info, error) {
 	ext := strings.ToLower(filepath.Ext(src))
 	switch {
 	case st.IsDir():
+		if err := Check(src); err != nil {
+			return Info{}, err
+		}
 		root, _, err := findRoot(src)
 		if err != nil {
 			return Info{}, err
@@ -165,6 +183,20 @@ func CopyPath(src, dst string) (Info, error) {
 		if err := b.addZip(src, dst); err != nil {
 			return Info{}, err
 		}
+		if err := Check(dst); err != nil {
+			return Info{}, err
+		}
+	case isComponentFile(src):
+		if st.Size() > maxAsset {
+			return Info{}, library.Errorf("%s is too large.", filepath.Base(src))
+		}
+		code, err := os.ReadFile(src)
+		if err != nil {
+			return Info{}, err
+		}
+		if err := writeReact(ctx, client, string(code), "source"+ext, dst); err != nil {
+			return Info{}, err
+		}
 	case isHTML(src):
 		name := "index.html"
 		if ext == ".svg" {
@@ -172,6 +204,9 @@ func CopyPath(src, dst string) (Info, error) {
 		}
 		if err := b.addFile(src, filepath.Join(dst, name)); err != nil {
 			return Info{}, err
+		}
+		if page, err := os.ReadFile(filepath.Join(dst, name)); err == nil && isTemplate(page, "", false) {
+			return Info{}, (&project{}).unbuilt()
 		}
 		// Browsers save "page.html" with its assets in "page_files".
 		side := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src)) + "_files"
@@ -181,7 +216,7 @@ func CopyPath(src, dst string) (Info, error) {
 			}
 		}
 	default:
-		return Info{}, library.Errorf("%s isn't a page. Add an HTML file, a folder or a zip.", filepath.Base(src))
+		return Info{}, library.Errorf("%s isn't a page. Add an HTML or React file, a folder or a zip.", filepath.Base(src))
 	}
 	info, err := Inspect(dst)
 	if err != nil {
@@ -198,9 +233,11 @@ func CopyPath(src, dst string) (Info, error) {
 		if err := os.Rename(tmp, dst); err != nil {
 			return Info{}, err
 		}
-		return Inspect(dst)
 	}
-	return info, nil
+	if err := renewReact(ctx, client, dst); err != nil {
+		return Info{}, err
+	}
+	return Inspect(dst)
 }
 
 // outputs are the folders that build tools write pages into.

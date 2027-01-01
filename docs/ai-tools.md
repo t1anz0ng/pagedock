@@ -23,6 +23,8 @@ The skill goes to `~/.claude/skills` for Claude Code and to `~/.agents/skills` f
 [Antigravity](https://antigravity.google/docs/skills/) and [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
 says that they read the second folder. Agents that run in the cloud can't reach PageDock on your Mac.
 
+After 0.0.7, PageDock also takes a single React component, pasted or as a `.jsx` or `.tsx` file. It has to be in one file. And it says when a project still has to be built.
+
 The source label on a page, such as Lovable or Perplexity, only says where a page came from. It doesn't mean that PageDock can import from that tool.
 
 ## Overview
@@ -112,7 +114,5 @@ These make whole projects, not pages. What works in PageDock is a static build: 
 
 ## Gaps worth closing
 
-1. **React code.** ChatGPT, Gemini and others often answer with React. PageDock could turn a single component into a page, or at least say that the code isn't HTML.
-2. **Projects that aren't built.** PageDock could recognise one and say what to do, instead of adding an empty page.
-3. **Cursor canvas.** PageDock can't show one without Cursor's renderer. The skill could tell agents to make an HTML version when a canvas should be kept.
-4. **Antigravity widgets.** They are already HTML files, so an import like the one for the Claude app may be possible. Where they are stored isn't documented.
+1. **Cursor canvas.** PageDock can't show one without Cursor's renderer. The skill could tell agents to make an HTML version when a canvas should be kept.
+2. **Antigravity widgets.** They are already HTML files, so an import like the one for the Claude app may be possible. Where they are stored isn't documented.

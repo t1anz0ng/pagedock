@@ -382,9 +382,11 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 						again = true
 						continue
 					}
-					if _, err := ingest.Inspect(r.Path); err != nil && it.isDir(dir) {
-						fail(it.rel, err)
-						continue
+					if it.isDir(dir) {
+						if err := ingest.Check(r.Path); err != nil {
+							fail(it.rel, err)
+							continue
+						}
 					}
 					if err := m.setAside(now, p.ID); err != nil {
 						fail(it.rel, err)
@@ -551,6 +553,9 @@ func (m *Manager) notify(path string) any {
 			}
 			pages = append(pages, notifyPage{Name: p.Name, URL: p.URL, Link: p.Link, Version: p.Current, File: filepath.Join(dir, p.DropPath), Online: p.Online, MissingFiles: p.MissingFiles})
 		}
+	}
+	if ext := strings.ToLower(filepath.Ext(rel)); asked == "" && (ext == ".jsx" || ext == ".tsx") && exists(path) {
+		problems[rel] = "That is React code, not a page. Build it into one HTML file that works offline, and save that instead."
 	}
 	return map[string]any{"ok": len(problems) == 0, "pages": pages, "problems": problems}
 }
