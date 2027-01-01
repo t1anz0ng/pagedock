@@ -47,8 +47,7 @@ struct API: Decodable {
     func send<T: Decodable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: [String: Any]? = nil) async throws -> T {
         let (data, response) = try await URLSession.shared.data(for: request(method, path, query: query, body: body))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            struct Failure: Decodable { var error: String }
-            let message = (try? JSONDecoder().decode(Failure.self, from: data))?.error
+            let message = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
             throw APIError(message: message ?? "PageDock's server gave an unexpected answer.")
         }
         return try Self.decoder.decode(T.self, from: data)

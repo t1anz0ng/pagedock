@@ -6,9 +6,9 @@ app=dist/PageDock.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 
-(cd daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "../$app/Contents/Helpers/pagedock" ./cmd/pagedock)
 swift build --package-path app -c release
 cp "$(swift build --package-path app -c release --show-bin-path)/PageDock" "$app/Contents/MacOS/PageDock"
+(cd daemon && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o "../$app/Contents/Helpers/pagedock" ./cmd/pagedock)
 cp scripts/Info.plist "$app/Contents/Info.plist"
 
 icons=$(mktemp -d)/AppIcon.iconset
