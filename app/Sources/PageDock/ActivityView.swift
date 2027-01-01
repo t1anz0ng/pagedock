@@ -1,171 +1,125 @@
 import Charts
 import SwiftUI
 
-/// What agents, files, browsers and the server have been doing.
+/// Live requests, in the spirit of Surge's dashboard.
 struct ActivityView: View {
     @Environment(Store.self) private var store
-    @AppStorage("sidebarHidden") private var sidebarHidden = false
-    @State private var filter = UserDefaults.standard.string(forKey: "activityFilter") ?? "all"
+    @State private var hovered: Date?
+    @State private var errorsOnly = false
 
-    private struct Row: Identifiable {
-        var id: UUID
-        var time: Date
-        var kind, source, detail, result: String
-        var failed: Bool
+    private struct Minute: Identifiable {
+        var id: Date
+        var count: Int
     }
 
-    private var rows: [Row] {
-        let requests = filter == "all" || filter == "request" || filter == "errors" ? store.requests.map { r in
-            Row(id: r.id, time: r.time, kind: "Request", source: ["127.0.0.1", "::1"].contains(r.client) ? "This Mac" : r.client,
-                detail: "\(r.method) \(r.path)", result: String(r.status), failed: r.status >= 400)
-        } : []
-        let others = filter == "request" ? [] : store.activity.filter { filter == "all" || filter == "errors" || $0.kind == filter }.map { a in
-            Row(id: a.id, time: a.time, kind: a.kind.capitalized,
-                source: a.kind == "server" ? "Caddy" : a.source.isEmpty ? (a.kind == "agent" ? "Unknown" : "Watcher") : Source.of(a.source).name,
-                detail: store.page(a.pageId)?.name ?? a.detail, result: a.result.capitalized, failed: a.result == "failed")
-        }
-        return Array((requests + others).filter { filter != "errors" || $0.failed }.sorted { $0.time > $1.time }.prefix(300))
+    private static func minute(_ d: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (d.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if sidebarHidden {
-                    IconButton("sidebar.left", "Show Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { sidebarHidden = false } }
-                }
-                Button { store.place = .all } label: { Label("Library", systemImage: "chevron.left") }.buttonStyle(Pill())
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            content(now: Self.minute(context.date))
+        }
+        .panel()
+    }
+
+    private func content(now: Date) -> some View {
+        let counts = Dictionary(grouping: store.requests, by: { Self.minute($0.time) }).mapValues(\.count)
+        let minutes = (0..<30).reversed().map { back in
+            let t = now.addingTimeInterval(Double(-back) * 60)
+            return Minute(id: t, count: counts[t] ?? 0)
+        }
+        let rows = store.requests.reversed().filter { !errorsOnly || $0.status >= 400 }
+        let errors = store.requests.filter { $0.status >= 400 }.count
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Tile(symbol: "waveform.path.ecg", color: .pink, size: 24)
+                Text("Activity").font(.system(size: pt(21), weight: .bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
+                Toggle("Errors only", isOn: $errorsOnly).toggleStyle(.checkbox)
             }
-            .padding(.leading, sidebarHidden ? WindowButtons.width : ui(17, 22)).padding(.trailing, ui(17, 22)).frame(height: ui(52, 64))
-            TimelineView(.periodic(from: .now, by: 30)) { context in sheet(now: context.date) }
-                .padding(.horizontal, ui(16, 21)).padding(.bottom, ui(16, 21))
-        }
-        .foregroundStyle(Color.ink)
-        .background(Color.canvas)
-    }
-
-    private func sheet(now: Date) -> some View {
-        let hour = now.addingTimeInterval(-3600)
-        let requests = store.requests.filter { $0.time > hour }
-        // Only the latest 500 requests are kept, so a busy hour can hold more than are counted.
-        let more = requests.count >= 500 ? "+" : ""
-        let average = requests.isEmpty ? 0 : requests.reduce(0) { $0 + $1.millis } / Double(requests.count)
-        return VStack(alignment: .leading, spacing: 0) {
-            Text("Activity").font(.system(size: ui(20, 24), weight: .semibold)).tracking(-0.4).accessibilityAddTraits(.isHeader)
-            Text(summary(now)).font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1).padding(.top, 6)
-            HStack(spacing: ui(24, 32)) {
-                Metric(title: "Agent notifications", value: String(store.activity.filter { $0.kind == "agent" && $0.time > hour }.count),
-                       times: store.activity.filter { $0.kind == "agent" }.map { ($0.time, 1) }, now: now, color: Color(light: 0x2F7DE1, dark: 0x5B9DF5))
-                Metric(title: "File events", value: String(store.activity.filter { $0.kind == "file" && $0.time > hour }.count),
-                       times: store.activity.filter { $0.kind == "file" }.map { ($0.time, 1) }, now: now, color: Color(light: 0x1F9D72, dark: 0x3DBB8E))
-                Metric(title: "Requests", value: "\(requests.count)\(more)", times: requests.map { ($0.time, 1) }, now: now, color: Color(light: 0x8A63D2, dark: 0xA685E6))
-                Metric(title: "Avg. response", value: requests.isEmpty ? "–" : "\(average.formatted(.number.precision(.fractionLength(average < 10 ? 1 : 0)))) ms",
-                       times: requests.map { ($0.time, $0.millis) }, now: now, color: Color(light: 0x6B7A90, dark: 0x93A1B5), average: true)
+            HStack(spacing: 10) {
+                stat("Requests", store.requests.count.formatted())
+                stat("Pages opened", store.requests.filter(\.pageView).count.formatted())
+                stat("Data sent", Int64(store.requests.reduce(0) { $0 + $1.bytes }).formatted(.byteCount(style: .file)))
+                stat("Errors", errors.formatted(), alert: errors > 0)
             }
-            .padding(.vertical, ui(18, 24))
-            Color.line.frame(height: 1)
-            HStack {
-                Text("Recent events").font(.system(size: ui(13, 15), weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Segments(label: "Show", value: $filter, options: [
-                    ("all", "All", ""), ("agent", "Agent", ""), ("file", "File", ""), ("request", "Request", ""), ("server", "Server", ""), ("errors", "Errors", ""),
-                ])
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Requests per minute, last 30 minutes").font(.system(size: pt(12))).foregroundStyle(.secondary)
+                chart(minutes)
             }
-            .padding(.vertical, ui(12, 16))
-            table
-        }
-        .padding(ui(22, 28))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .paper()
-    }
-
-    private func summary(_ now: Date) -> String {
-        guard let s = store.state else { return "" }
-        var parts = ["Last hour", "Caddy", s.settings.lan ? "Local network" : "This Mac only", "localhost:\(s.settings.port)",
-                     "Watching " + s.settings.dropDir.replacingOccurrences(of: NSHomeDirectory(), with: "~")]
-        if let start = s.startedAt {
-            let seconds = max(now.timeIntervalSince(start), 60)
-            parts.append("Up for " + Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2)))
-        } else {
-            parts.append(ServerStatus(s).name)
-        }
-        return parts.joined(separator: "  ·  ")
-    }
-
-    private var table: some View {
-        let rows = rows
-        return VStack(spacing: 0) {
-            line("Time", "Type", "Source", "Details", "Result").foregroundStyle(Color.dim)
+            Divider()
             if rows.isEmpty {
-                Text(filter == "errors" ? "No errors" : "Nothing yet").foregroundStyle(Color.dim).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(errorsOnly ? "No errors" : "Open a page in your browser and its requests appear here.")
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows) { r in
-                            line(r.time.formatted(date: .omitted, time: .standard), r.kind, r.source, r.detail, r.result,
-                                 tint: r.failed ? .bad : r.result == "Stopped" || r.result == "Unchanged" ? .dim : .good)
-                                .overlay(alignment: .top) { Color.line.frame(height: 1) }
-                                .accessibilityElement(children: .combine)
-                        }
-                    }
-                }
+                table(Array(rows))
             }
         }
-        .font(.system(size: ui(12, 13)))
+        .padding(ui(18))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func line(_ time: String, _ kind: String, _ source: String, _ detail: String, _ result: String, tint: Color? = nil) -> some View {
-        HStack(spacing: 12) {
-            Text(time).monospacedDigit().frame(width: 92, alignment: .leading)
-            Text(kind).frame(width: 64, alignment: .leading)
-            Text(source).frame(width: 96, alignment: .leading)
-            Text(verbatim: detail).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading).help(tint == nil ? "" : detail)
-            Text(result).monospacedDigit().foregroundStyle(tint ?? .dim)
-        }
-        .lineLimit(1).frame(height: tint == nil ? 32 : 43)
-    }
-}
-
-/// One number for the last hour, with thirty two-minute bars. Pointing at a bar shows its own value.
-private struct Metric: View {
-    var title, value: String
-    var times: [(Date, Double)]
-    var now: Date
-    var color: Color
-    var average = false
-    @State private var hovered: Int?
-
-    private var bars: [Double] {
-        var sums = [Double](repeating: 0, count: 30), counts = sums
-        for (time, amount) in times {
-            let i = 29 - Int(now.timeIntervalSince(time) / 120)
-            if sums.indices.contains(i) { sums[i] += amount; counts[i] += 1 }
-        }
-        return average ? zip(sums, counts).map { $1 == 0 ? 0 : $0 / $1 } : sums
-    }
-
-    var body: some View {
-        let bars = bars
-        let pick = hovered.flatMap { bars.indices.contains($0) ? $0 : nil }
+    private func stat(_ title: String, _ value: String, alert: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(pick.map { now.addingTimeInterval(Double($0 - 29) * 120).formatted(date: .omitted, time: .shortened) } ?? title)
-                .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1)
-            Text(pick.map { average ? "\(bars[$0].formatted(.number.precision(.fractionLength(1)))) ms" : String(Int(bars[$0])) } ?? value)
-                .font(.system(size: ui(20, 24), weight: .semibold)).monospacedDigit().lineLimit(1)
-            Chart(Array(bars.enumerated()), id: \.offset) { i, v in
-                BarMark(x: .value("Time", i), y: .value(title, max(v, 0)), width: .fixed(3))
-                    .foregroundStyle(color.opacity(pick == nil || pick == i ? 1 : 0.4))
-                    .clipShape(Capsule())
+            HStack(spacing: 4) {
+                Text(title).font(.system(size: pt(12))).foregroundStyle(.secondary)
+                if alert { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: pt(10))).foregroundStyle(.red) }
             }
-            .chartXAxis(.hidden).chartYAxis(.hidden).chartLegend(.hidden)
-            .chartXScale(domain: -0.5...29.5)
-            .chartYScale(domain: 0...max(bars.max() ?? 0, average ? 1 : 3))
-            .chartXSelection(value: $hovered)
-            .frame(height: ui(36, 44))
-            .overlay(alignment: .bottom) { Color.line.frame(height: 1) }
-            .accessibilityHidden(true)
+            Text(value).font(.system(size: pt(22), weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(ui(12))
+        .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    private func chart(_ minutes: [Minute]) -> some View {
+        let pick = hovered.flatMap { h in minutes.first { $0.id == Self.minute(h) } }
+        return Chart(minutes) { m in
+            BarMark(x: .value("Time", m.id, unit: .minute), y: .value("Requests", m.count), width: .ratio(0.7))
+                .foregroundStyle(Color.chartBlue.opacity(pick == nil || pick?.id == m.id ? 1 : 0.45))
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4))
+            if let pick, pick.id == m.id {
+                RuleMark(x: .value("Time", m.id, unit: .minute)).foregroundStyle(.clear)
+                    .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
+                        Text("\(pick.count) at \(pick.id.formatted(date: .omitted, time: .shortened))")
+                            .font(.system(size: pt(11))).padding(.horizontal, ui(8)).padding(.vertical, ui(4))
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                    }
+            }
+        }
+        .chartXSelection(value: $hovered)
+        .chartYScale(domain: 0...max(4, minutes.map(\.count).max() ?? 0))
+        .chartYAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { _ in
+                AxisGridLine().foregroundStyle(.primary.opacity(0.07))
+                AxisValueLabel()
+            }
+        }
+        .chartXAxis { AxisMarks(values: .stride(by: .minute, count: 10)) { _ in AxisValueLabel(format: .dateTime.hour().minute()) } }
+        .frame(height: ui(110))
+    }
+
+    private func table(_ rows: [RequestRecord]) -> some View {
+        Table(rows) {
+            TableColumn("Time") { r in Text(r.time.formatted(date: .omitted, time: .standard)).monospacedDigit().foregroundStyle(.secondary) }.width(80)
+            TableColumn("Status") { r in
+                HStack(spacing: 5) {
+                    Image(systemName: r.status >= 400 ? "xmark.circle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(r.status >= 400 ? .red : .green).font(.system(size: pt(10)))
+                    Text(String(r.status)).monospacedDigit()
+                }
+            }
+            .width(60)
+            TableColumn("Page") { r in Text(store.page(r.pageId)?.name ?? "Deleted page").lineLimit(1) }.width(min: 80, ideal: 140)
+            TableColumn("Address") { r in Text(verbatim: r.path).lineLimit(1).truncationMode(.middle).help(r.path) }.width(min: 80, ideal: 240)
+            TableColumn("Size") { r in Text(Int64(r.bytes).formatted(.byteCount(style: .file))).monospacedDigit() }.width(70)
+            TableColumn("Took") { r in Text("\(r.millis.formatted(.number.precision(.fractionLength(1)))) ms").monospacedDigit() }.width(70)
+            TableColumn("From") { r in Text(["127.0.0.1", "::1"].contains(r.client) ? "This Mac" : r.client) }.width(min: 70, ideal: 90)
+        }
+        .font(.system(size: pt(12.5)))
+        .scrollContentBackground(.hidden)
+        .padding(.horizontal, -10)
     }
 }

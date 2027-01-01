@@ -61,7 +61,7 @@ It lists what it finds, waits for your answer, then copies. The originals stay w
 - PageDock keeps the latest 20 versions of a page. You can change that in Settings.
 - Only this Mac can open your pages until you turn on **Share on local network**.
 - Files and folders whose names start with a dot are never served.
-- The interface is compact at first. Choose Comfortable in Settings or the View menu for larger text and rows.
+- The interface is compact at first. Choose a larger display size in Settings or the View menu.
 - Deleted pages go to the Trash.
 
 ## Code

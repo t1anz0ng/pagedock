@@ -30,9 +30,8 @@ type Manager struct {
 	home   string
 	server host.Server
 
-	scan   sync.Mutex        // one drop folder scan at a time
-	failed map[string]string // files that couldn't be read, and why; guarded by scan
-	watch  chan struct{}
+	scan  sync.Mutex // one drop folder scan at a time
+	watch chan struct{}
 
 	// write serialises changes; mu guards the fields below.
 	write    sync.Mutex
@@ -41,27 +40,14 @@ type Manager struct {
 	hostErr  string
 	text     map[string]string // page id to searchable text
 	requests []host.Request
-	activity []Activity
-	started  time.Time // when hosting last started; zero while it isn't running
 	subs     map[chan Event]bool
 	dirty    bool
 }
 
 // Event is pushed to connected clients.
 type Event struct {
-	Type     string        `json:"type"` // "request", "activity" or "changed"
-	Request  *host.Request `json:"request,omitempty"`
-	Activity *Activity     `json:"activity,omitempty"`
-}
-
-// Activity is something that happened other than a request.
-type Activity struct {
-	Time   time.Time `json:"time"`
-	Kind   string    `json:"kind"`   // "agent", "file" or "server"
-	Source string    `json:"source"` // the tool that made the page, when it is known
-	Detail string    `json:"detail"`
-	Result string    `json:"result"` // "added", "updated", "unchanged", "started", "stopped" or "failed"
-	PageID string    `json:"pageId"`
+	Type    string        `json:"type"` // "request" or "changed"
+	Request *host.Request `json:"request,omitempty"`
 }
 
 // PageView is a page plus what the client would otherwise have to work out.
@@ -82,7 +68,6 @@ type State struct {
 	BaseURL    string             `json:"baseUrl"`
 	LANURL     string             `json:"lanUrl"`
 	DataDir    string             `json:"dataDir"`
-	StartedAt  *time.Time         `json:"startedAt"`
 	Categories []library.Category `json:"categories"`
 	Folders    []library.Folder   `json:"folders"`
 	Pages      []PageView         `json:"pages"`
@@ -92,7 +77,7 @@ func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -241,25 +226,8 @@ func (m *Manager) apply() {
 		msg = err.Error()
 	}
 	m.mu.Lock()
-	failed, was := msg != "" && msg != m.hostErr, !m.started.IsZero()
 	m.hostErr = msg
-	running := plan != nil && msg == ""
-	if running != was {
-		m.started = time.Time{}
-		if running {
-			m.started = time.Now().UTC()
-		}
-	}
-	address := "localhost:" + strconv.Itoa(m.lib.Settings.Port)
 	m.mu.Unlock()
-	switch {
-	case failed:
-		m.note(Activity{Kind: "server", Detail: msg, Result: "failed"})
-	case running && !was:
-		m.note(Activity{Kind: "server", Detail: address, Result: "started"})
-	case was && !running:
-		m.note(Activity{Kind: "server", Detail: address, Result: "stopped"})
-	}
 }
 
 // firstPagePort starts a range that common developer tools and macOS itself leave alone.
@@ -316,10 +284,6 @@ func (m *Manager) State() State {
 		Settings: l.Settings, Running: l.Settings.Hosting && m.hostErr == "", Error: m.hostErr, DataDir: m.dir,
 		BaseURL:    "http://localhost:" + strconv.Itoa(l.Settings.Port),
 		Categories: append([]library.Category{}, l.Categories...), Folders: append([]library.Folder{}, l.Folders...), Pages: []PageView{},
-	}
-	if !m.started.IsZero() {
-		at := m.started
-		s.StartedAt = &at
 	}
 	ip := ""
 	if l.Settings.LAN {
@@ -875,25 +839,6 @@ func (m *Manager) Requests() []host.Request {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return append([]host.Request{}, m.requests...)
-}
-
-// note records something that happened and tells connected clients.
-func (m *Manager) note(a Activity) {
-	a.Time = time.Now().UTC()
-	m.mu.Lock()
-	m.activity = append(m.activity, a)
-	if len(m.activity) > maxRequests {
-		m.activity = slices.Clone(m.activity[len(m.activity)-maxRequests:])
-	}
-	m.mu.Unlock()
-	m.publish(Event{Type: "activity", Activity: &a})
-}
-
-// Activities returns what happened recently, oldest first.
-func (m *Manager) Activities() []Activity {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return append([]Activity{}, m.activity...)
 }
 
 func (m *Manager) Subscribe() (<-chan Event, func()) {
