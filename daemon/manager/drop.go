@@ -378,10 +378,15 @@ var errDropGone = errors.New("the drop folder was removed")
 
 // watchOnce returns nil when the drop folder setting changes.
 func (m *Manager) watchOnce(ctx context.Context) error {
-	const settle = 700 * time.Millisecond
 	m.mu.RLock()
 	dir := m.lib.Settings.DropDir
 	m.mu.RUnlock()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real // a walk doesn't follow a link, not even at its start
+	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return err
@@ -399,12 +404,20 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 			return nil
 		})
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
 	addAll(dir)
 	timer := time.NewTimer(0) // the first scan picks up what arrived while PageDock was closed
 	defer timer.Stop()
+	check := time.NewTimer(0)
+	defer check.Stop()
+	var first, found time.Time // when the first unread change was noticed, and when the last updates were
+	seen, pending := stamp(dir), map[string]linkChange{}
+	changed := func() {
+		now := time.Now()
+		if first.IsZero() {
+			first = now
+		}
+		timer.Reset(m.scanWait(now, first, found))
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -425,14 +438,46 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 					addAll(e.Name)
 				}
 			}
-			timer.Reset(settle)
+			changed()
+		case <-m.focus:
+			if !first.IsZero() {
+				changed() // a change that was held back can show now
+			}
+			if m.background.Load() {
+				check.Reset(m.nextCheck(0))
+			} else {
+				check.Reset(0)
+			}
+		case <-check.C:
+			start := time.Now()
+			// The system doesn't report every change, for example on network disks.
+			if first.IsZero() {
+				if now := stamp(dir); now == "gone" {
+					return errDropGone
+				} else if now != seen {
+					seen = now
+					addAll(dir)
+					changed()
+				}
+			}
+			again := m.checkLinked(pending)
+			took := time.Since(start)
+			if again {
+				check.Reset(max(settle, 50*took))
+			} else {
+				check.Reset(m.nextCheck(took))
+			}
 		case <-timer.C:
-			_, problems, again := m.Scan(ctx, "file", settle)
+			first, seen = time.Time{}, stamp(dir)
+			ids, problems, again := m.Scan(ctx, "file", settle)
+			if len(ids) > 0 {
+				found = time.Now()
+			}
 			for p, msg := range problems {
 				log.Printf("drop folder: %s: %s", p, msg)
 			}
 			if again {
-				timer.Reset(settle)
+				changed()
 			}
 		}
 	}

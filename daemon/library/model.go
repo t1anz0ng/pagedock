@@ -80,8 +80,10 @@ type Page struct {
 	Enabled    bool     `json:"enabled"`
 	// LinkPath is set when the page is served in place instead of copied in.
 	LinkPath string `json:"linkPath"`
-	SPA      bool   `json:"spa"`
-	Browse   bool   `json:"browse"`
+	// LinkStamp tells whether the linked folder changed since it was last looked at.
+	LinkStamp string `json:"linkStamp,omitempty"`
+	SPA       bool   `json:"spa"`
+	Browse    bool   `json:"browse"`
 	// Port gives the page an origin of its own, so other pages' scripts can't read it.
 	Port     int       `json:"port"`
 	Current  int       `json:"current"`

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/t1anz0ng/pagedock/daemon/host"
@@ -33,6 +34,9 @@ type Manager struct {
 	scan   sync.Mutex        // one drop folder scan at a time
 	failed map[string]string // files that couldn't be read, and why; guarded by scan
 	watch  chan struct{}
+	focus  chan struct{}
+
+	background atomic.Bool // the person is using another app
 
 	// write serialises changes; mu guards the fields below.
 	write    sync.Mutex
@@ -110,7 +114,7 @@ func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -501,7 +505,7 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			}
 			np := library.Page{ID: id, Enabled: true, Source: source, SourceURL: r.SourceURL, Tags: library.CleanTags(r.Tags), CreatedAt: now}
 			if r.Link {
-				np.LinkPath = info.Root
+				np.LinkPath, np.LinkStamp = info.Root, stamp(info.Root)
 			}
 			if err := l.PlacePage(&np, name, r.CategoryID, r.FolderID); err != nil {
 				return err

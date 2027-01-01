@@ -46,7 +46,9 @@ cp report.html ~/PageDock/Work/Reports/
 curl -X POST http://localhost:8080/_pagedock/notify    # answers with the page's link
 ```
 
-The request is optional, because PageDock also watches the folder. `~/.pagedock/config.json` always
+The request is optional, because PageDock also watches the folder. While PageDock is the active app,
+changes show at once, also in linked folders. In the background it updates at most every 15 seconds and
+looks at linked folders once a minute, to save power. A request always shows the page at once. `~/.pagedock/config.json` always
 holds the current folder and address. The full instructions for agents are in
 [`SKILL.md`](daemon/manager/SKILL.md).
 

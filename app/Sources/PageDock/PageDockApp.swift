@@ -32,6 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await Store.shared.start() }
     }
 
+    func applicationDidBecomeActive(_: Notification) { MainActor.assumeIsolated { Store.shared.focusChanged() } }
+    func applicationDidResignActive(_: Notification) { MainActor.assumeIsolated { Store.shared.focusChanged() } }
+
     // Pages stay available after the window closes; the menu bar icon shows that PageDock is running.
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }
 

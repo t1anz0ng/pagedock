@@ -78,6 +78,7 @@ final class Store {
             requests = try await api.send("GET", "requests")
             activity = try await api.send("GET", "activity")
             Task { await listen(api) }
+            focusChanged()
             if !UserDefaults.standard.bool(forKey: "setupSeen") {
                 UserDefaults.standard.set(true, forKey: "setupSeen")
                 setupOpen = true
@@ -119,9 +120,20 @@ final class Store {
         guard !refreshing else { return }
         refreshing = true
         Task {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .seconds(NSApp.isActive ? 1 : 15)) // only view counts changed
             refreshing = false
             await refresh()
+        }
+    }
+
+    /// Tells the server whether PageDock is the active app. If so, it shows changes at once; otherwise it looks less often.
+    func focusChanged() {
+        guard let api else { return }
+        let active = NSApp.isActive
+        Task {
+            guard let s: LibraryState = try? await api.send("PUT", "focus", body: ["active": active]) else { return }
+            if active { apply(s) }
+            if active != NSApp.isActive { focusChanged() } // quick switches may have reached the server out of order
         }
     }
 
