@@ -56,7 +56,7 @@ struct MainView: View {
         @Bindable var store = store
         HStack(spacing: 0) {
             let settings = store.showsSettings
-            if !sidebarHidden && (!store.reading || settings) { Sidebar().frame(width: ui(196, 224)).transition(Motion.fromLeft) }
+            if !store.reading || settings { Sidebar().frame(width: Sidebar.width(narrow: sidebarHidden)).transition(Motion.fromLeft) }
             // The library stays below Settings, so that it is as it was when Settings closes.
             content.opacity(settings ? 0 : 1).disabled(settings).allowsHitTesting(!settings).accessibilityHidden(settings)
                 .overlay { if settings { SettingsView().transition(.opacity) } }
@@ -112,9 +112,7 @@ struct MainView: View {
         } else if store.state == nil {
             message { ProgressView() }
         } else if store.state?.pages.isEmpty == true {
-            EmptyLibrary().overlay(alignment: .topLeading) {
-                if sidebarHidden { ShowSidebarButton().padding(.leading, WindowButtons.width).frame(height: ui(52, 64)) }
-            }
+            EmptyLibrary()
         } else {
             HStack(spacing: 0) {
                 if !store.reading { LibraryView().frame(width: ui(296, 344)).transition(Motion.fromLeft) }
@@ -195,7 +193,7 @@ struct PageCommands: Commands {
             Button("Find Pages…") { store.findOpen = true }.keyboardShortcut("f")
         }
         CommandGroup(replacing: .sidebar) {
-            Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { withAnimation(Motion.layout) { sidebarHidden.toggle() } }
+            Button(sidebarHidden ? "Expand Sidebar" : "Collapse Sidebar") { withAnimation(Motion.layout) { sidebarHidden.toggle() } }
                 .keyboardShortcut("s", modifiers: [.command, .control])
             DisplaySizePicker()
             Divider()

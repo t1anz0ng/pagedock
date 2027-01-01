@@ -3,20 +3,28 @@ import SwiftUI
 extension View {
     /// Explains an icon-only button soon after the pointer rests on it. The system decides when `help` shows, which is late
     /// or not at all, and the help of an outer view replaces that of a button inside it. So don't put `help` around this.
-    func tip(_ title: String, _ about: String = "") -> some View { modifier(Tip(title: title, about: about)) }
+    /// In a column of icons it goes `beside` the button, to leave the next one in view. `now` also shows it during a drag,
+    /// when nothing counts as resting on the button.
+    func tip(_ title: String, _ about: String = "", beside: Bool = false, now: Bool = false) -> some View {
+        modifier(Tip(title: title, about: about, beside: beside, now: now))
+    }
 }
 
 private struct Tip: ViewModifier {
     var title, about: String
+    var beside, now: Bool
     @State private var anchor = TipAnchor()
 
     func body(content: Content) -> some View {
         content
             .background { Holder(anchor: anchor) }
-            .onHover { inside in
-                if inside && !title.isEmpty { TipPanel.shared.rest(on: anchor, title, about) } else { TipPanel.shared.leave(anchor) }
-            }
+            .onHover(perform: rest)
+            .onChange(of: now) { rest(now) }
             .accessibilityHint(about)
+    }
+
+    private func rest(_ inside: Bool) {
+        if inside && !title.isEmpty { TipPanel.shared.rest(on: anchor, title, about, beside: beside) } else { TipPanel.shared.leave(anchor) }
     }
 
     private struct Holder: NSViewRepresentable {
@@ -65,14 +73,14 @@ private final class TipAnchor: NSView {
         }
     }
 
-    func rest(on anchor: TipAnchor, _ title: String, _ about: String) {
+    func rest(on anchor: TipAnchor, _ title: String, _ about: String, beside: Bool) {
         // Moving on to the next button shows its explanation at once.
         let wait = panel.isVisible || Date.now.timeIntervalSince(closed) < 0.3 ? 0.05 : Self.delay
         hide()
         self.anchor = anchor
         waiting = Task {
             try? await Task.sleep(for: .seconds(wait))
-            if !Task.isCancelled { show(title, about) }
+            if !Task.isCancelled { show(title, about, beside: beside) }
         }
     }
 
@@ -84,18 +92,23 @@ private final class TipAnchor: NSView {
         if panel.isVisible { panel.orderOut(nil); closed = .now }
     }
 
-    private func show(_ title: String, _ about: String) {
+    private func show(_ title: String, _ about: String, beside: Bool) {
         guard let window = anchor?.window, let place = anchor?.place, place.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation),
               NSApp.isActive || window is NSPanel, let screen = window.screen?.visibleFrame else { return }
         let content = NSHostingView(rootView: TipLabel(title: title, about: about))
         content.setAccessibilityHidden(true)
         let size = content.fittingSize
         var origin = NSPoint(x: place.midX - size.width / 2, y: place.minY - 5 - size.height)
-        if origin.y < screen.minY + 4 { origin.y = place.maxY + 5 }
+        if beside {
+            origin = NSPoint(x: place.maxX + 5, y: place.midY - size.height / 2)
+        } else if origin.y < screen.minY + 4 {
+            origin.y = place.maxY + 5
+        }
         origin.x = max(screen.minX + 4, min(origin.x, screen.maxX - size.width - 4))
         panel.contentView = content
         panel.appearance = window.effectiveAppearance
-        panel.level = NSWindow.Level(window.level.rawValue + 1)
+        let dragging = NSEvent.pressedMouseButtons != 0 // what is dragged would cover it
+        panel.level = NSWindow.Level((dragging ? Int(CGWindowLevelForKey(.draggingWindow)) : window.level.rawValue) + 1)
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
         panel.alphaValue = 0
         panel.orderFront(nil)

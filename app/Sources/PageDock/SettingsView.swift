@@ -36,14 +36,13 @@ struct SettingsView: View {
 
     private var bar: some View {
         HStack(spacing: 8) {
-            if sidebarHidden { ShowSidebarButton() }
             Text("Settings").font(.system(size: ui(20, 24), weight: .semibold)).tracking(-0.4).accessibilityAddTraits(.isHeader)
             Spacer()
-            // With the sidebar on screen, its rows lead back too. Esc always does.
+            // With the whole sidebar on screen, its rows lead back too. Esc always does.
             Button("Done") { store.settings = false }.buttonStyle(Pill()).keyboardShortcut(escTaken ? nil : .cancelAction)
                 .opacity(sidebarHidden ? 1 : 0).allowsHitTesting(sidebarHidden)
         }
-        .padding(.leading, sidebarHidden ? WindowButtons.width : inset).padding(.trailing, inset)
+        .padding(.horizontal, inset)
         .frame(height: ui(52, 64))
     }
 

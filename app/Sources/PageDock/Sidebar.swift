@@ -1,9 +1,13 @@
 import SwiftUI
 
+/// The library's places. Collapsed, it is a strip of icons that explain themselves.
 struct Sidebar: View {
     @Environment(Store.self) private var store
     @AppStorage("closedCategories") private var closed = ""
-    @AppStorage("sidebarHidden") private var hidden = false
+    @AppStorage("sidebarHidden") private var narrow = false
+
+    /// The strip has the window's buttons in its middle, above the icons.
+    static func width(narrow: Bool) -> CGFloat { narrow ? 90 : ui(196, 224) }
 
     private var closedIDs: Set<String> { Set(closed.split(separator: ",").map(String.init)) }
 
@@ -11,17 +15,26 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                IconButton("sidebar.left", "Hide Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { hidden = true } }
+                if !narrow {
+                    IconButton("sidebar.left", "Collapse Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { narrow = true } }
+                        .accessibilityIdentifier("sidebar-hide")
+                }
             }
             .padding(.trailing, ui(8, 12))
             .frame(height: ui(52, 64))
 
-            HStack(spacing: 10) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: ui(29, 32), height: ui(29, 32)).accessibilityHidden(true)
-                Text("PageDock").font(.system(size: ui(18, 21), weight: .semibold)).tracking(-0.5)
-                Spacer()
+            if narrow {
+                IconButton("sidebar.left", "Expand Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { narrow = false } }
+                    .accessibilityIdentifier("sidebar-show")
+                    .padding(.bottom, ui(8, 12))
+            } else {
+                HStack(spacing: 10) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: ui(29, 32), height: ui(29, 32)).accessibilityHidden(true)
+                    Text("PageDock").font(.system(size: ui(18, 21), weight: .semibold)).tracking(-0.5).fixedSize()
+                    Spacer()
+                }
+                .padding(.horizontal, ui(18, 21)).padding(.top, ui(4, 8)).padding(.bottom, ui(12, 18))
             }
-            .padding(.horizontal, ui(18, 21)).padding(.top, ui(4, 8)).padding(.bottom, ui(12, 18))
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -32,22 +45,27 @@ struct Sidebar: View {
                     let online = store.pages(in: .online).count
                     if online > 0 { row(.online, "Needs internet", "wifi", count: online) }
 
-                    HStack {
-                        caption("Categories")
-                        Spacer()
-                        AddMenu()
+                    if narrow {
+                        divider
+                    } else {
+                        HStack {
+                            caption("Categories")
+                            Spacer()
+                            AddMenu()
+                        }
+                        .padding(.top, ui(8, 14))
                     }
-                    .padding(.top, ui(8, 14))
                     ForEach(store.state?.categories ?? []) { category in
                         categoryRow(category)
-                        if !closedIDs.contains(category.id) {
+                        if !narrow && !closedIDs.contains(category.id) {
                             ForEach(tree(category.id), id: \.folder.id) { item in folderRow(item.folder, depth: item.depth) }
                         }
                     }
+                    if narrow { AddMenu().frame(maxWidth: .infinity) }
 
                     let sources = sourceCounts
                     if !sources.isEmpty {
-                        caption("Made with").padding(.top, ui(10, 18)).padding(.bottom, 3)
+                        if narrow { divider } else { caption("Made with").padding(.top, ui(10, 18)).padding(.bottom, 3) }
                         ForEach(sources, id: \.0) { id, count in
                             let source = Source.of(id)
                             SidebarRow(place: .source(id), title: source.name, count: count) { source.tile(size: ui(16, 18)) }
@@ -68,6 +86,10 @@ struct Sidebar: View {
         .foregroundStyle(Color.ink)
         .background(SidebarGlass())
         .overlay(alignment: .trailing) { Color.line.frame(width: 1) }
+    }
+
+    private var divider: some View {
+        Color.line.frame(width: 24, height: 1).frame(maxWidth: .infinity).padding(.vertical, ui(6, 8)).accessibilityHidden(true)
     }
 
     private func caption(_ text: String) -> some View {
@@ -93,11 +115,11 @@ struct Sidebar: View {
 
     private func categoryRow(_ c: Category) -> some View {
         let isClosed = closedIDs.contains(c.id)
-        return SidebarRow(place: .category(c.id), title: c.name, count: store.pages(in: .category(c.id)).count) {
+        return SidebarRow(place: .category(c.id), title: c.name, count: store.pages(in: .category(c.id)).count, holdsPlace: narrow && holdsPlace(c)) {
             Image(systemName: c.symbol).font(.system(size: ui(13, 15))).foregroundStyle(Color.named(c.color))
         }
         .overlay(alignment: .leading) {
-            if !store.folders(in: c.id).isEmpty {
+            if !narrow && !store.folders(in: c.id).isEmpty {
                 Button {
                     var ids = closedIDs
                     if isClosed { ids.remove(c.id) } else { ids.insert(c.id) }
@@ -112,6 +134,15 @@ struct Sidebar: View {
             }
         }
         .contextMenu {
+            let folders = narrow ? tree(c.id) : []
+            if !folders.isEmpty {
+                Menu("Folders") {
+                    ForEach(folders, id: \.folder.id) { item in
+                        Button(String(repeating: "    ", count: item.depth) + item.folder.name) { store.go(.folder(item.folder.id)) }
+                    }
+                }
+                Divider()
+            }
             Button("New Folder…") { store.naming = .init(target: .newFolder(category: c.id, parent: "")) }
             Button("Rename…") { store.naming = .init(target: .category(c.id), text: c.name) }
             Menu("Color") {
@@ -133,6 +164,11 @@ struct Sidebar: View {
                 store.confirmDelete("Delete “\(c.name)”?", contents(store.pages(in: .category(c.id)).count), path: "categories/\(c.id)")
             }
         }
+    }
+
+    /// The selected place is a folder in this category. The strip has no rows for folders, so the category stands for them.
+    private func holdsPlace(_ c: Category) -> Bool {
+        if case .folder(let id) = store.place { store.folder(id)?.categoryId == c.id } else { false }
     }
 
     private func folderRow(_ f: Folder, depth: Int) -> some View {
@@ -172,25 +208,29 @@ private struct SidebarRow<Icon: View>: View {
     var title: String
     var count: Int
     var depth = 0
+    var holdsPlace = false
     @ViewBuilder var icon: Icon
+    @AppStorage("sidebarHidden") private var narrow = false
     @State private var targeted = false
     @State private var hover = false
 
     var body: some View {
-        let selected = store.place == place && !store.settings
+        let selected = (store.place == place || holdsPlace) && !store.settings
         HStack(spacing: ui(8, 11)) {
-            icon.frame(width: ui(16, 18))
-            Text(title).font(.system(size: depth > 0 ? ui(12, 13) : ui(13, 14), weight: selected ? .semibold : .medium)).lineLimit(1)
-            Spacer(minLength: 4)
-            if count > 0 {
-                Text("\(count)").font(.system(size: ui(11, 12), weight: selected ? .semibold : .regular)).monospacedDigit()
-                    .foregroundStyle(selected ? Color.accent : .dim)
+            icon.frame(width: ui(16, 18)).accessibilityHidden(true)
+            if !narrow {
+                Text(title).font(.system(size: depth > 0 ? ui(12, 13) : ui(13, 14), weight: selected ? .semibold : .medium)).lineLimit(1)
+                Spacer(minLength: 4)
+                if count > 0 {
+                    Text("\(count)").font(.system(size: ui(11, 12), weight: selected ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(selected ? Color.accent : .dim)
+                }
             }
         }
         .foregroundStyle(selected ? Color.accent : .ink)
-        .padding(.leading, depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
-        .padding(.trailing, ui(10, 12))
-        .frame(height: depth > 0 ? ui(27, 32) : ui(30, 37))
+        .padding(.leading, narrow ? 0 : depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
+        .padding(.trailing, narrow ? 0 : ui(10, 12))
+        .frame(width: narrow ? ui(44, 48) : nil, height: depth > 0 ? ui(27, 32) : ui(30, 37))
         .background { SidebarHighlight(selected: selected, hover: hover, targeted: targeted) }
         .contentShape(Rectangle())
         .onTapGesture { store.go(place) }
@@ -198,8 +238,13 @@ private struct SidebarRow<Icon: View>: View {
         .dropDestination(for: Dropped.self) { items, _ in
             Dropped.handle(items, on: place, store: store)
         } isTargeted: { targeted = $0 }
-        .accessibilityElement(children: .combine)
+        .tip(!narrow ? "" : count > 0 ? "\(title) · \(count)" : title, beside: true, now: targeted)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(count == 0 ? "" : count == 1 ? "1 page" : "\(count) pages")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("sidebar-\(place.saved)")
         .accessibilityAction { store.go(place) }
     }
 }
@@ -223,6 +268,7 @@ private struct SidebarHighlight: View {
 /// Settings, at the bottom of the sidebar. It is selected like a place while it is open.
 private struct SettingsRow: View {
     @Environment(Store.self) private var store
+    @AppStorage("sidebarHidden") private var narrow = false
     @State private var hover = false
 
     var body: some View {
@@ -230,23 +276,19 @@ private struct SettingsRow: View {
         SettingsButton {
             HStack(spacing: ui(8, 10)) {
                 Image(systemName: "gearshape").font(.system(size: ui(13, 15))).frame(width: ui(16, 18))
-                Text("Settings").font(.system(size: ui(12, 13), weight: selected ? .semibold : .medium))
-                Spacer()
+                if !narrow {
+                    Text("Settings").font(.system(size: ui(12, 13), weight: selected ? .semibold : .medium))
+                    Spacer()
+                }
             }
             .foregroundStyle(selected ? Color.accent : .ink)
-            .padding(.horizontal, ui(8, 10)).frame(height: ui(28, 32))
+            .padding(.horizontal, narrow ? 0 : ui(8, 10)).frame(width: narrow ? ui(44, 48) : nil, height: ui(28, 32))
             .background { SidebarHighlight(selected: selected, hover: hover) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hover = $0 }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-struct ShowSidebarButton: View {
-    @AppStorage("sidebarHidden") private var hidden = false
-    var body: some View {
-        IconButton("sidebar.left", "Show Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { hidden = false } }
+        .tip(narrow ? "Settings (⌘,)" : "", beside: true)
+        .accessibilityLabel("Settings").accessibilityAddTraits(selected ? .isSelected : []).accessibilityIdentifier("sidebar-settings")
     }
 }
 
@@ -266,6 +308,7 @@ struct AddMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .tint(Color.dim)
+        .fixedSize()
         .frame(width: ui(24, 28), height: ui(24, 28))
         .tip("Add", "Pages, folders and categories.")
         .accessibilityLabel("Add")
@@ -298,6 +341,7 @@ enum ServerStatus {
 /// One quiet line at the bottom of the sidebar. The address, switch and errors are a click away.
 private struct ServerRow: View {
     @Environment(Store.self) private var store
+    @AppStorage("sidebarHidden") private var narrow = false
 
     var body: some View {
         @Bindable var store = store
@@ -305,17 +349,28 @@ private struct ServerRow: View {
             let status = ServerStatus(s)
             Button { store.serverOpen.toggle() } label: {
                 HStack(spacing: 7) {
-                    status.dot.frame(width: ui(16, 18))
-                    Text("Server").font(.system(size: ui(11, 12)))
-                    Spacer()
-                    Text(status.name).font(.system(size: ui(11, 12)))
-                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
+                    if narrow {
+                        // Without the words, the state needs a shape as well as a color.
+                        switch status {
+                        case .running: status.dot
+                        case .stopped: Circle().strokeBorder(Color.dim, lineWidth: 1.5).frame(width: 8, height: 8)
+                        case .failed: Image(systemName: "exclamationmark.triangle").font(.system(size: ui(13, 15)))
+                        }
+                    } else {
+                        status.dot.frame(width: ui(16, 18))
+                        Text("Server").font(.system(size: ui(11, 12)))
+                        Spacer()
+                        Text(status.name).font(.system(size: ui(11, 12)))
+                        Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
+                    }
                 }
                 .foregroundStyle(status == .failed ? Color.bad : .dim)
-                .frame(height: ui(26, 29)).contentShape(Rectangle())
+                .frame(width: narrow ? ui(44, 48) : nil, height: ui(26, 29)).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .popover(isPresented: $store.serverOpen, arrowEdge: .top) { ServerPopover(state: s).environment(store) }
+            .tip(narrow ? "Server · \(status.name)" : "", beside: true)
+            .accessibilityLabel("Server").accessibilityValue(status.name).accessibilityIdentifier("sidebar-server")
+            .popover(isPresented: $store.serverOpen, arrowEdge: narrow ? .trailing : .top) { ServerPopover(state: s).environment(store) }
         }
     }
 }

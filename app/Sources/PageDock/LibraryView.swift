@@ -4,7 +4,6 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(Store.self) private var store
     @AppStorage("groupBy") private var groupBy = "date"
-    @AppStorage("sidebarHidden") private var sidebarHidden = false
     @State private var targeted = false
     @FocusState private var listFocused: Bool
 
@@ -49,14 +48,7 @@ struct LibraryView: View {
     var body: some View {
         let groups = groups
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if sidebarHidden {
-                    ShowSidebarButton()
-                }
-                SearchButton()
-            }
-            .padding(.leading, sidebarHidden ? WindowButtons.width : ui(14, 19)).padding(.trailing, ui(14, 19))
-            .frame(height: ui(52, 64))
+            SearchButton().padding(.horizontal, ui(14, 19)).frame(height: ui(52, 64))
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title).font(.system(size: ui(19, 23), weight: .semibold)).tracking(-0.4).lineLimit(1).accessibilityAddTraits(.isHeader)

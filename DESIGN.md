@@ -72,6 +72,7 @@ Use one persisted `displaySize` setting for Settings › Interface size and View
 | Layout and control metrics | Compact | Comfortable |
 |---|---:|---:|
 | Sidebar / collection width | 196 / 296 | 224 / 344 |
+| Collapsed sidebar width / icon target width | 90 / 44 | 90 / 48 |
 | Title bar / detail heading height | 52 / 72 | 64 / 90 |
 | Sidebar / collection / preview horizontal inset | 10 / 9 / 16 | 13 / 12 / 21 |
 | Detail heading horizontal inset / bottom | 21 / 6 | 28 / 7 |
@@ -157,9 +158,11 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 
 ## Library and navigation
 
-Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 600. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. When the sidebar is hidden, reserve their width in the collection toolbar. Preserve the sidebar preference across launches. Let the middle and detail panes scroll independently.
+Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 600. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. The sidebar is either full or collapsed to a strip of icons, and hides only while reading. Preserve this preference across launches. Let the middle and detail panes scroll independently.
 
 **Sidebar.** Place the app identity above All pages, Inbox, Recent and Favorites. Show Needs internet when applicable. Show Categories with an add button, collapsible nested folders, then **Made with** with one row per identified AI tool. Counts follow the current library, including descendants for parent categories. Hide zero counts. Pin Server and Settings to the bottom and scroll the destinations if necessary. Show the current selection even when keyboard focus is in the preview.
+
+**Collapsed sidebar.** Keep a strip of icons as wide as the traffic lights need, with the lights centered over the icons and the sidebar button below them. Keep the order, selection, context menus and drop targets of All pages, Inbox, Recent, Favorites, Needs internet, the categories and the tools, and Server and Settings at the bottom. Short lines replace the headings, and the add button follows the categories. Nested folders have no icon: their category is selected for them and lists them under Folders in its context menu. Show name and count in a tooltip beside the icon, also while something is dragged over it. Server shows a dot while it runs, a ring when stopped and a warning triangle after a failure.
 
 **Collection.** Put Search pages with ⌘K above the destination title, count and Group pages menu. Default to Date with newest first and Today, Yesterday or a localized date as headers. Category groups by location. Persist this choice. A row shows its own thumbnail and meaningful secondary context without repeating the group header. Single click selects, double click reads. Preserve selection by identity through updates. If a move removes the selected page, select an adjacent page or clear the detail.
 
@@ -220,7 +223,7 @@ Hosting includes Host this page, Single-page app and List folder contents. Expla
 
 Settings is a destination in the main window, in the same style as the library. It is one page without tabs. The row at the bottom of the sidebar opens it and takes the selected look, and no library row stays selected. Settings replaces the collection and the preview. ⌘, opens the main window if it is closed and goes to Settings.
 
-Put **Settings** at the leading edge of the title bar row, keeping the sidebar button and the traffic-light space when the sidebar is hidden. Below it, show white groups on the window canvas in two equal columns, each with its title above. Activity follows at full width.
+Put **Settings** at the leading edge of the title bar row. Below it, show white groups on the window canvas in two equal columns, each with its title above. Activity follows at full width.
 
 | Place | Groups and rows, in order |
 |---|---|
@@ -228,9 +231,9 @@ Put **Settings** at the leading edge of the title bar row, keeping the sidebar b
 | Right column | General: Interface size, Open at login. Hosting and pages: Port, Share on local network, Save web files for offline use, Versions kept for each page, Library. |
 | Full width | Activity: one line with state and filter, the four figures, the events. |
 
-Use one column when the content area is narrower than 900 pt in Compact or 1010 in Comfortable, so that the three Import buttons fit, in the order AI Tools, General, Hosting and pages, Notifications, Activity. This applies at the minimum window width with the sidebar open. The page scrolls as a whole when it does not fit. Never stretch rows to fill height. Extra height goes to the event list, which keeps at least four rows.
+Use one column when the content area is narrower than 900 pt in Compact or 1010 in Comfortable, so that the three Import buttons fit, in the order AI Tools, General, Hosting and pages, Notifications, Activity. This applies at the minimum window width with the sidebar full or collapsed. The page scrolls as a whole when it does not fit. Never stretch rows to fill height. Extra height goes to the event list, which keeps at least four rows.
 
-With the sidebar hidden, show Done at the trailing edge of the title bar row. Escape or Done returns to the previous destination with its selected page, reading mode and scroll position, unless a field or the expanded import uses Escape first. Keep the page’s scroll position for the session.
+With the sidebar collapsed, show Done at the trailing edge of the title bar row. Escape or Done returns to the previous destination with its selected page, reading mode and scroll position, unless a field or the expanded import uses Escape first. Keep the page’s scroll position for the session.
 
 First launch is the one place that stays a sheet. It uses the same three AI Tools rows under **Connect your AI tools**, with Done in the lower trailing corner.
 
@@ -334,7 +337,7 @@ Use SwiftUI content in a nonactivating AppKit panel. Calculate the housing from 
 | Compact notch | App icon, “New page · {title}” or “{n} new pages” and disclosure. Click expands without opening the document. |
 | Expanded single | 59 × 43 thumbnail, title, tool, folder and relative time. Copy link copies only the URL and closes. Open page enters reading. |
 | Expanded batch | Count and titles. Show pages reveals the latest in All pages. Omit the single-page copy action. |
-| Failure | Toast shows “Server failed to start”, reason and View. Notch shows a warning, “Server error · Port in use” or the actual cause, and a chevron. Either action reveals the main window and sidebar, leaves reading if necessary and opens the server popover, which has the fix. |
+| Failure | Toast shows “Server failed to start”, reason and View. Notch shows a warning, “Server error · Port in use” or the actual cause, and a chevron. Either action reveals the main window, leaves reading if necessary and opens the server popover, which has the fix. |
 
 Include Close on toasts and expanded alerts. Start a four-second timer for an unexpanded notice. Pause on hover or keyboard focus and restart on exit. Expanded alerts persist until action, Close, Escape or outside click. Announce a new notice once. Make every transient action available through persistent navigation too.
 
@@ -347,7 +350,7 @@ Lead with the action or problem. Give one practical next step. Use an ellipsis c
 | Shortcut | Scope and action |
 |---|---|
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | All Pages / Inbox / Recent / Favorites |
-| ⌃⌘S | Hide Sidebar or Show Sidebar |
+| ⌃⌘S | Collapse Sidebar or Expand Sidebar |
 | ⌘K / ⌘F | Quick Open / Find Pages… |
 | ⌘N / ⇧⌘V | Add Files… / New Page from Clipboard |
 | ⇧⌘N / ⌥⌘N | New Folder… / New Category… |
@@ -401,4 +404,4 @@ The design values above govern custom chrome. Preserve native macOS window behav
 | Quick open and Move to… | Shared picker with 40 / 48 footer, 18 / 22 input inset, 12 / 14 gap and 340 / 390 results cap. | Use 48, 22, 14 and 382 for quick open. Use the 410-wide filing picker and the no-match guidance above. |
 | Phone sharing | 250-wide popover, padding 16, 170 code with 8 inset and Copy address. | Use the 395-wide panel, 190 QR field and separated network-off control. |
 | Menu bar | Width 300, padding 10, four Latest rows at 49 and direct server action. | Use the wider Recent layout with three rows. Route server changes through the status popover. |
-| Alerts | Expanded width 320 / 350 and title 13 / 15. Server failures reveal the library sidebar and open the server popover. | Use 352 where the safe area permits and the specified title sizes. Keep opening the server popover. |
+| Alerts | Expanded width 320 / 350 and title 13 / 15. Server failures reveal the library and open the server popover. | Use 352 where the safe area permits and the specified title sizes. Keep opening the server popover. |
