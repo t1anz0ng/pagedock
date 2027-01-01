@@ -6,7 +6,7 @@ struct SettingsView: View {
     @AppStorage("settingsTab") private var tab = "general"
     @State private var port = ""
     @State private var atLogin = SMAppService.mainApp.status == .enabled
-    @State private var importing = false
+    @State private var importing = ImportStage.closed
 
     var body: some View {
         TabView(selection: $tab) {
