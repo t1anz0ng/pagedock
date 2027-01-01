@@ -2,15 +2,14 @@ PageDock hosts HTML pages and AI artifacts on your Mac, sorted into categories a
 
 **Download `PageDock.dmg` below.** It needs macOS 14 or later and runs on Apple silicon and Intel.
 
-### New in 0.0.7
+### New in 0.0.8
 
-**The first time you open this version, your pages are copied to the Vault and get their new addresses.** Nothing is removed, and 0.0.6 can still open your library afterwards.
-
-- **Vault** is the new name of the drop folder, and every page now has a file in it, except linked folders. It is `~/PageDock` unless you chose another folder, and **Settings > AI Tools** shows it. To back up your pages, or to move them to another Mac, copy that one folder. Older versions stay in PageDock's library.
-- Filing a page elsewhere moves its file too, and a file you rename or move in Finder stays the same page. If you delete a file, PageDock keeps the page and offers to put it back.
-- **All pages share one port.** Each page has an address of its own, such as `http://<id>.localhost:8080/`. Old links still work, and the first visit in a browser brings along what a page saved there. On macOS 14 and 15, and for other devices on your network, pages also keep a port of their own.
-- If another app uses PageDock's port, PageDock says which one and uses the next free port. It returns to its own port the next time it starts with that port free.
-- Opening PageDock twice brings the open copy to the front.
+- **React code becomes a page.** Paste a component with ⇧⌘V, or add a `.jsx` or `.tsx` file. PageDock puts React, Tailwind and the libraries it uses into the page, so it works offline. The code has to be in one file. To change the page later, edit the `source.tsx` or `source.jsx` next to it in the Vault.
+- **Projects that aren't built yet** no longer become blank pages. PageDock says what to do instead.
+- **Moved folders keep receiving pages.** If you rename or move a folder, in PageDock or in Finder, pages that an agent saves to its old path go to the new place.
+- **The collapsed sidebar is a strip of icons**, so your places, categories and the server stay one click away.
+- **Icon buttons explain themselves** as soon as the pointer rests on them.
+- **Nearly all of the app can be read and operated through accessibility**, by VoiceOver and by AI agents that use your Mac.
 
 ### Opening it the first time
 
