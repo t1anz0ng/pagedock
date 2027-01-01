@@ -72,9 +72,9 @@ shot() { # name, arguments for the app
     ui 'key code 125' ;;
   reading) ui 'key code 36' ;;
   claude-app*)
-    if [ "$name" = claude-app ]; then press "Import with Claude Code"; sleep 3; osascript -e 'tell application "PageDock" to activate'; fi
-    press "Choose…"; sleep 2
-    if [ "$name" = claude-app-done ]; then press "Import 1"; sleep 4; press "Done"; sleep 2; fi ;;
+    if [ "$name" = claude-app ]; then press 686 531; sleep 3; open dist/PageDock.app; sleep 1; fi
+    press 835 597; sleep 2
+    if [ "$name" = claude-app-done ]; then ui 'key code 36'; sleep 4; ui 'key code 36'; sleep 2; fi ;;
   server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
   sleep 1
@@ -138,9 +138,8 @@ plutil -replace CFBundleIdentifier -string com.example.agent "$home/Agent.app/Co
 plutil -insert CFBundleURLTypes -json '[{"CFBundleURLName":"agent","CFBundleURLSchemes":["claude-cli"]}]' "$home/Agent.app/Contents/Info.plist"
 codesign -f -s - "$home/Agent.app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$home/Agent.app"
-press() { # clicks the button with this title, wherever it is in the window
-  osascript -e 'tell application "System Events" to tell process "PageDock"' -e 'repeat with e in entire contents of window 1' \
-    -e "try" -e "if role of e is \"AXButton\" and (name of e is \"$1\" or description of e is \"$1\") then" -e 'click e' -e 'return "pressed"' -e 'end if' -e 'end try' -e 'end repeat' -e 'end tell' || true
+press() { # clicks at a distance from the window's corner
+  osascript -e 'tell application "System Events" to tell process "PageDock" to set {x, y} to position of window 1' -e "tell application \"System Events\" to click at {x + $1, y + $2}" || true
 }
 shot setup -setupSeen NO
 shot claude-app -setupSeen NO

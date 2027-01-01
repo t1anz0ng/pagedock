@@ -192,7 +192,7 @@ private struct ImportCard: View {
                     IconButton("xmark", "Dismiss", color: .dim) { withAnimation(Motion.fade) { seen = Date.now.timeIntervalSince1970 } }
                 }
                 HStack(spacing: 6) {
-                    Text(online == 0 ? "All of them work offline." : "\(pages.count - online) work offline. \(online) \(online == 1 ? "needs" : "need") internet.")
+                    Text(online == 0 ? "All of them work offline." : "\(pages.count - online) \(pages.count - online == 1 ? "works" : "work") offline. \(online) \(online == 1 ? "needs" : "need") internet.")
                         .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if online > 0, store.place != .online { Button("Show") { store.place = .online }.buttonStyle(Pill()) }

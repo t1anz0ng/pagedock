@@ -191,7 +191,7 @@ private struct OfflineNotice: View {
     @State private var working = false
 
     var body: some View {
-        Notice(symbol: "wifi", color: .bad, text: page.needsInternet ?? "") {
+        Notice(symbol: "wifi", color: page.externals.isEmpty ? .dim : .bad, text: page.needsInternet ?? "") {
             if !page.externals.isEmpty && !page.isLinked { save }
         }
         .help(([page.needsInternet ?? ""] + page.externals).joined(separator: "\n"))
