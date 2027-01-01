@@ -527,3 +527,102 @@ func TestAgentBringsAnArtifactThatIsInTheVault(t *testing.T) {
 		t.Fatalf("%+v", s.Pages)
 	}
 }
+
+// lost has a page that an agent wrote under a name of its own, in a Vault that was moved away.
+func lost(t *testing.T) (m *Manager, id, away string) {
+	t.Helper()
+	m, home := open(t)
+	sample(t, m, home)
+	write(t, vaultPath(m, "Work/q3.html"), "<title>Quarter</title><p>quarter")
+	write(t, vaultPath(m, "Work/app/index.html"), "<title>App</title>")
+	scan(t, m)
+	tidy(m)
+	for _, p := range m.State().Pages {
+		if p.Name == "Quarter" {
+			id = p.ID
+		}
+	}
+	away = filepath.Join(home, "Moved")
+	if err := os.Rename(m.vaultDir(), away); err != nil {
+		t.Fatal(err)
+	}
+	return m, id, away
+}
+
+func TestCreateMissingVaultAgain(t *testing.T) {
+	m, id, _ := lost(t)
+	m = openAgain(t, m, m.home)
+	tidy(m)
+	if v := m.State().Vault; !v.Gone || !v.Create || exists(m.vaultDir()) {
+		t.Fatalf("%+v", v)
+	}
+	if err := m.CreateVault(); err != nil {
+		t.Fatal(err)
+	}
+	// An agent saves to the path it knows, before and after the page has a file again.
+	for _, text := range []string{"again", "once more"} {
+		write(t, vaultPath(m, "Work/q3.html"), "<title>Quarter</title><p>"+text)
+		scan(t, m)
+		tidy(m)
+		s := m.State()
+		if len(s.Pages) != 5 || s.Vault.Gone || s.Vault.Pending != 0 || slices.ContainsFunc(s.Pages, func(p PageView) bool { return p.NotInVault }) {
+			t.Fatalf("%+v %+v", s.Vault, s.Pages)
+		}
+		want(t, m.Page(id).Link, 200, text)
+	}
+
+	// Without its parent folder, the disk may be away.
+	m2, _, _ := lost(t)
+	if err := m2.Update(func(l *library.Library) error {
+		l.Settings.DropDir = filepath.Join(m2.home, "disk", "Vault")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if v := m2.State().Vault; !v.Gone || v.Create || m2.CreateVault() == nil {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestCreatedVaultRemembersOldPaths(t *testing.T) {
+	m, id, _ := lost(t)
+	if err := m.CreateVault(); err != nil {
+		t.Fatal(err)
+	}
+	tidy(m)
+	if p := m.Page(id); p.DropPath != "Work/quarter.html" {
+		t.Fatalf("%+v", p)
+	}
+	write(t, vaultPath(m, "Work/q3.html"), "<title>Quarter</title><p>from the agent")
+	scan(t, m)
+	tidy(m)
+	want(t, m.Page(id).Link, 200, "from the agent")
+	if n := len(m.State().Pages); n != 5 {
+		t.Fatalf("%d pages", n)
+	}
+}
+
+func TestChooseWhereTheVaultWasMoved(t *testing.T) {
+	for _, copied := range []bool{false, true} {
+		m, id, away := lost(t)
+		if copied { // the times of the files differ
+			to := away + "-copy"
+			if err := os.CopyFS(to, os.DirFS(away)); err != nil {
+				t.Fatal(err)
+			}
+			away = to
+		}
+		write(t, filepath.Join(away, "Work", "q3.html"), "<title>Quarter</title><p>edited there")
+		if err := m.PatchSettings(SettingsPatch{DropDir: &away}); err != nil {
+			t.Fatal(err)
+		}
+		if ids := scan(t, m); len(ids) != 1 || ids[0] != id {
+			t.Fatalf("read %v, want only the edited page", ids)
+		}
+		tidy(m)
+		if s := m.State(); len(s.Pages) != 5 || s.Vault != (VaultState{}) || m.Page(id).DropPath != "Work/q3.html" {
+			t.Fatalf("%+v %+v", s.Vault, s.Pages)
+		}
+		want(t, m.Page(id).Link, 200, "edited there")
+	}
+}

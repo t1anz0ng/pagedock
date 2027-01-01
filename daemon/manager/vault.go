@@ -37,6 +37,7 @@ type VaultState struct {
 	Pending int    `json:"pending"` // pages that aren't in it yet
 	Error   string `json:"error"`   // why they can't be put there
 	Gone    bool   `json:"gone"`    // the whole folder is away, such as on a disk that isn't connected
+	Create  bool   `json:"create"`  // it is away, but its parent folder is there, so it can be made again
 	News    bool   `json:"news"`    // the pages of an older library were put there, and the person hasn't been told
 }
 
@@ -124,6 +125,54 @@ func vaultGone(l *library.Library) bool {
 	return tied > 0
 }
 
+// canCreate reports whether the Vault's parent folder is there. If it isn't, a disk may be away.
+func canCreate(dir string) bool {
+	up := filepath.Dir(filepath.Clean(dir))
+	st, err := os.Stat(up)
+	return err == nil && st.IsDir() && up != "/Volumes"
+}
+
+// makeVault creates the Vault's folder, unless the one with the pages is away.
+func (m *Manager) makeVault() error {
+	l := m.snapshot()
+	if !exists(l.Settings.DropDir) && vaultGone(&l) {
+		return errDropGone
+	}
+	return os.MkdirAll(l.Settings.DropDir, 0o755)
+}
+
+// CreateVault makes a missing Vault again and puts all pages in it. Only the person can ask for that,
+// because a Vault that is away may come back.
+func (m *Manager) CreateVault() error {
+	m.scan.Lock()
+	defer m.scan.Unlock()
+	l := m.snapshot()
+	dir := l.Settings.DropDir
+	if !vaultGone(&l) {
+		return nil
+	}
+	if !canCreate(dir) {
+		return library.Errorf("The folder around the Vault isn't there. Connect its disk, or choose another folder.")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return library.Errorf("The Vault can't be created. %s", vaultMessage(err))
+	}
+	if err := m.Update(func(l *library.Library) error {
+		for i := range l.Pages {
+			untie(&l.Pages[i])
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	m.allowPutting()
+	select { // the watcher waits while the folder is away
+	case m.watch <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
 func there(path string) bool {
 	_, err := os.Lstat(path)
 	return !errors.Is(err, fs.ErrNotExist)
@@ -131,6 +180,7 @@ func there(path string) bool {
 
 func (m *Manager) vaultState(l *library.Library) VaultState {
 	s := VaultState{Error: m.vaultErr, Gone: vaultGone(l), News: l.VaultNews}
+	s.Create = s.Gone && canCreate(l.Settings.DropDir)
 	for _, p := range l.Pages {
 		if p.LinkPath == "" && p.DropPath == "" {
 			s.Pending++
@@ -257,6 +307,7 @@ func (m *Manager) fillVault() bool {
 			for _, d := range done {
 				if p := l.Page(d.id); p != nil && p.DropPath == "" {
 					p.DropPath, p.DropHash, p.DropVersion, p.DropOwn = d.rel, d.hash, d.version, true
+					former(p, "")                         // its own path isn't an old one
 					p.DropMove = placeOf(l, p) != d.place // filed elsewhere in the meantime
 				}
 			}
@@ -308,8 +359,13 @@ func (m *Manager) stopVault(err error) {
 // RetryVault tries again to put the remaining pages in the Vault.
 func (m *Manager) RetryVault() {
 	m.scan.Lock()
+	defer m.scan.Unlock()
+	m.allowPutting()
+}
+
+// allowPutting forgets earlier failures. The caller holds scan.
+func (m *Manager) allowPutting() {
 	clear(m.cantPut)
-	m.scan.Unlock()
 	m.mu.Lock()
 	m.vaultStop, m.vaultErr = false, ""
 	m.mu.Unlock()
@@ -1138,12 +1194,8 @@ func (m *Manager) changeVault(to string) (apply func(*library.Library), done, un
 	if inside(from, to) || inside(to, from) {
 		return nil, done, undo, library.Errorf("Choose a folder that isn't inside the Vault or around it.")
 	}
-	if vaultGone(&l) { // nothing can be copied, so every page gets a new file from the library
-		return func(l *library.Library) {
-			for i := range l.Pages {
-				untie(&l.Pages[i])
-			}
-		}, done, undo, nil
+	if vaultGone(&l) { // nothing can be copied
+		return m.findAgain(to), done, undo, nil
 	}
 	theirs := map[string]vaultPage{}
 	for _, p := range readVault(to).Pages {
@@ -1152,7 +1204,7 @@ func (m *Manager) changeVault(to string) (apply func(*library.Library), done, un
 	target := clone(l)
 	target.Settings.DropDir = to
 	for i := range target.Pages {
-		untie(&target.Pages[i])
+		target.Pages[i].DropPath, target.Pages[i].DropFormer = "", nil
 	}
 	type put struct{ rel, hash string }
 	now := map[string]put{}
@@ -1251,8 +1303,48 @@ func (m *Manager) changeVault(to string) (apply func(*library.Library), done, un
 	}, done, undo, nil
 }
 
+// untie leaves a page without a file, so that it gets a new one. Agents may still save to the path it had.
 func untie(p *library.Page) {
-	p.DropPath, p.DropHash, p.DropVersion, p.DropOwn, p.DropMove, p.DropFormer = "", "", 0, false, false, nil
+	old := p.DropPath
+	p.DropPath, p.DropHash, p.DropVersion, p.DropOwn, p.DropMove = "", "", 0, false, false
+	former(p, old)
+}
+
+// findAgain ties pages to their files in a Vault that the person moved in Finder. Pages that aren't there get a new file.
+func (m *Manager) findAgain(to string) func(*library.Library) {
+	theirs := map[string]vaultPage{}
+	for _, p := range readVault(to).Pages {
+		theirs[p.ID] = p
+	}
+	return func(l *library.Library) {
+		for i := range l.Pages {
+			p := &l.Pages[i]
+			e, ok := theirs[p.ID]
+			rel := filepath.FromSlash(e.Path)
+			full := filepath.Join(to, rel)
+			if p.LinkPath != "" {
+				continue
+			}
+			hash, _, err := fingerprint(full)
+			if !ok || rel == "" || err != nil || slices.ContainsFunc(l.Pages[:i], func(o library.Page) bool { return strings.EqualFold(o.DropPath, rel) }) {
+				untie(p)
+				continue
+			}
+			if hash != p.DropHash {
+				// Copying changes the times of files, so their content decides. What was edited is read as a new version.
+				if sum, err := contentSum(full); err != nil || sum != e.Sum || p.DropHash == "" || !strings.HasPrefix(e.State, p.DropHash+" ") {
+					hash = ""
+				}
+			}
+			old := p.DropPath
+			p.DropPath, p.DropHash = rel, hash
+			former(p, old)
+		}
+		for i := range l.Pages { // files that are there and belong to no page are pages of their own
+			p := &l.Pages[i]
+			p.DropFormer = slices.DeleteFunc(p.DropFormer, func(f string) bool { return there(filepath.Join(to, f)) })
+		}
+	}
 }
 
 // sameTree compares everything in two items, including hidden files.

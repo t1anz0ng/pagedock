@@ -99,6 +99,8 @@ func (m *Manager) handOver(p *PageView, drop, zip string) (root, entry string, e
 		if lp == nil {
 			return library.ErrNotFound
 		}
+		old := lp.DropPath
+		defer func() { former(lp, old) }()
 		lp.DropPath, lp.DropHash, lp.DropVersion, lp.DropOwn, lp.DropMove = rel, hash, p.Current, zip == "", false
 		return nil
 	})

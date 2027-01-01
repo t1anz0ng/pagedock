@@ -246,7 +246,7 @@ Keep exactly three single-line rows. Use an 18 pt blue folder, purple wand and o
 
 | Row | Controls and behavior |
 |---|---|
-| Vault | Show the watched location, initially `~/PageDock`. Change… opens a directory chooser. Cancel preserves the previous location. Choosing copies the files and leaves the old folder. If pages can’t be put there, show an amber triangle with the reason in help, and Retry. If the folder is gone, show the triangle alone. |
+| Vault | Show the watched location, initially `~/PageDock`. Change… opens a directory chooser. Cancel preserves the previous location. Choosing copies the files and leaves the old folder. If pages can’t be put there, show an amber triangle with the reason in help, and Retry. If the folder is gone, show the triangle alone, or with Create Again when its parent folder is there. Never create it unasked, because its disk may be away. |
 | Skill | Claude Code and Other agents checkboxes reflect installed targets. Offer Update when installed instructions are stale. Copy Skill copies the instructions for another tool. |
 | Import | Claude app… toggles the inline list. Claude Code… opens “Import with Claude Code” with Cancel and Open Claude Code. “Finds pages on this Mac and all artifacts in your Claude account. Press Return in Claude Code to start.” Copy Prompt copies the migration request for another agent. |
 

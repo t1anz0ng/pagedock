@@ -23,11 +23,11 @@ struct LibraryState: Decodable {
 struct VaultState: Decodable, Equatable {
     var pending: Int // pages that aren't in it yet
     var error: String
-    var gone, news: Bool
+    var gone, create, news: Bool
 
     /// What the person should know, or nil when all is well.
     var problem: String? {
-        if gone { return "PageDock can't find this folder. Your pages still work. Connect its disk, or choose another folder." }
+        if gone { return "PageDock can't find this folder. Your pages still work. " + (create ? "If you moved it, choose where it is now. Or create it again with all your pages." : "Connect its disk, or choose another folder.") }
         return error.isEmpty ? nil : "\(pending == 1 ? "One page isn't" : "\(pending) pages aren't") in the Vault yet. \(error)"
     }
 }

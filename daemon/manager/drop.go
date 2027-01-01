@@ -36,7 +36,7 @@ func (m *Manager) writeConfig() error {
 	s := m.lib.Settings
 	port := m.shared()
 	m.mu.RUnlock()
-	if err := os.MkdirAll(s.DropDir, 0o755); err != nil {
+	if err := m.makeVault(); err != nil {
 		log.Printf("the Vault isn't there: %v", err) // its disk may not be connected; the library works without it
 	}
 	base := fmt.Sprintf("http://localhost:%d", port)
@@ -356,7 +356,7 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			if p := m.returned(it.rel); p != nil {
 				// The page was filed elsewhere in PageDock, and an agent saved to its old path.
 				now := filepath.Join(dir, p.DropPath)
-				if there(now) {
+				if p.DropPath != "" && there(now) {
 					if unread(now, &p.Page) {
 						again = true
 						continue
@@ -551,7 +551,7 @@ func (m *Manager) watchOnce(ctx context.Context) error {
 	m.mu.RLock()
 	dir := m.lib.Settings.DropDir
 	m.mu.RUnlock()
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := m.makeVault(); err != nil {
 		return err
 	}
 	if real, err := filepath.EvalSymlinks(dir); err == nil {

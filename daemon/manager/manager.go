@@ -1018,11 +1018,7 @@ func (m *Manager) PatchSettings(r SettingsPatch) error {
 		case m.watch <- struct{}{}:
 		default:
 		}
-		clear(m.cantPut)
-		m.mu.Lock()
-		m.vaultStop, m.vaultErr = false, ""
-		m.mu.Unlock()
-		m.tidyVault()
+		m.allowPutting()
 	}
 	return err
 }

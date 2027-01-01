@@ -16,6 +16,7 @@ struct SetupView: View {
                     .buttonStyle(.plain).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.middle).help("Show in Finder")
                 if let vault = store.state?.vault, let problem = vault.problem {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.bad).help(problem).accessibilityLabel(problem)
+                    if vault.create { Button("Create Again") { store.send("POST", "vault/create") }.help("Creates the folder and puts all your pages in it.") }
                     if !vault.gone { Button("Retry") { store.send("POST", "vault/retry") }.help(problem) }
                 }
                 Button("Change…") { chooseFolder() }.help("Copies the Vault to another folder. The old folder stays.")
