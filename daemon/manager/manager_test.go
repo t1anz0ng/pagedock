@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -274,6 +275,20 @@ func TestDropFolder(t *testing.T) {
 		t.Fatal(s.Pages[1].Path)
 	}
 
+	time.Sleep(200 * time.Millisecond) // the watcher notes a change just after saving it
+	var log []string
+	for _, a := range m.Activities() {
+		log = append(log, strings.Join([]string{a.Kind, a.Source, a.Detail, a.Result}, " "))
+	}
+	for _, line := range []string{"agent gemini Work/Reports/sales.html added", "agent gemini Work/Reports/sales.html unchanged", "file gemini Work/Reports/sales.html updated", "file  Home/trip added"} {
+		if !slices.Contains(log, line) {
+			t.Errorf("no %q in %q", line, log)
+		}
+	}
+	if !strings.HasPrefix(log[0], "server  localhost:") || s.StartedAt == nil {
+		t.Errorf("no server start in %q", log)
+	}
+
 	// Deleting a page moves its dropped file away too, so it does not come back.
 	if err := m.Delete(func(l *library.Library) ([]string, error) { return l.DeletePage(s.Pages[0].ID) }); err != nil {
 		t.Fatal(err)
@@ -294,7 +309,7 @@ func TestMigratedPagesKeepTheirDate(t *testing.T) {
 	if err := os.Chtimes(f, old, old); err != nil {
 		t.Fatal(err)
 	}
-	m.Scan(context.Background(), 0)
+	m.Scan(context.Background(), "file", 0)
 	s := m.State()
 	if len(s.Pages) != 1 || !s.Pages[0].CreatedAt.Equal(old) || !s.Pages[0].UpdatedAt.Equal(old) {
 		t.Fatalf("%+v", s.Pages)

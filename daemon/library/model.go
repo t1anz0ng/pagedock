@@ -216,7 +216,7 @@ func (l *Library) AddCategory(id, name, symbol, color string) (*Category, error)
 		return nil, err
 	}
 	if symbol == "" {
-		symbol = "square.stack.3d.up.fill"
+		symbol = "folder.fill"
 	}
 	if color == "" {
 		color = []string{"blue", "orange", "green", "purple", "pink", "teal", "indigo", "red"}[len(l.Categories)%8]

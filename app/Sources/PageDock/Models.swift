@@ -9,6 +9,7 @@ struct LibraryState: Decodable {
     var baseUrl: String
     var lanUrl: String
     var dataDir: String
+    var startedAt: Date?
     var categories: [Category]
     var folders: [Folder]
     var pages: [Page]
@@ -72,9 +73,19 @@ struct RequestRecord: Decodable, Identifiable, Hashable {
     }
 }
 
+/// Something that happened other than a request.
+struct ActivityRecord: Decodable, Identifiable, Hashable {
+    let id = UUID()
+    var time: Date
+    var kind, source, detail, result, pageId: String
+
+    private enum CodingKeys: String, CodingKey { case time, kind, source, detail, result, pageId }
+}
+
 struct LiveEvent: Decodable {
     var type: String
     var request: RequestRecord?
+    var activity: ActivityRecord?
 }
 
 struct SearchHit: Decodable, Hashable {
@@ -98,13 +109,14 @@ struct SkillInfo: Decodable {
 
 /// Where the person is in the sidebar. The raw value is saved so the app reopens in the same place.
 enum Place: Hashable {
-    case all, inbox, favorites, activity
+    case all, inbox, recent, favorites, activity
     case category(String), folder(String), source(String)
 
     init(saved: String) {
         let parts = saved.split(separator: ":", maxSplits: 1).map(String.init)
         switch (parts.first ?? "", parts.count > 1 ? parts[1] : "") {
         case ("inbox", _): self = .inbox
+        case ("recent", _): self = .recent
         case ("favorites", _): self = .favorites
         case ("activity", _): self = .activity
         case ("category", let id): self = .category(id)
@@ -118,6 +130,7 @@ enum Place: Hashable {
         switch self {
         case .all: "all"
         case .inbox: "inbox"
+        case .recent: "recent"
         case .favorites: "favorites"
         case .activity: "activity"
         case .category(let id): "category:" + id
