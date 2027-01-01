@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/t1anz0ng/pagedock/daemon/claudecache"
@@ -24,44 +25,52 @@ type CachedArtifact struct {
 	State string `json:"state"`
 }
 
+// CachedArtifacts is the list so far. It is complete when Done is set.
 type CachedArtifacts struct {
 	Items []CachedArtifact `json:"items"`
 	// Unread counts artifacts that were found but couldn't be read.
-	Unread int `json:"unread"`
+	Unread  int    `json:"unread"`
+	Checked int    `json:"checked"`
+	Total   int    `json:"total"`
+	Done    bool   `json:"done"`
+	Error   string `json:"error"`
 }
 
-func (m *Manager) findCached() ([]claudecache.Artifact, error) {
-	var all []claudecache.Artifact
-	var problem error
-	seen := false
+// cacheReader keeps what is known about the Claude app's cache between two looks.
+type cacheReader struct {
+	scanning sync.Mutex // one scan at a time
+	scanner  claudecache.Scanner
+
+	mu    sync.Mutex
+	found map[string]claudecache.Artifact // by address
+	read  map[string]CachedArtifact       // by stamp; the state is empty if it couldn't be read
+}
+
+func (m *Manager) scanCache(ctx context.Context, report func(claudecache.Progress)) error {
+	m.cache.scanning.Lock()
+	defer m.cache.scanning.Unlock()
+	var dirs []string
 	for _, d := range claudecache.Dirs {
-		list, err := claudecache.Find(filepath.Join(m.home, d))
-		switch {
-		case err == nil:
-			seen = true
-		case !errors.Is(err, fs.ErrNotExist) && problem == nil:
-			problem = err
-		}
-		for _, a := range list {
-			i := slices.IndexFunc(all, func(o claudecache.Artifact) bool { return o.Address() == a.Address() })
-			if i < 0 {
-				all = append(all, a)
-			} else if a.Updated.After(all[i].Updated) {
-				all[i] = a
-			}
-		}
+		dirs = append(dirs, filepath.Join(m.home, d))
 	}
+	err := m.cache.scanner.Scan(ctx, dirs, func(p claudecache.Progress) {
+		m.cache.mu.Lock()
+		m.cache.found = map[string]claudecache.Artifact{}
+		for _, a := range p.Artifacts {
+			m.cache.found[a.Address()] = a
+		}
+		m.cache.mu.Unlock()
+		report(p)
+	})
 	switch {
-	case len(all) > 0:
-		return all, nil
-	case errors.Is(problem, fs.ErrPermission):
-		return nil, library.Errorf("macOS didn't let PageDock read the Claude app's files. Allow PageDock in System Settings › Privacy & Security, or have an agent import your artifacts instead.")
-	case problem != nil:
-		return nil, library.Errorf("The Claude app's files can't be read. Have an agent import your artifacts instead.")
-	case !seen:
-		return nil, library.Errorf("The Claude desktop app has no saved pages on this Mac. Have an agent import your artifacts instead.")
+	case err == nil, ctx.Err() != nil:
+		return err
+	case errors.Is(err, fs.ErrPermission):
+		return library.Errorf("macOS didn't let PageDock read the Claude app's files. Allow PageDock in System Settings › Privacy & Security, or have an agent import your artifacts instead.")
+	case errors.Is(err, fs.ErrNotExist):
+		return library.Errorf("The Claude desktop app has no saved pages on this Mac. Have an agent import your artifacts instead.")
 	}
-	return nil, nil
+	return library.Errorf("The Claude app's files can't be read. Have an agent import your artifacts instead.")
 }
 
 // unpack copies a cached artifact into a new folder, which the caller removes.
@@ -88,44 +97,73 @@ func (m *Manager) unpack(a claudecache.Artifact) (string, error) {
 	return dir, nil
 }
 
-// ClaudeCache lists the artifacts in the Claude desktop app's cache. It is read only when asked for.
-func (m *Manager) ClaudeCache() (CachedArtifacts, error) {
-	out := CachedArtifacts{Items: []CachedArtifact{}}
-	list, err := m.findCached()
-	if err != nil {
-		return out, err
-	}
-	have := map[string]bool{}
-	m.mu.RLock()
-	for _, p := range m.lib.Pages {
-		have[p.SourceURL] = true
-	}
-	m.mu.RUnlock()
-	for _, a := range list {
-		dir, err := m.unpack(a)
-		if err != nil {
-			out.Unread++
-			continue
+// ClaudeCache lists the artifacts in the Claude desktop app's cache, and reports as it finds them.
+// The cache is read only when asked for, and no longer than ctx lasts.
+func (m *Manager) ClaudeCache(ctx context.Context, report func(CachedArtifacts)) {
+	var last CachedArtifacts
+	err := m.scanCache(ctx, func(p claudecache.Progress) {
+		out := CachedArtifacts{Items: []CachedArtifact{}, Checked: p.Checked, Total: p.Total}
+		have := map[string]bool{}
+		m.mu.RLock()
+		for _, p := range m.lib.Pages {
+			have[p.SourceURL] = true
 		}
-		info, err := ingest.Inspect(dir)
-		if err != nil {
-			out.Unread++
-			_ = os.RemoveAll(dir)
-			continue
+		m.mu.RUnlock()
+		for _, a := range p.Artifacts {
+			if ctx.Err() != nil {
+				return
+			}
+			it := m.describe(a)
+			if it.State == "" {
+				out.Unread++
+				continue
+			}
+			if have[it.ID] {
+				it.State = "imported"
+			}
+			out.Items = append(out.Items, it)
 		}
-		it := CachedArtifact{ID: a.Address(), Title: cachedTitle(a, info), Updated: a.Updated, State: "ready"}
-		switch {
-		case have[it.ID]:
-			it.State = "imported"
-		case slices.ContainsFunc(ingest.Needs(dir), func(n library.Need) bool { return n.Kind == "claude-data" }):
-			it.State = "account"
-		case len(ingest.Missing(dir, info.Entry)) > 0:
-			it.State = "incomplete"
-		}
-		out.Items = append(out.Items, it)
-		_ = os.RemoveAll(dir)
+		last = out
+		report(out)
+	})
+	if ctx.Err() != nil {
+		return
 	}
-	return out, nil
+	if last.Items == nil {
+		last.Items = []CachedArtifact{}
+	}
+	if last.Done = true; err != nil {
+		last.Error = err.Error()
+	}
+	report(last)
+}
+
+// describe reads an artifact's title and whether it is complete. It remembers the answer.
+func (m *Manager) describe(a claudecache.Artifact) CachedArtifact {
+	m.cache.mu.Lock()
+	it, ok := m.cache.read[a.Stamp()]
+	m.cache.mu.Unlock()
+	if ok {
+		return it
+	}
+	if dir, err := m.unpack(a); err == nil {
+		defer os.RemoveAll(dir)
+		if info, err := ingest.Inspect(dir); err == nil {
+			it = CachedArtifact{ID: a.Address(), Title: cachedTitle(a, info), Updated: a.Updated, State: "ready"}
+			if slices.ContainsFunc(ingest.Needs(dir), func(n library.Need) bool { return n.Kind == "claude-data" }) {
+				it.State = "account"
+			} else if len(ingest.Missing(dir, info.Entry)) > 0 {
+				it.State = "incomplete"
+			}
+		}
+	}
+	m.cache.mu.Lock()
+	defer m.cache.mu.Unlock()
+	if m.cache.read == nil {
+		m.cache.read = map[string]CachedArtifact{}
+	}
+	m.cache.read[a.Stamp()] = it
+	return it
 }
 
 func cachedTitle(a claudecache.Artifact, info ingest.Info) string {
@@ -140,14 +178,20 @@ func cachedTitle(a claudecache.Artifact, info ingest.Info) string {
 
 // ImportClaudeCache copies the chosen artifacts into the library.
 func (m *Manager) ImportClaudeCache(ctx context.Context, ids []string) error {
-	list, err := m.findCached()
-	if err != nil {
-		return err
+	m.cache.mu.Lock()
+	found := m.cache.found
+	m.cache.mu.Unlock()
+	if found == nil { // normally the list was shown just before
+		if err := m.scanCache(ctx, func(claudecache.Progress) {}); err != nil {
+			return err
+		}
+		m.cache.mu.Lock()
+		found = m.cache.found
+		m.cache.mu.Unlock()
 	}
 	failed := false
 	for _, id := range ids {
-		i := slices.IndexFunc(list, func(a claudecache.Artifact) bool { return a.Address() == id })
-		if i < 0 || m.importCached(ctx, list[i]) != nil {
+		if a, ok := found[id]; !ok || m.importCached(ctx, a) != nil {
 			failed = true
 		}
 	}

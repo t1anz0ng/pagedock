@@ -115,8 +115,13 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 	}
 
 	mux.HandleFunc("GET /v1/claude-cache", func(w http.ResponseWriter, r *http.Request) {
-		found, err := m.ClaudeCache()
-		reply(w, found, err)
+		// One JSON object on each line while the scan runs. It stops when the client goes away.
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		rc, enc := http.NewResponseController(w), json.NewEncoder(w)
+		m.ClaudeCache(r.Context(), func(c manager.CachedArtifacts) {
+			_ = enc.Encode(c)
+			_ = rc.Flush()
+		})
 	})
 	change("POST /v1/claude-cache", func(r *http.Request, d *json.Decoder) error {
 		var b struct{ IDs []string }

@@ -43,6 +43,7 @@ type Manager struct {
 	needs    map[string][]library.Need // page id to what its code uses from the internet
 	absent   map[string][]string       // page id to its own files that aren't there
 	batch    Import
+	cache    cacheReader
 	requests []host.Request
 	activity []Activity
 	started  time.Time // when hosting last started; zero while it isn't running

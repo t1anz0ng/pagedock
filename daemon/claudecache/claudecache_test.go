@@ -1,6 +1,9 @@
 package claudecache
 
 import (
+	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,9 +37,13 @@ func TestFind(t *testing.T) {
 		}
 	}
 	_ = os.WriteFile(filepath.Join(dir, "0123456789abcdef_0"), []byte("short"), 0o600)
-	list, err := Find(dir)
-	if err != nil || len(list) != 2 {
-		t.Fatalf("%v %+v", err, list)
+	var s Scanner
+	var list []Artifact
+	for range 2 { // the second time from memory
+		err := s.Scan(context.Background(), []string{dir, filepath.Join(dir, "missing")}, func(p Progress) { list = p.Artifacts })
+		if err != nil || len(list) != 2 {
+			t.Fatalf("%v %+v", err, list)
+		}
 	}
 	a := list[0]
 	if a.Address() != "https://claude.ai/artifact/1XnzA4gQocgbaPNwYySqLK" || a.Updated.Unix() != 1797841992 || len(a.Files) != 3 {
@@ -55,5 +62,21 @@ func TestFind(t *testing.T) {
 	_ = os.WriteFile(file, data, 0o600)
 	if _, err := Read(file); err == nil {
 		t.Fatal("damage went unnoticed")
+	}
+}
+
+func TestScanStops(t *testing.T) {
+	var s Scanner
+	if err := s.Scan(context.Background(), []string{filepath.Join(t.TempDir(), "none")}, func(Progress) {}); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if _, err := WriteForTest(dir, "x", "y"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := s.Scan(ctx, []string{dir}, func(Progress) { t.Error("reported after it was stopped") }); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

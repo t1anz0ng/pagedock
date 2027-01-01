@@ -300,10 +300,18 @@ final class Store {
         }
     }
 
-    /// Lists the artifacts that were opened in the Claude desktop app. Throws why they can't be read.
-    func cachedArtifacts() async throws -> CachedArtifacts {
+    /// Lists the artifacts that were opened in the Claude desktop app, as they are found. Cancelling the task stops the search.
+    func cachedArtifacts(_ each: (CachedArtifacts) -> Void) async throws {
         guard let api else { throw APIError(message: "The server isn't running.") }
-        return try await api.send("GET", "claude-cache")
+        var request = api.request("GET", "claude-cache")
+        request.timeoutInterval = 3600 // macOS may be waiting for the person to allow it
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw APIError(message: "PageDock's server gave an unexpected answer.")
+        }
+        for try await line in bytes.lines {
+            each(try API.decoder.decode(CachedArtifacts.self, from: Data(line.utf8)))
+        }
     }
 
     /// Shows the welcome page once, after the first setup.
