@@ -1,6 +1,6 @@
 # Working on PageDock
 
-[README.md](README.md) says what PageDock is, how to build it and what each folder holds.
+[README.md](README.md) says what PageDock does. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build it and what each folder holds.
 
 ## Work in parallel
 
