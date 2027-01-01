@@ -55,7 +55,6 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 
 	mux.HandleFunc("GET /v1/state", func(w http.ResponseWriter, r *http.Request) { reply(w, m.State(), nil) })
 	mux.HandleFunc("GET /v1/requests", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Requests(), nil) })
-	mux.HandleFunc("GET /v1/activity", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Activities(), nil) })
 	mux.HandleFunc("GET /v1/search", func(w http.ResponseWriter, r *http.Request) { reply(w, m.Search(r.URL.Query().Get("q")), nil) })
 	mux.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) { events(w, r, m) })
 

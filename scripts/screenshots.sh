@@ -21,15 +21,11 @@ page "学习/物理/wave.html" "波的干涉演示" claude "物理, 演示" "#d0
 page "学习/flashcards.html" "Flashcards" kimi "" "#2f3a52"
 page "Games/snake.html" "Snake" cursor "game" "#4b4b50"
 page "note.html" "Untitled experiment" "" "" "#888888"
-touch -t "$(date -v-1d +%Y%m%d1830)" "$home/PageDock/Work/roadmap.html" "$home/PageDock/学习/flashcards.html"
-touch -t "$(date -v-4d +%Y%m%d1110)" "$home/PageDock/Games/snake.html"
-
-ui() { osascript -e "tell application \"System Events\" to $1"; }
 
 shot() { # name, arguments for the app
   local name=$1; shift
-  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen YES -badgesSince 0 "$@"
-  sleep 7
+  open -n --env PAGEDOCK_HOME="$home" --env PAGEDOCK_DATA="$home/data" dist/PageDock.app --args -setupSeen YES "$@"
+  sleep 6
   case $name in
   activity)
     for i in 1 2 3; do
@@ -37,21 +33,12 @@ shot() { # name, arguments for the app
         curl -sL "http://localhost:8080$p" "http://localhost:8080${p}missing.js" >/dev/null
       done
     done
-    sed -i '' 's/Sample page/Sample page, second draft/' "$home/PageDock/Work/Reports/funnel.html"
-    curl -s -X POST http://localhost:8080/_pagedock/notify
     sleep 2 ;;
   typing) # a new version arrives while a field in the page has focus
     sed -i '' 's/Version one/Version two/' "$home/PageDock/form.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
     sleep 2 ;;
-  quick-open)
-    ui 'keystroke "k" using command down'; sleep 1
-    ui 'keystroke "sample d"'; sleep 1
-    ui 'key code 125' ;;
-  reading) ui 'key code 36' ;;
-  server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
-  sleep 1
   screencapture -x "$out/$name.png"
   pkill -x PageDock || true
   sleep 1
@@ -59,13 +46,10 @@ shot() { # name, arguments for the app
 id() { python3 -c "import json;print(next(p['id'] for p in json.load(open('$home/data/library.json'))['pages'] if '$1' in p['slug']))"; }
 
 shot first-run -setupSeen NO
-shot library -lastPlace all -lastPage "$(id sales)"
-shot comfortable -displaySize comfortable -lastPlace all -lastPage "$(id sales)"
-shot info -detailTab info -groupBy category -lastPlace all -lastPage "$(id sales)"
+shot page -lastPlace all -lastPage "$(id sales)"
+shot standard -displaySize standard -lastPlace all -lastPage "$(id sales)"
+shot large -displaySize large -lastPlace all -lastPage "$(id sales)"
 shot inbox -lastPlace inbox -lastPage "$(id untitled)"
-shot quick-open -lastPlace all -lastPage "$(id sales)"
-shot reading -lastPlace all -lastPage "$(id sales)"
-shot server -lastPlace all -lastPage "$(id sales)"
 shot activity -lastPlace activity
 echo '<!doctype html><title>Form</title><h1>Version one</h1><input autofocus value="typing here">' > "$home/PageDock/form.html"
 shot form -lastPlace inbox

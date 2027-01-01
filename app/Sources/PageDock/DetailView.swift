@@ -2,186 +2,92 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import WebKit
 
-/// The right column: the page itself, or what is known about it.
+/// The right column: a live preview above the page's details.
 struct DetailView: View {
-    @Environment(Store.self) private var store
     var page: Page
-    @AppStorage("detailTab") private var tab = "preview"
-    @AppStorage("previewWidth") private var width = 0
-    @State private var showQR = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            if store.reading { readingBar } else { bar; heading }
-            ZStack {
-                // The preview stays loaded behind Info, so coming back doesn't restart the page.
-                PreviewPanel(page: page, width: store.reading ? 0 : width)
-                    .opacity(showsInfo ? 0 : 1).allowsHitTesting(!showsInfo).accessibilityHidden(showsInfo)
-                if showsInfo { InfoPanel(page: page).transition(.opacity) }
-            }
-            .padding(.horizontal, store.reading ? 10 : ui(16, 21)).padding(.bottom, store.reading ? 10 : ui(16, 21))
+        VStack(spacing: 8) {
+            PreviewPanel(page: page)
+            InfoPanel(page: page).frame(height: ui(264))
         }
-        .foregroundStyle(Color.ink)
-        .background(Color.canvas)
         .id(page.id)
-    }
-
-    private var showsInfo: Bool { tab == "info" && !store.reading }
-
-    private var bar: some View {
-        ViewThatFits(in: .horizontal) {
-            bar(narrow: false)
-            bar(narrow: true)
-        }
-        .padding(.horizontal, ui(17, 22)).frame(height: ui(52, 64))
-    }
-
-    private func bar(narrow: Bool) -> some View {
-        HStack(spacing: ui(5, 7)) {
-            tabButton("preview", "Preview", "eye")
-            tabButton("info", "Info", "info.circle")
-            Spacer(minLength: 8)
-            tools
-            if narrow {
-                IconButton("arrow.up.forward.square", "Open in Browser (⌘O)", glass: true) { store.open(page) }
-            } else {
-                Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }
-                    .buttonStyle(Pill()).help("Open in browser (⌘O)")
-            }
-            IconButton("arrow.up.left.and.arrow.down.right", "Read (Return)", glass: true) { withAnimation(Motion.layout) { store.reading = true } }
-        }
-    }
-
-    private var readingBar: some View {
-        HStack(spacing: ui(5, 7)) {
-            Button { withAnimation(Motion.layout) { store.reading = false } } label: { Label("Library", systemImage: "chevron.left") }
-                .buttonStyle(Pill()).keyboardShortcut(.cancelAction)
-            Spacer()
-            tools
-            Button { store.open(page) } label: { Label("Open in browser", systemImage: "arrow.up.forward.square") }.buttonStyle(Pill())
-        }
-        .overlay { Text(page.name).font(.system(size: ui(13, 14), weight: .semibold)).lineLimit(1).padding(.horizontal, 260) }
-        .padding(.leading, WindowButtons.width).padding(.trailing, ui(17, 22)).frame(height: ui(52, 64))
-    }
-
-    @ViewBuilder private var tools: some View {
-        IconButton(page.favorite ? "star.fill" : "star", page.favorite ? "Remove from Favorites" : "Add to Favorites", color: page.favorite ? .gold : .ink) {
-            store.patch(page, ["favorite": !page.favorite])
-        }
-        IconButton("doc.on.doc", "Copy Link (⇧⌘C)") { store.copy(page.link) }
-        IconButton("qrcode", "Open on Your Phone") { showQR = true }
-            .popover(isPresented: $showQR, arrowEdge: .bottom) { PhonePopover(page: page) }
-    }
-
-    private func tabButton(_ id: String, _ title: String, _ symbol: String) -> some View {
-        let on = tab == id
-        return Button { withAnimation(Motion.fade) { tab = id } } label: {
-            let label = HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: ui(12, 14)))
-                Text(title).font(.system(size: ui(12, 13), weight: on ? .semibold : .medium)).fixedSize()
-            }
-            .foregroundStyle(on ? Color.ink : .dim)
-            .padding(.horizontal, ui(11, 15)).frame(height: ui(28, 32)).contentShape(Capsule())
-            if on { label.capsuleGlass() } else { label }
-        }
-        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private var heading: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(page.name).font(.system(size: ui(20, 24), weight: .semibold)).tracking(-0.4).lineLimit(1).accessibilityAddTraits(.isHeader)
-                HStack(spacing: 5) {
-                    Image(systemName: "link").font(.system(size: ui(10, 11)))
-                    Text(verbatim: page.url).font(.system(size: ui(11, 12))).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                }
-                .foregroundStyle(Color.dim)
-            }
-            Spacer(minLength: 8)
-            if !showsInfo {
-                ViewThatFits(in: .horizontal) {
-                    devices(iconsOnly: false)
-                    devices(iconsOnly: true)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.horizontal, ui(21, 28)).padding(.bottom, 6).frame(height: ui(72, 90))
-    }
-
-    private func devices(iconsOnly: Bool) -> some View {
-        Segments(label: "Preview width", value: $width,
-                 options: [(0, "Desktop", "desktopcomputer"), (768, "Tablet", "ipad"), (390, "Phone", "iphone")], iconsOnly: iconsOnly)
     }
 }
 
 private struct PreviewPanel: View {
     @Environment(Store.self) private var store
     var page: Page
-    var width: Int
+    @AppStorage("previewWidth") private var width = 0
     @State private var reload = 0
+    @State private var showQR = false
     @State private var waiting = false // a newer version is held back while the person types
 
     var body: some View {
-        VStack(spacing: 8) {
-            if !page.externals.isEmpty && !page.isLinked && !store.reading { OfflineNotice(page: page) }
-            if waiting {
-                Notice(symbol: "arrow.triangle.2.circlepath", color: .accent, text: "A new version is ready. Your typing was left alone.") {
-                    Button("Show it") { reload += 1 }.buttonStyle(Pill())
+        VStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Source.of(page.source).tile.padding(.trailing, ui(6))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        name
+                        Text(verbatim: page.path).font(.system(size: pt(12))).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    name
                 }
+                Spacer(minLength: 8)
+                IconButton("desktopcomputer", "Full Width", active: width == 0) { width = 0 }
+                IconButton("ipad", "Tablet Width", active: width == 820) { width = 820 }
+                IconButton("iphone", "Phone Width", active: width == 390) { width = 390 }
+                Divider().frame(height: ui(14)).padding(.horizontal, ui(4))
+                IconButton(page.favorite ? "star.fill" : "star", page.favorite ? "Remove from Favorites" : "Add to Favorites", active: page.favorite) {
+                    store.patch(page, ["favorite": !page.favorite])
+                }
+                IconButton("qrcode", "Open on Your Phone") { showQR = true }
+                    .popover(isPresented: $showQR, arrowEdge: .bottom) { PhonePopover(page: page) }
+                IconButton("arrow.clockwise", "Reload (⌘R)") { reload += 1 }
+                IconButton("safari", "Open in Browser (⌘O)") { store.open(page) }
+                IconButton("xmark", "Close") { store.pageID = nil }
             }
-            content.frame(maxWidth: width == 0 ? .infinity : CGFloat(width), maxHeight: .infinity).paper()
+            .padding(.leading, ui(12)).padding(.trailing, ui(8)).frame(height: ui(40))
+            Divider().opacity(0.6)
+
+            if !page.externals.isEmpty && !page.isLinked { OfflineNotice(page: page) }
+
+            if waiting {
+                HStack {
+                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Color.accentColor)
+                    Text("A new version is ready. Your typing was left alone.")
+                    Spacer()
+                    Button("Show It") { reload += 1 }.controlSize(.small)
+                }
+                .font(.system(size: pt(12))).padding(.horizontal, ui(12)).padding(.vertical, ui(6)).background(Color.accentColor.opacity(0.08))
+            }
+            if let problem {
+                VStack(spacing: 10) {
+                    Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    if store.state?.running == true, !page.enabled, !page.missing { Button("Host This Page") { store.patch(page, ["enabled": true]) } }
+                }
+                .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let url = URL(string: page.url) {
+                WebPreview(url: url, version: "\(page.current) \(page.version?.updatedAt.timeIntervalSince1970 ?? 0) \(page.externals.count)", reload: reload, waiting: $waiting)
+                    .frame(maxWidth: width == 0 ? .infinity : CGFloat(width))
+                    .clipShape(RoundedRectangle(cornerRadius: width == 0 ? 0 : 10))
+                    .padding(width == 0 ? 0 : 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(width == 0 ? Color.clear : Color.canvas)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .panel()
         .onReceive(NotificationCenter.default.publisher(for: .reloadPreview)) { _ in reload += 1 }
     }
 
-    @ViewBuilder private var content: some View {
-        let status = store.state.map(ServerStatus.init) ?? .stopped
-        if page.missing {
-            problem("questionmark.folder", "Files are missing", page.root) {}
-        } else if status != .running {
-            problem("server.rack", status == .failed ? "Server failed to start" : "Server is stopped", "Start the server to preview pages. Your files are still on this Mac.") {
-                Button("Show server") { store.serverOpen = true }.buttonStyle(Pill(primary: true))
-            }
-        } else if !page.enabled {
-            problem("eye.slash", "This page is off", "PageDock isn't hosting it.") {
-                Button("Host this page") { store.patch(page, ["enabled": true]) }.buttonStyle(Pill(primary: true))
-            }
-        } else if let url = URL(string: page.url) {
-            WebPreview(url: url, version: "\(page.current) \(page.version?.updatedAt.timeIntervalSince1970 ?? 0) \(page.externals.count)", reload: reload, waiting: $waiting)
-        }
-    }
+    private var name: some View { Text(page.name).font(.system(size: pt(13), weight: .semibold)).lineLimit(1) }
 
-    private func problem(_ symbol: String, _ title: String, _ detail: String, @ViewBuilder action: () -> some View) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 26)).padding(.bottom, 4)
-            Text(title).font(.system(size: ui(18, 20), weight: .semibold))
-            Text(detail).font(.system(size: ui(12, 13))).foregroundStyle(Color.dim).multilineTextAlignment(.center).textSelection(.enabled)
-            action().padding(.top, 4)
-        }
-        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// A single line above the page.
-private struct Notice<Action: View>: View {
-    var symbol: String
-    var color: Color
-    var text: String
-    @ViewBuilder var action: Action
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(color)
-            Text(text).lineLimit(1)
-            Spacer(minLength: 8)
-            action
-        }
-        .font(.system(size: ui(12, 13)))
-        .padding(.leading, 12).padding(.trailing, 6).frame(height: ui(38, 42))
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: ui(10, 12), style: .continuous))
-        .transition(.opacity)
+    private var problem: String? {
+        if page.missing { return "The files for this page are missing.\n\(page.root)" }
+        if store.state?.running != true { return "Hosting is paused." }
+        if !page.enabled { return "This page isn't being hosted." }
+        return nil
     }
 }
 
@@ -192,10 +98,13 @@ private struct OfflineNotice: View {
 
     var body: some View {
         let hosts = Array(Set(page.externals.compactMap { URL(string: $0.hasPrefix("//") ? "https:" + $0 : $0)?.host() })).sorted()
-        Notice(symbol: "wifi.exclamationmark", color: .bad,
-               text: "Needs internet for \(hosts.prefix(3).joined(separator: ", "))\(hosts.count > 3 ? " and \(hosts.count - 3) more" : "")") {
+        HStack(spacing: 8) {
+            Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange)
+            Text("Needs internet for \(hosts.prefix(3).joined(separator: ", "))\(hosts.count > 3 ? " and \(hosts.count - 3) more" : "")")
+                .lineLimit(1).help(page.externals.joined(separator: "\n"))
+            Spacer()
             if working { ProgressView().controlSize(.small) }
-            Button("Save for offline") {
+            Button("Save for Offline") {
                 working = true
                 Task {
                     let ok = await store.change("POST", "pages/\(page.id)/offline")
@@ -205,9 +114,11 @@ private struct OfflineNotice: View {
                     }
                 }
             }
-            .buttonStyle(Pill()).disabled(working)
+            .controlSize(.small).disabled(working)
         }
-        .help(page.externals.joined(separator: "\n"))
+        .font(.system(size: pt(12)))
+        .padding(.horizontal, ui(12)).padding(.vertical, ui(6))
+        .background(Color.orange.opacity(0.08))
     }
 }
 
@@ -220,11 +131,11 @@ private struct PhonePopover: View {
             if page.lanUrl.isEmpty {
                 Text("Share on your local network?").font(.headline)
                 Text("Phones and computers on the same Wi-Fi will be able to open every page that PageDock hosts.")
-                    .font(.system(size: 12)).foregroundStyle(Color.dim).multilineTextAlignment(.center)
+                    .font(.system(size: pt(12))).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if store.state?.settings.lan == true {
-                    Text("This Mac isn't on a local network right now.").font(.system(size: 12))
+                    Text("This Mac isn't on a local network right now.").font(.system(size: pt(12)))
                 } else {
-                    Button("Share on local network") { store.send("PATCH", "settings", ["lan": true]) }.buttonStyle(Pill(primary: true))
+                    Button("Share on Local Network") { store.send("PATCH", "settings", ["lan": true]) }
                 }
             } else {
                 if let code = Self.code(page.lanUrl) {
@@ -232,8 +143,8 @@ private struct PhonePopover: View {
                         .padding(8).background(.white, in: RoundedRectangle(cornerRadius: 8))
                         .accessibilityLabel("QR code for \(page.lanUrl)")
                 }
-                Text(verbatim: page.lanUrl).font(.system(size: 11)).textSelection(.enabled).multilineTextAlignment(.center)
-                Button("Copy address") { store.copy(page.lanUrl) }.buttonStyle(Pill())
+                Text(verbatim: page.lanUrl).font(.system(size: pt(11))).textSelection(.enabled).multilineTextAlignment(.center)
+                Button("Copy Address") { store.copy(page.lanUrl) }
             }
         }
         .padding(16).frame(width: 250)
@@ -253,8 +164,7 @@ private struct WebPreview: NSViewRepresentable {
     var reload: Int
     @Binding var waiting: Bool
 
-    final class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate {
-        var scroll: Double? // where to return to once the new version has loaded
+    final class Coordinator: NSObject, WKUIDelegate {
         var url: URL?
         var version = ""
         var reload = 0
@@ -262,11 +172,6 @@ private struct WebPreview: NSViewRepresentable {
         func webView(_: WKWebView, createWebViewWith _: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures _: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url, ["http", "https"].contains(url.scheme) { NSWorkspace.shared.open(url) }
             return nil
-        }
-
-        func webView(_ view: WKWebView, didFinish _: WKNavigation!) {
-            if let scroll { view.evaluateJavaScript("scrollTo(0, \(scroll))") }
-            scroll = nil
         }
     }
 
@@ -277,7 +182,6 @@ private struct WebPreview: NSViewRepresentable {
         config.applicationNameForUserAgent = "PageDock-Preview" // keeps previews out of the view counts
         let view = WKWebView(frame: .zero, configuration: config)
         view.uiDelegate = context.coordinator
-        view.navigationDelegate = context.coordinator
         view.allowsMagnification = true
         return view
     }
@@ -294,11 +198,9 @@ private struct WebPreview: NSViewRepresentable {
             return
         }
         // A new version arrived by itself: don't wipe out something that is being typed.
-        // Otherwise show it at the same scroll position. The script answers -1 while someone types.
-        let script = "(e => e && (e.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME'].includes(e.tagName)) ? -1 : scrollY)(document.activeElement)"
-        view.evaluateJavaScript(script) { result, _ in
-            let y = result as? Double ?? 0
-            if y == -1 { waiting = true } else { c.scroll = y; view.load(request) }
+        let typing = "(e => !!e && (e.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME'].includes(e.tagName)))(document.activeElement)"
+        view.evaluateJavaScript(typing) { result, _ in
+            if result as? Bool == true { waiting = true } else { view.load(request) }
         }
     }
 }
@@ -306,69 +208,33 @@ private struct WebPreview: NSViewRepresentable {
 private struct InfoPanel: View {
     @Environment(Store.self) private var store
     var page: Page
+    @AppStorage("infoTab") private var tab = "info"
     @State private var tags = ""
     @State private var notes = ""
     @FocusState private var focus: String?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 16) {
-                    Thumb(page: page, width: ui(104, 124), height: ui(75, 89), radius: ui(9, 11))
-                    VStack(alignment: .leading, spacing: 8) {
-                        field("Tags", "Add tags, separated by commas", $tags, "tags").onSubmit(saveTags)
-                        field("Notes", "Add a note", $notes, "notes", lines: 4)
-                    }
-                }
-                .padding(.bottom, ui(16, 22))
-
-                row("Folder") { Menu(store.location(of: page)) { PlaceItems { store.file(page, to: $0) } }.menuStyle(.borderlessButton).fixedSize() }
-                row("Made with") {
-                    Menu(page.source.isEmpty ? "Not set" : Source.of(page.source).name) {
-                        Button("Not Set") { store.patch(page, ["source": ""]) }
-                        ForEach(Source.known) { s in Button(s.name) { store.patch(page, ["source": s.id]) } }
-                    }
-                    .menuStyle(.borderlessButton).fixedSize()
-                }
-                if let url = URL(string: page.sourceUrl), ["http", "https"].contains(url.scheme) {
-                    row("From") { Link(page.sourceUrl, destination: url).lineLimit(1).truncationMode(.middle) }
-                }
-                row("Last updated") { Text(date(page.updatedAt)) }
-                row("Added") { Text(date(page.createdAt)) }
-                row("Opened in a browser") {
-                    Text(page.lastOpenedAt.map { "\(page.views == 1 ? "Once" : "\(page.views) times"), last \($0.formatted(.relative(presentation: .named)))" } ?? "Never")
-                }
-                row("File") {
-                    Button(page.root.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.root)])
-                    }
-                    .buttonStyle(.plain).foregroundStyle(Color.accent).lineLimit(1).truncationMode(.middle).help("Show in Finder")
-                }
-                row("Size") { Text((page.version?.bytes ?? 0).formatted(.byteCount(style: .file))) }
-                row("Local link") {
-                    Text(verbatim: page.link).foregroundStyle(Color.accent).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                        .help("This link keeps working when the page moves or is renamed.")
-                    IconButton("doc.on.doc", "Copy Link", color: .accent) { store.copy(page.link) }
-                }
-
-                title("Hosting")
-                option("Host this page", "", page.enabled, "enabled")
-                option("Single-page app", "Unknown addresses open the main page", page.spa, "spa")
-                option("List folder contents", "Folders without a main page show their files", page.browse, "browse")
-
-                title("Versions")
-                if page.isLinked {
-                    Text("This page is served from its own folder, so PageDock doesn't keep versions of it.").foregroundStyle(Color.dim).padding(.vertical, 10)
-                } else {
-                    ForEach(page.versions.sorted { $0.number > $1.number }) { VersionRow(page: page, version: $0) }
-                    Button("Add new version…") { store.chooseFiles(version: page) }.buttonStyle(Pill()).padding(.top, 12)
-                }
+        VStack(spacing: 0) {
+            Picker("Section", selection: $tab) {
+                Text("Details").tag("info")
+                Text("Versions").tag("versions")
+                Text("Hosting").tag("hosting")
             }
-            .font(.system(size: ui(12, 13)))
-            .padding(ui(24, 32))
-            .frame(maxWidth: 820).frame(maxWidth: .infinity)
+            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, ui(10))
+            ScrollView {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 10) {
+                    switch tab {
+                    case "versions": versions
+                    case "hosting": hosting
+                    default: details
+                    }
+                }
+                .font(.system(size: pt(12.5)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, ui(18)).padding(.bottom, ui(14))
+            }
         }
-        .paper()
+        .panel()
         .onAppear { tags = page.tags.joined(separator: ", "); notes = page.notes }
         .onChange(of: page.tags) { _, new in if focus != "tags" { tags = new.joined(separator: ", ") } }
         .onChange(of: page.notes) { _, new in if focus != "notes" { notes = new } }
@@ -379,8 +245,6 @@ private struct InfoPanel: View {
         .onDisappear { saveTags(); saveNotes() }
     }
 
-    private func date(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
-
     private func saveTags() {
         let list = tags.split(whereSeparator: { ",，".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if list != page.tags, store.page(page.id) != nil { store.patch(page, ["tags": list]) }
@@ -390,61 +254,97 @@ private struct InfoPanel: View {
         if notes != page.notes, store.page(page.id) != nil { store.patch(page, ["notes": notes]) }
     }
 
-    private func field(_ label: String, _ prompt: String, _ text: Binding<String>, _ id: String, lines: Int = 1) -> some View {
-        TextField(prompt, text: text, axis: lines > 1 ? .vertical : .horizontal)
-            .textFieldStyle(.plain).lineLimit(1...lines).focused($focus, equals: id).accessibilityLabel(label)
-            .padding(.horizontal, 10).padding(.vertical, ui(6, 8))
-            .background(Color.wash, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focus == id ? Color.accent : .line, lineWidth: focus == id ? 2 : 1) }
+    private func label(_ text: String) -> some View {
+        Text(text).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
     }
 
-    private func title(_ text: String) -> some View {
-        Text(text).font(.system(size: ui(13, 15), weight: .semibold)).padding(.top, ui(22, 28)).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
-    }
-
-    private func row(_ label: String, @ViewBuilder value: () -> some View) -> some View {
-        HStack(spacing: 4) {
-            Text(label).foregroundStyle(Color.dim).fixedSize()
-            Spacer(minLength: 24)
-            value().fontWeight(.medium)
-        }
-        .frame(height: ui(39, 47))
-        .overlay(alignment: .top) { Color.line.frame(height: 1) }
-    }
-
-    private func option(_ title: String, _ detail: String, _ on: Bool, _ key: String) -> some View {
-        HStack(spacing: 8) {
-            Text(title).fontWeight(.medium).fixedSize()
-            Text(detail).foregroundStyle(Color.dim).lineLimit(1)
-            Spacer()
-            Toggle(title, isOn: Binding(get: { on }, set: { store.patch(page, [key: $0]) }))
-                .toggleStyle(.switch).controlSize(Display.shared.size == .compact ? .mini : .small).labelsHidden().tint(Color.button)
-        }
-        .frame(height: ui(39, 47))
-        .overlay(alignment: .top) { Color.line.frame(height: 1) }
-    }
-}
-
-private struct VersionRow: View {
-    @Environment(Store.self) private var store
-    var page: Page
-    var version: PageVersion
-    @State private var hover = false
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text("v\(version.number)").fontWeight(.semibold).monospacedDigit().frame(width: 34, alignment: .leading)
-            Text(version.updatedAt.formatted(date: .abbreviated, time: .shortened))
-            Text((version.source.isEmpty ? "" : Source.of(version.source).name + " · ") + version.bytes.formatted(.byteCount(style: .file))).foregroundStyle(Color.dim)
-            Spacer()
-            if version.number == page.current {
-                Badge(text: "Current", color: .good)
-            } else {
-                Button("Restore") { store.patch(page, ["version": version.number]) }.buttonStyle(Pill()).opacity(hover ? 1 : 0)
+    @ViewBuilder private var details: some View {
+        GridRow {
+            label("Link")
+            HStack(spacing: 4) {
+                Text(verbatim: page.link).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                IconButton("doc.on.doc", "Copy Link") { store.copy(page.link) }
             }
         }
-        .frame(height: ui(39, 47)).contentShape(Rectangle())
-        .overlay(alignment: .top) { Color.line.frame(height: 1) }
-        .onHover { hover = $0 }
+        GridRow {
+            label("In")
+            Menu(store.location(of: page)) { PlaceItems { store.file(page, to: $0) } }.fixedSize()
+        }
+        GridRow {
+            label("Made with")
+            Menu(page.source.isEmpty ? "Not set" : Source.of(page.source).name) {
+                Button("Not Set") { store.patch(page, ["source": ""]) }
+                ForEach(Source.known) { s in Button(s.name) { store.patch(page, ["source": s.id]) } }
+            }
+            .fixedSize()
+        }
+        if let url = URL(string: page.sourceUrl), ["http", "https"].contains(url.scheme) {
+            GridRow { label("From"); Link(page.sourceUrl, destination: url).lineLimit(1).truncationMode(.middle) }
+        }
+        GridRow {
+            label("Tags")
+            TextField("Separate with commas", text: $tags).textFieldStyle(.roundedBorder).focused($focus, equals: "tags").onSubmit(saveTags)
+        }
+        GridRow {
+            label("Notes")
+            TextField("Add a note", text: $notes, axis: .vertical).textFieldStyle(.roundedBorder).lineLimit(1...4).focused($focus, equals: "notes")
+        }
+        GridRow {
+            label("Opened")
+            Text(page.lastOpenedAt.map { "\(page.views == 1 ? "Once" : "\(page.views) times"), last \($0.formatted(.relative(presentation: .named)))" } ?? "Never in a browser")
+        }
+        GridRow { label("Added"); Text(page.createdAt.formatted(date: .abbreviated, time: .shortened)) }
+    }
+
+    @ViewBuilder private var versions: some View {
+        ForEach(page.versions.sorted { $0.number > $1.number }) { v in
+            GridRow {
+                Text("v\(v.number)").fontWeight(.semibold).monospacedDigit()
+                HStack {
+                    Text(v.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                    Text("\(v.files == 1 ? "1 file" : "\(v.files) files"), \(v.bytes.formatted(.byteCount(style: .file)))").foregroundStyle(.secondary)
+                    if !v.source.isEmpty { Text(Source.of(v.source).name).foregroundStyle(.secondary) }
+                    Spacer()
+                    if v.number == page.current {
+                        Badge(text: "Current", color: .green)
+                    } else {
+                        Button("Restore") { store.patch(page, ["version": v.number]) }.controlSize(.small)
+                    }
+                }
+            }
+        }
+        if page.isLinked {
+            GridRow { Text("This page is served from its own folder, so PageDock doesn't keep versions of it.").foregroundStyle(.secondary).gridCellColumns(2) }
+        } else {
+            GridRow { Button("Add New Version…") { store.chooseFiles(version: page) }.gridCellColumns(2) }
+        }
+    }
+
+    @ViewBuilder private var hosting: some View {
+        option("Host this page", page.enabled, "enabled", "")
+        GridRow {
+            label("Address")
+            Text(verbatim: page.url).textSelection(.enabled).help("Each page has its own port, so other pages can't read its data.")
+        }
+        option("Single-page app", page.spa, "spa", "Unknown addresses open the main page")
+        option("List folder contents", page.browse, "browse", "Folders without a main page show their files")
+        GridRow {
+            label("Files")
+            Button(page.root.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: page.root)])
+            }
+            .buttonStyle(.link).lineLimit(1).truncationMode(.middle)
+        }
+    }
+
+    private func option(_ title: String, _ on: Bool, _ key: String, _ detail: String) -> some View {
+        GridRow {
+            Toggle(title, isOn: Binding(get: { on }, set: { store.patch(page, [key: $0]) }))
+                .toggleStyle(.switch).controlSize(.mini).labelsHidden().gridColumnAlignment(.trailing)
+            HStack(spacing: 8) {
+                Text(title)
+                Text(detail).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
     }
 }
