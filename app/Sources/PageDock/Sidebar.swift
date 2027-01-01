@@ -2,7 +2,6 @@ import SwiftUI
 
 struct Sidebar: View {
     @Environment(Store.self) private var store
-    @Environment(\.openSettings) private var openSettings
     @AppStorage("closedCategories") private var closed = ""
 
     private var closedIDs: Set<String> { Set(closed.split(separator: ",").map(String.init)) }
@@ -74,7 +73,7 @@ struct Sidebar: View {
             Button {
                 var ids = closedIDs
                 if isClosed { ids.remove(c.id) } else { ids.insert(c.id) }
-                withAnimation(.snappy(duration: 0.2)) { closed = ids.sorted().joined(separator: ",") }
+                withAnimation(Motion.quick) { closed = ids.sorted().joined(separator: ",") }
             } label: {
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(isClosed ? 0 : 90)).frame(width: 16, height: 16).contentShape(Rectangle())

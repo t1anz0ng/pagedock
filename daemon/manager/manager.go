@@ -4,6 +4,7 @@ package manager
 import (
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -85,7 +86,7 @@ func Open(dir, home string) (*Manager, error) {
 	data, err := os.ReadFile(m.file())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		m.lib = library.Library{Settings: library.Settings{Port: freePort(8080), Hosting: true, Offline: true, DropDir: filepath.Join(home, "PageDock")}}
+		m.lib = library.Library{Settings: library.Settings{Port: freePort(8080), Hosting: true, Offline: true, DropDir: filepath.Join(home, "PageDock"), KeepVersions: 20}}
 		if err := m.save(m.lib); err != nil {
 			return nil, err
 		}
@@ -208,6 +209,7 @@ func (m *Manager) readText(p *library.Page) string {
 }
 
 func (m *Manager) apply() {
+	m.fixPorts()
 	m.mu.RLock()
 	var plan *host.Plan
 	if m.lib.Settings.Hosting {
@@ -226,6 +228,26 @@ func (m *Manager) apply() {
 	m.mu.Lock()
 	m.hostErr = msg
 	m.mu.Unlock()
+}
+
+// firstPagePort starts a range that common developer tools and macOS itself leave alone.
+const firstPagePort = 42000
+
+// fixPorts moves pages whose port was taken by another app while PageDock was closed.
+func (m *Manager) fixPorts() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	changed := false
+	for i := range m.lib.Pages {
+		p := &m.lib.Pages[i]
+		if p.Port == 0 || p.Enabled && m.lib.Settings.Hosting && !m.server.Holds(p.Port) && !host.PortFree(p.Port) {
+			p.Port = m.nextPort(&m.lib)
+			changed = true
+		}
+	}
+	if changed {
+		_ = m.save(m.lib)
+	}
 }
 
 // Retry starts hosting again after an error such as a busy port.
@@ -274,16 +296,9 @@ func (m *Manager) State() State {
 		v := PageView{Page: *p, Path: l.PagePath(p), Root: m.root(p), Link: s.BaseURL + "/p/" + p.ID}
 		_, err := os.Stat(filepath.Join(v.Root, p.CurrentVersion().Entry))
 		v.Missing = err != nil
-		if p.Port != 0 {
-			v.URL = "http://localhost:" + strconv.Itoa(p.Port) + "/"
-			if ip != "" {
-				v.LANURL = "http://" + ip + ":" + strconv.Itoa(p.Port) + "/"
-			}
-		} else {
-			v.URL = s.BaseURL + host.EscapePath(v.Path) + "/"
-			if s.LANURL != "" {
-				v.LANURL = s.LANURL + host.EscapePath(v.Path) + "/"
-			}
+		v.URL = "http://localhost:" + strconv.Itoa(p.Port) + "/"
+		if ip != "" {
+			v.LANURL = "http://" + ip + ":" + strconv.Itoa(p.Port) + "/"
 		}
 		s.Pages = append(s.Pages, v)
 	}
@@ -426,24 +441,59 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		if r.dropPath != "" {
 			p.DropPath, p.DropHash = r.dropPath, r.dropHash
 		}
-		n := 1
-		for _, v := range p.Versions {
-			n = max(n, v.Number+1)
+		v := library.Version{Number: 1, CreatedAt: now, UpdatedAt: now, Entry: info.Entry, Files: info.Files, Bytes: info.Bytes, Source: source, Externals: info.Externals}
+		var last library.Version
+		for _, old := range p.Versions {
+			if old.Number > last.Number {
+				last = old
+			}
 		}
-		p.Versions = append(p.Versions, library.Version{Number: n, CreatedAt: now, Entry: info.Entry, Files: info.Files, Bytes: info.Bytes, Source: source, Externals: info.Externals})
-		p.Current, p.UpdatedAt = n, now
-		if info.RootAbsolute && p.Port == 0 {
-			p.Port = m.nextPort(l)
+		// An agent often saves the same file several times while it works. Count that as one version.
+		merge := r.dropPath != "" && last.Number != 0 && last.Number == p.Current && now.Sub(last.CreatedAt) < mergeWindow
+		if merge {
+			v.Number, v.CreatedAt = last.Number, last.CreatedAt
+			p.Versions = slices.DeleteFunc(p.Versions, func(o library.Version) bool { return o.Number == last.Number })
+		} else {
+			v.Number = last.Number + 1
 		}
 		if staged != "" {
-			if err := os.Rename(staged, m.versionDir(id, n)); err != nil {
+			dst := m.versionDir(id, v.Number)
+			if err := os.RemoveAll(dst); err != nil {
+				return err
+			}
+			if err := os.Rename(staged, dst); err != nil {
 				return err
 			}
 		}
+		p.Versions = append(p.Versions, v)
+		p.Current, p.UpdatedAt = v.Number, now
+		if p.Port == 0 {
+			p.Port = m.nextPort(l)
+		}
+		m.prune(p, l.Settings.KeepVersions)
 		m.setText(p)
 		return nil
 	})
 	return id, err
+}
+
+// mergeWindow is how long after a version starts that saves from the drop folder are merged into it.
+const mergeWindow = 2 * time.Minute
+
+// prune sets aside the oldest versions beyond keep, for the app to move to the Trash.
+func (m *Manager) prune(p *library.Page, keep int) {
+	for i := 0; keep > 0 && len(p.Versions) > keep && i < len(p.Versions); {
+		v := p.Versions[i]
+		if v.Number == p.Current {
+			i++
+			continue
+		}
+		dir := m.versionDir(p.ID, v.Number)
+		if err := os.Rename(dir, filepath.Join(m.dir, "Removed", fmt.Sprintf("%s v%d %s", p.Slug, v.Number, newID()))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		p.Versions = slices.Delete(p.Versions, i, i+1)
+	}
 }
 
 func (m *Manager) setText(p *library.Page) {
@@ -506,7 +556,7 @@ func (m *Manager) portOK(l *library.Library, port int, self string) error {
 }
 
 func (m *Manager) nextPort(l *library.Library) int {
-	for p := l.Settings.Port + 100; p < 65535; p++ {
+	for p := firstPagePort; p < 65535; p++ {
 		if m.portOK(l, p, "new") == nil {
 			return p
 		}
@@ -516,19 +566,18 @@ func (m *Manager) nextPort(l *library.Library) int {
 
 // PagePatch changes the fields that are set.
 type PagePatch struct {
-	Name          *string   `json:"name"`
-	CategoryID    *string   `json:"categoryId"`
-	FolderID      *string   `json:"folderId"`
-	Tags          *[]string `json:"tags"`
-	Notes         *string   `json:"notes"`
-	Source        *string   `json:"source"`
-	Favorite      *bool     `json:"favorite"`
-	Enabled       *bool     `json:"enabled"`
-	SPA           *bool     `json:"spa"`
-	Browse        *bool     `json:"browse"`
-	DedicatedPort *bool     `json:"dedicatedPort"`
-	Port          *int      `json:"port"`
-	Version       *int      `json:"version"`
+	Name       *string   `json:"name"`
+	CategoryID *string   `json:"categoryId"`
+	FolderID   *string   `json:"folderId"`
+	Tags       *[]string `json:"tags"`
+	Notes      *string   `json:"notes"`
+	Source     *string   `json:"source"`
+	Favorite   *bool     `json:"favorite"`
+	Enabled    *bool     `json:"enabled"`
+	SPA        *bool     `json:"spa"`
+	Browse     *bool     `json:"browse"`
+	Port       *int      `json:"port"`
+	Version    *int      `json:"version"`
 }
 
 func set[T any](dst *T, v *T) {
@@ -561,13 +610,6 @@ func (m *Manager) PatchPage(id string, r PagePatch) error {
 		set(&p.Enabled, r.Enabled)
 		set(&p.SPA, r.SPA)
 		set(&p.Browse, r.Browse)
-		if r.DedicatedPort != nil {
-			if !*r.DedicatedPort {
-				p.Port = 0
-			} else if p.Port == 0 {
-				p.Port = m.nextPort(l)
-			}
-		}
 		if r.Port != nil && *r.Port != p.Port {
 			if err := m.portOK(l, *r.Port, id); err != nil {
 				return err
@@ -586,11 +628,12 @@ func (m *Manager) PatchPage(id string, r PagePatch) error {
 }
 
 type SettingsPatch struct {
-	Port    *int    `json:"port"`
-	LAN     *bool   `json:"lan"`
-	Hosting *bool   `json:"hosting"`
-	Offline *bool   `json:"offline"`
-	DropDir *string `json:"dropDir"`
+	Port         *int    `json:"port"`
+	LAN          *bool   `json:"lan"`
+	Hosting      *bool   `json:"hosting"`
+	Offline      *bool   `json:"offline"`
+	DropDir      *string `json:"dropDir"`
+	KeepVersions *int    `json:"keepVersions"`
 	// NextPort moves to the next free port.
 	NextPort bool `json:"nextPort"`
 }
@@ -616,6 +659,7 @@ func (m *Manager) PatchSettings(r SettingsPatch) error {
 		set(&s.LAN, r.LAN)
 		set(&s.Hosting, r.Hosting)
 		set(&s.Offline, r.Offline)
+		set(&s.KeepVersions, r.KeepVersions)
 		if r.DropDir != nil && *r.DropDir != s.DropDir {
 			s.DropDir = *r.DropDir
 			for i := range l.Pages { // items in the old folder are no longer followed
@@ -672,6 +716,14 @@ func (m *Manager) Delete(fn func(*library.Library) ([]string, error)) error {
 		m.mu.Unlock()
 	}
 	return err
+}
+
+//go:embed welcome.html
+var welcome string
+
+// Welcome adds the page that explains PageDock.
+func (m *Manager) Welcome(ctx context.Context) (string, error) {
+	return m.Publish(ctx, Publish{HTML: welcome})
 }
 
 // Hit is a search result.

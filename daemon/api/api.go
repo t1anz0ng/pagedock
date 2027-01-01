@@ -67,6 +67,10 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 	})
 	change("POST /v1/retry", func(*http.Request, *json.Decoder) error { m.Retry(); return nil })
 
+	mux.HandleFunc("POST /v1/welcome", func(w http.ResponseWriter, r *http.Request) {
+		id, err := m.Welcome(r.Context())
+		reply(w, map[string]any{"pageId": id, "state": m.State()}, err)
+	})
 	mux.HandleFunc("POST /v1/pages", func(w http.ResponseWriter, r *http.Request) {
 		var p manager.Publish
 		err := decode(json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)), &p)

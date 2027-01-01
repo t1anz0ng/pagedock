@@ -103,7 +103,7 @@ func (a Activity) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 }
 
 // Notify lets any local program ask for the drop folder to be read again. It needs no token:
-// it accepts no content, and only this computer may call it.
+// it accepts no content, and only programs on this computer may call it, not web pages.
 type Notify struct{}
 
 func (Notify) CaddyModule() caddy.ModuleInfo {
@@ -113,8 +113,15 @@ func (Notify) CaddyModule() caddy.ModuleInfo {
 func (Notify) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Handler) error {
 	h := hooks.Load()
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
 	switch {
-	case !net.ParseIP(ip).IsLoopback():
+	// Browsers always send Origin or Sec-Fetch-Site with a POST, and programs do not. Checking the
+	// host name stops a website whose domain was pointed at this computer.
+	case !net.ParseIP(ip).IsLoopback(), r.Header.Get("Origin") != "", r.Header.Get("Sec-Fetch-Site") != "",
+		host != "localhost" && !net.ParseIP(strings.Trim(host, "[]")).IsLoopback():
 		return caddyhttp.Error(http.StatusForbidden, nil)
 	case r.Method != http.MethodPost:
 		w.Header().Set("Allow", "POST")

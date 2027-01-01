@@ -25,6 +25,8 @@ type Settings struct {
 	Offline bool `json:"offline"`
 	// DropDir is the folder that agents write pages into.
 	DropDir string `json:"dropDir"`
+	// KeepVersions is how many versions each page keeps; 0 keeps all.
+	KeepVersions int `json:"keepVersions"`
 }
 
 type Category struct {
@@ -46,6 +48,8 @@ type Folder struct {
 type Version struct {
 	Number    int       `json:"number"`
 	CreatedAt time.Time `json:"createdAt"`
+	// UpdatedAt is later than CreatedAt when quick saves were merged into this version.
+	UpdatedAt time.Time `json:"updatedAt"`
 	Entry     string    `json:"entry"`
 	Files     int       `json:"files"`
 	Bytes     int64     `json:"bytes"`
@@ -67,10 +71,11 @@ type Page struct {
 	Favorite   bool     `json:"favorite"`
 	Enabled    bool     `json:"enabled"`
 	// LinkPath is set when the page is served in place instead of copied in.
-	LinkPath string    `json:"linkPath"`
-	SPA      bool      `json:"spa"`
-	Browse   bool      `json:"browse"`
-	Port     int       `json:"port"` // dedicated port, 0 for none
+	LinkPath string `json:"linkPath"`
+	SPA      bool   `json:"spa"`
+	Browse   bool   `json:"browse"`
+	// Port gives the page an origin of its own, so other pages' scripts can't read it.
+	Port     int       `json:"port"`
 	Current  int       `json:"current"`
 	Versions []Version `json:"versions"`
 

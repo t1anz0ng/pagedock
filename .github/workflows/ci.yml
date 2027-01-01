@@ -5,6 +5,17 @@ on:
 permissions:
   contents: read
 jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: daemon/go.mod
+          cache-dependency-path: daemon/go.sum
+      - run: go vet ./... && go test -race ./...
+        working-directory: daemon
   app:
     runs-on: macos-latest
     timeout-minutes: 30
@@ -14,11 +25,16 @@ jobs:
         with:
           go-version-file: daemon/go.mod
           cache-dependency-path: daemon/go.sum
-      - run: go vet ./... && go test -race ./...
-        working-directory: daemon
       - run: scripts/build-app.sh
       - run: ditto -c -k --keepParent dist/PageDock.app dist/PageDock.zip
       - uses: actions/upload-artifact@v4
         with:
           name: PageDock
           path: dist/PageDock.zip
+      - run: scripts/screenshots.sh
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: dist/screenshots
+          if-no-files-found: ignore

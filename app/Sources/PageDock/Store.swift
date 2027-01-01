@@ -26,6 +26,7 @@ final class Store {
     var findOpen = false
     var setupOpen = false
     var naming: Naming?
+    var filing: Page? // the page whose new place is being picked
 
     private let plane = ControlPlane()
     private var api: API?
@@ -278,6 +279,25 @@ final class Store {
             message = error.localizedDescription
             return nil
         }
+    }
+
+    /// Shows the welcome page once, after the first setup.
+    func finishSetup() async {
+        guard let api, !UserDefaults.standard.bool(forKey: "welcomed") else { return }
+        UserDefaults.standard.set(true, forKey: "welcomed")
+        guard let result: PublishResult = try? await api.send("POST", "welcome") else { return }
+        apply(result.state)
+        place = .all
+        pageID = result.pageId
+    }
+
+    /// Files a page. In the Inbox, the next page is selected so that several can be filed in a row.
+    func file(_ page: Page, to target: Place) {
+        let list = pages(in: .inbox)
+        if place == .inbox, target != .inbox, hits == nil, let i = list.firstIndex(where: { $0.id == page.id }) {
+            pageID = list.count > 1 ? list[i + 1 < list.count ? i + 1 : i - 1].id : nil
+        }
+        move(page.id, to: target)
     }
 
     private func search() {

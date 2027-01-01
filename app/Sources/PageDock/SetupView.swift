@@ -5,6 +5,7 @@ struct SetupView: View {
     @Environment(Store.self) private var store
     @State private var skill: SkillInfo?
     @State private var copied = false
+    @State private var picked: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -26,20 +27,33 @@ struct SetupView: View {
                 VStack(spacing: 8) {
                     ForEach(skill?.targets ?? []) { t in
                         HStack {
+                            if !t.installed {
+                                Toggle(t.name, isOn: Binding(get: { picked.contains(t.id) }, set: { if $0 { picked.insert(t.id) } else { picked.remove(t.id) } }))
+                                    .toggleStyle(.checkbox).labelsHidden()
+                            }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(t.name)
+                                HStack(spacing: 6) {
+                                    Text(t.name)
+                                    if t.detected && !t.installed { Badge(text: "Found on this Mac") }
+                                }
                                 Text(t.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(t.path)
                             }
                             Spacer()
-                            if t.installed && !t.outdated {
-                                Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12))
-                                Button("Remove") { set(t, false) }
-                            } else {
-                                Button(t.outdated ? "Update" : "Install") { set(t, true) }
+                            if t.outdated { Button("Update") { set([t.id], true) } }
+                            if t.installed {
+                                if !t.outdated { Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.system(size: 12)) }
+                                Button("Remove") { set([t.id], false) }
                             }
                         }
                     }
+                    if skill?.targets.contains(where: { !$0.installed }) == true {
+                        HStack {
+                            Spacer()
+                            Button("Install Skill") { set(picked.sorted(), true) }.disabled(picked.isEmpty)
+                        }
+                    }
+                    Divider()
                     HStack {
                         Text("For another agent, paste the skill into its instructions.").font(.system(size: 11)).foregroundStyle(.secondary)
                         Spacer()
@@ -58,7 +72,10 @@ struct SetupView: View {
             }
         }
         .controlSize(.small)
-        .task { skill = await store.skill() }
+        .task {
+            skill = await store.skill()
+            picked = Set(skill?.targets.filter { $0.detected && !$0.installed }.map(\.id) ?? [])
+        }
     }
 
     private func step(_ symbol: String, _ color: Color, _ title: String, _ detail: String, @ViewBuilder content: () -> some View) -> some View {
@@ -76,8 +93,15 @@ struct SetupView: View {
         }
     }
 
-    private func set(_ t: SkillInfo.Target, _ on: Bool) {
-        Task { if let next = await store.skill(on ? "PUT" : "DELETE", t.id) { skill = next } }
+    private func set(_ ids: [String], _ on: Bool) {
+        Task {
+            for id in ids {
+                if let next = await store.skill(on ? "PUT" : "DELETE", id) {
+                    skill = next
+                    picked.remove(id)
+                }
+            }
+        }
     }
 
     private func chooseFolder() {

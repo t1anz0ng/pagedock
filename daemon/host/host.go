@@ -88,20 +88,23 @@ func Config(p Plan) ([]byte, error) {
 	servers := obj{}
 	https := obj{"disable": true}
 	for _, s := range p.Sites {
-		strip := obj{"handler": "rewrite", "strip_path_prefix": EscapePath(s.Path)}
-		routes = append(routes,
-			obj{"match": []any{obj{"path": []string{s.Path}}}, "terminal": true, "handle": []any{
-				obj{"handler": "static_response", "status_code": 308, "headers": obj{"Location": []string{EscapePath(s.Path) + "/{http.request.uri.prefixed_query}"}}}}},
-			// A link that survives renaming and moving the page.
-			obj{"match": []any{obj{"path": []string{"/p/" + s.ID}}}, "terminal": true, "handle": []any{
-				obj{"handler": "static_response", "status_code": 307, "headers": obj{"Location": []string{EscapePath(s.Path) + "/{http.request.uri.prefixed_query}"}}}}},
-			obj{"match": []any{obj{"path": []string{s.Path + "/*"}}}, "terminal": true, "handle": append([]any{strip}, s.handlers()...)},
-		)
-		if s.Port != 0 {
-			servers["page-"+s.ID] = obj{
-				"listen": listen(s.Port, p.LAN), "automatic_https": https, "protocols": []string{"h1"},
-				"routes": []any{obj{"handle": s.handlers()}},
-			}
+		// The library's address only forwards to a page. Serving it there would put every page in
+		// one origin, where the scripts of one page could read all the others.
+		forward := func(rest string) obj {
+			return obj{"handler": "static_response", "status_code": 307, "headers": obj{
+				"Location":      []string{"http://{http.request.host}:" + strconv.Itoa(s.Port) + rest},
+				"Cache-Control": []string{"no-store"},
+			}}
+		}
+		for _, prefix := range []string{s.Path, "/p/" + s.ID} { // the second survives renaming and moving
+			routes = append(routes,
+				obj{"match": []any{obj{"path": []string{prefix}}}, "terminal": true, "handle": []any{forward("/{http.request.uri.prefixed_query}")}},
+				obj{"match": []any{obj{"path": []string{prefix + "/*"}}}, "terminal": true, "handle": []any{
+					obj{"handler": "rewrite", "strip_path_prefix": EscapePath(prefix)}, forward("{http.request.uri}")}})
+		}
+		servers["page-"+s.ID] = obj{
+			"listen": listen(s.Port, p.LAN), "automatic_https": https, "protocols": []string{"h1"},
+			"routes": []any{obj{"handle": s.handlers()}},
 		}
 	}
 	routes = append(routes, obj{"handle": []any{obj{"handler": "pagedock_index"}}})
@@ -117,9 +120,7 @@ func Config(p Plan) ([]byte, error) {
 func (p Plan) ports() []int {
 	out := []int{p.Port}
 	for _, s := range p.Sites {
-		if s.Port != 0 {
-			out = append(out, s.Port)
-		}
+		out = append(out, s.Port)
 	}
 	return out
 }

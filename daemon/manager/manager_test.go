@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -78,7 +79,7 @@ func TestOrganiseAndServe(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	want(t, p.URL, 200, "第一版")
-	want(t, strings.TrimSuffix(p.URL, "/")+"?a=1", 200, "第一版")
+	want(t, base+p.Path+"?a=1", 200, "第一版")
 	want(t, base+"/", 200, "销售 报告")
 
 	var cat, folder string
@@ -95,7 +96,7 @@ func TestOrganiseAndServe(t *testing.T) {
 	if err := m.PatchPage(p.ID, PagePatch{CategoryID: &cat, FolderID: &folder}); err != nil {
 		t.Fatal(err)
 	}
-	old := p.URL
+	old := base + p.Path
 	p = m.Page(p.ID)
 	if p.Path != "/work/q1/销售-报告" {
 		t.Fatal(p.Path)
@@ -129,7 +130,7 @@ func TestOrganiseAndServe(t *testing.T) {
 	if err := m.PatchPage(p.ID, PagePatch{Enabled: ptr(false)}); err != nil {
 		t.Fatal(err)
 	}
-	want(t, p.URL, 404, "")
+	want(t, p.Link, 404, "")
 	if err := m.Delete(func(l *library.Library) ([]string, error) { return l.DeleteFolder(folder) }); err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +139,7 @@ func TestOrganiseAndServe(t *testing.T) {
 	}
 }
 
-func TestBuiltAppGetsOwnPort(t *testing.T) {
+func TestBuiltAppInPlace(t *testing.T) {
 	m, home := open(t)
 	app := filepath.Join(home, "app")
 	write(t, filepath.Join(app, "package.json"), "{}")
@@ -159,6 +160,7 @@ func TestBuiltAppGetsOwnPort(t *testing.T) {
 	want(t, p.URL+"route/one", 200, "assets/a.js")
 	want(t, p.URL+"assets/a.js", 200, "app()")
 	want(t, m.State().BaseURL+p.Path+"/route", 200, "assets/a.js")
+	want(t, p.Link+"/assets/a.js", 200, "app()")
 	// Linked files are live, and deleting the page leaves them alone.
 	write(t, filepath.Join(app, "dist", "assets", "a.js"), "app2()")
 	want(t, p.URL+"assets/a.js", 200, "app2()")
@@ -217,7 +219,7 @@ func TestDropFolder(t *testing.T) {
 		return out
 	}
 	r := notify()
-	if !r.OK || len(r.Pages) != 1 || !strings.HasSuffix(r.Pages[0].URL, "/work/reports/sales/") {
+	if !r.OK || len(r.Pages) != 1 || m.State().Pages[0].Path != "/work/reports/sales" {
 		t.Fatalf("%+v", r)
 	}
 	want(t, r.Pages[0].Link, 200, "one")
@@ -227,6 +229,23 @@ func TestDropFolder(t *testing.T) {
 	}
 	if r = notify(); r.Pages[0].Version != 1 {
 		t.Fatal("an unchanged file made a new version")
+	}
+
+	// Web pages may not call it, whatever address they use for this Mac.
+	for k, v := range map[string]string{"Origin": "http://localhost:42000", "Sec-Fetch-Site": "same-origin", "Host": "evil.example"} {
+		req, _ := http.NewRequest("POST", cfg.NotifyURL, nil)
+		req.Header.Set(k, v)
+		if k == "Host" {
+			req.Host = v
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 403 {
+			t.Fatalf("%s: %d", k, res.StatusCode)
+		}
 	}
 
 	// Without a request, the watcher picks up changes, including in new folders.
@@ -239,7 +258,7 @@ func TestDropFolder(t *testing.T) {
 	deadline := time.After(6 * time.Second)
 	for {
 		s = m.State()
-		if len(s.Pages) == 2 && s.Pages[0].Current == 2 {
+		if len(s.Pages) == 2 && len(m.Search("two")) == 1 {
 			break
 		}
 		select {
@@ -247,6 +266,9 @@ func TestDropFolder(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("watcher missed the change: %+v", s.Pages)
 		}
+	}
+	if n := len(s.Pages[0].Versions); n != 1 {
+		t.Fatalf("quick saves were not merged: %d versions", n)
 	}
 	if s.Pages[1].Path != "/home/trip" {
 		t.Fatal(s.Pages[1].Path)
@@ -279,4 +301,61 @@ func TestReopenKeepsLibrary(t *testing.T) {
 		t.Fatalf("%+v", q)
 	}
 	want(t, q.URL, 200, "kept")
+}
+
+func TestPagesAreSeparateOrigins(t *testing.T) {
+	m, home := open(t)
+	a := publish(t, m, Publish{HTML: "<title>A</title>one"})
+	b := publish(t, m, Publish{HTML: "<title>B</title>two"})
+	if a.Port == b.Port || a.Port == m.State().Settings.Port {
+		t.Fatal("pages share an origin")
+	}
+	// The library's own origin must never answer with a page's content.
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := c.Get(m.State().BaseURL + a.Path + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 307 || res.Header.Get("Location") != a.URL || res.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal(res.StatusCode, res.Header)
+	}
+
+	// A port taken while PageDock was closed is replaced.
+	m.Close()
+	srv := &http.Server{Addr: "127.0.0.1:" + strconv.Itoa(a.Port)}
+	go srv.ListenAndServe()
+	defer srv.Close()
+	time.Sleep(50 * time.Millisecond)
+	m2, err := Open(m.dir, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m2.Close()
+	if q := m2.Page(a.ID); q.Port == a.Port {
+		t.Fatal("kept a busy port")
+	}
+	want(t, m2.Page(a.ID).Link, 200, "one")
+}
+
+func TestOldVersionsArePruned(t *testing.T) {
+	m, _ := open(t)
+	if err := m.PatchSettings(SettingsPatch{KeepVersions: ptr(3)}); err != nil {
+		t.Fatal(err)
+	}
+	id := ""
+	for range 5 {
+		id = publish(t, m, Publish{PageID: id, HTML: "<title>P</title>x"}).ID
+	}
+	p := m.Page(id)
+	left, _ := filepath.Glob(filepath.Join(m.dir, "pages", id, "*"))
+	gone, _ := filepath.Glob(filepath.Join(m.dir, "Removed", "*"))
+	if len(p.Versions) != 3 || p.Current != 5 || len(left) != 3 || len(gone) != 2 {
+		t.Fatalf("%+v %v %v", p.Versions, left, gone)
+	}
+	id, err := m.Welcome(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, m.Page(id).URL, 200, "PageDock")
 }

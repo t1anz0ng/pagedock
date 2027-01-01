@@ -22,14 +22,12 @@ const (
 
 // Info describes a page folder.
 type Info struct {
-	Root  string `json:"root"`
-	Entry string `json:"entry"`
-	Title string `json:"title"`
-	Files int    `json:"files"`
-	Bytes int64  `json:"bytes"`
-	// RootAbsolute means assets are addressed as /file, so the page must be at the root of its own port.
-	RootAbsolute bool     `json:"rootAbsolute"`
-	Externals    []string `json:"externals"`
+	Root      string   `json:"root"`
+	Entry     string   `json:"entry"`
+	Title     string   `json:"title"`
+	Files     int      `json:"files"`
+	Bytes     int64    `json:"bytes"`
+	Externals []string `json:"externals"`
 	// Meta holds <meta name="pagedock:..."> values, without the prefix.
 	Meta map[string]string `json:"meta"`
 }
@@ -284,6 +282,6 @@ func Inspect(dir string) (Info, error) {
 	}
 	w := &walker{meta: map[string]string{}}
 	w.html(data, "")
-	info.Title, info.RootAbsolute, info.Externals, info.Meta = w.title, w.rootAbsolute, w.left(), w.meta
+	info.Title, info.Externals, info.Meta = w.title, w.left(), w.meta
 	return info, nil
 }

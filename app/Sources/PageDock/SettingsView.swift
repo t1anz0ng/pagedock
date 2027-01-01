@@ -25,6 +25,10 @@ struct SettingsView: View {
                 }
                 Section("Pages") {
                     toggle("Save web files for offline use", "Scripts, styles, fonts and images that a new page loads from the web are kept with it.", s.offline, "offline")
+                    Picker("Versions kept for each page", selection: Binding(get: { s.keepVersions }, set: { store.send("PATCH", "settings", ["keepVersions": $0]) })) {
+                        ForEach([5, 20, 50, 100], id: \.self) { Text("Latest \($0)").tag($0) }
+                        Text("All").tag(0)
+                    }
                     LabeledContent("Library") {
                         Button("Show in Finder") { NSWorkspace.shared.open(URL(filePath: store.state?.dataDir ?? "/")) }
                     }

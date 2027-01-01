@@ -44,8 +44,16 @@ struct MainView: View {
         }
         .ignoresSafeArea()
         .background(Color.canvas.ignoresSafeArea())
-        .overlay { if store.findOpen { QuickFind() } }
-        .sheet(isPresented: $store.setupOpen) {
+        .overlay {
+            ZStack {
+                if store.findOpen { QuickFind() }
+                if let page = store.filing { PlacePicker(page: page) }
+            }
+            .animation(Motion.quick, value: store.findOpen)
+            .animation(Motion.quick, value: store.filing)
+        }
+        .animation(Motion.layout, value: store.pageID == nil)
+        .sheet(isPresented: $store.setupOpen, onDismiss: { Task { await store.finishSetup() } }) {
             VStack(alignment: .trailing, spacing: 20) {
                 SetupView()
                 Button("Done") { store.setupOpen = false }.keyboardShortcut(.defaultAction)
@@ -108,7 +116,7 @@ struct PageCommands: Commands {
             Button("Search List") { NotificationCenter.default.post(name: .focusSearch, object: nil) }.keyboardShortcut("f")
         }
         CommandGroup(replacing: .sidebar) {
-            Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { withAnimation(.snappy) { sidebarHidden.toggle() } }
+            Button(sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { withAnimation(Motion.layout) { sidebarHidden.toggle() } }
                 .keyboardShortcut("s", modifiers: [.command, .control])
             Divider()
             Button("All Pages") { store.place = .all }.keyboardShortcut("1")
@@ -122,6 +130,7 @@ struct PageCommands: Commands {
                 Button("Copy Link") { if let page { store.copy(page.link) } }.keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("Reload Preview") { NotificationCenter.default.post(name: .reloadPreview, object: nil) }.keyboardShortcut("r")
                 Divider()
+                Button("Move to…") { store.filing = page }.keyboardShortcut("m", modifiers: [.command, .shift])
                 Button("Rename…") { if let page { store.naming = .init(target: .page(page.id), text: page.name) } }
                 Button("Add New Version…") { if let page { store.chooseFiles(version: page) } }.disabled(page?.isLinked == true)
                 Button("Delete…") { if let page { store.delete(page) } }.keyboardShortcut(.delete)

@@ -32,11 +32,11 @@ The folders above a page decide where it is filed:
 
 - Run `ls` on `dropDir` first and reuse a category or folder that fits. Missing ones are created.
 - A page written directly into `dropDir` goes to the Inbox. Use that when no category is clear.
-- To update a page, write to the same path again. PageDock keeps the earlier version.
+- To update a page, write to the same path again. PageDock keeps earlier versions, and counts
+  saves within two minutes as one.
 - Write built output, not source. JSX, TSX and Markdown must become HTML first.
 - Pages must work offline, so put styles, scripts and images in the file or next to it. PageDock
   saves files loaded from public CDNs, but calls that the page makes to web APIs still need internet.
-- Use relative asset paths such as `./app.js`, not `/app.js`.
 - Never put passwords, API keys or tokens in a page.
 
 Add these tags to `<head>` so that the page can be found and tracked:
@@ -58,7 +58,7 @@ curl -sS -m 60 -X POST "<notifyUrl>" -H 'Content-Type: application/json' -d '{"p
 The answer holds the page's address:
 
 ```json
-{"ok":true,"pages":[{"name":"Quarterly sales dashboard","url":"http://localhost:8080/work/sales/quarterly-sales-dashboard/","link":"http://localhost:8080/p/abc123","version":1,"file":"..."}],"problems":{}}
+{"ok":true,"pages":[{"name":"Quarterly sales dashboard","url":"http://localhost:42000/","link":"http://localhost:8080/p/abc123","version":1,"file":"..."}],"problems":{}}
 ```
 
 Give the user `link`, which keeps working if the page is renamed or moved. If `problems` isn't

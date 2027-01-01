@@ -53,11 +53,10 @@ type walker struct {
 	client *http.Client
 	dir    string
 
-	saved        map[string]string // address to file name; "" when it failed
-	external     []string
-	title        string
-	rootAbsolute bool
-	meta         map[string]string
+	saved    map[string]string // address to file name; "" when it failed
+	external []string
+	title    string
+	meta     map[string]string
 }
 
 // MakeOffline saves the CDN files that the pages in dir load, and returns the addresses it could not save.
@@ -154,9 +153,6 @@ func (w *walker) html(data []byte, prefix string) []byte {
 func (w *walker) tag(text []byte, name string, attr map[string]string, prefix string) []byte {
 	replace := func(key string, k kind) {
 		val := strings.TrimSpace(attr[key])
-		if strings.HasPrefix(val, "/") && !strings.HasPrefix(val, "//") {
-			w.rootAbsolute = true
-		}
 		if !external(val) {
 			return
 		}

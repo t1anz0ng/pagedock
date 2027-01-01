@@ -20,6 +20,7 @@ struct HostSettings: Decodable, Equatable {
     var hosting: Bool
     var offline: Bool
     var dropDir: String
+    var keepVersions: Int
 }
 
 struct Category: Decodable, Identifiable, Hashable {
@@ -33,6 +34,7 @@ struct Folder: Decodable, Identifiable, Hashable {
 struct PageVersion: Decodable, Identifiable, Hashable {
     var number: Int
     var createdAt: Date
+    var updatedAt: Date
     var files: Int
     var bytes: Int64
     var source: String

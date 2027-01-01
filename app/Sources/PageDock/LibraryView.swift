@@ -5,6 +5,7 @@ struct LibraryView: View {
     @Environment(Store.self) private var store
     @State private var targeted = false
     @FocusState private var searching: Bool
+    @FocusState private var listFocused: Bool
 
     private struct Group: Identifiable {
         var id, title: String
@@ -71,7 +72,7 @@ struct LibraryView: View {
                                     .padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4)
                                 }
                                 ForEach(group.pages) { page in
-                                    PageRow(page: page, snippet: store.hits?.first { $0.pageId == page.id }?.snippet ?? "")
+                                    PageRow(page: page, snippet: store.hits?.first { $0.pageId == page.id }?.snippet ?? "") { listFocused = true }
                                         .id(page.id)
                                 }
                             }
@@ -82,6 +83,20 @@ struct LibraryView: View {
                 }
                 .focusable()
                 .focusEffectDisabled()
+                .focused($listFocused)
+                .onKeyPress(characters: .decimalDigits) { press in
+                    let categories = store.state?.categories ?? []
+                    guard press.modifiers.isEmpty, let n = Int(press.characters), categories.indices.contains(n - 1),
+                          let page = store.pageID.flatMap(store.page) else { return .ignored }
+                    store.file(page, to: .category(categories[n - 1].id))
+                    return .handled
+                }
+                .onKeyPress("m") {
+                    guard let page = store.pageID.flatMap(store.page) else { return .ignored }
+                    store.filing = page
+                    return .handled
+                }
+                .onAppear { listFocused = true }
                 .onMoveCommand { direction in
                     let ids = groups.flatMap(\.pages).map(\.id)
                     let at = ids.firstIndex { $0 == store.pageID }
@@ -92,6 +107,7 @@ struct LibraryView: View {
                     }
                 }
             }
+            if store.place == .inbox, let page = store.pageID.flatMap(store.page), page.categoryId.isEmpty { FilingBar(page: page) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .panel()
@@ -151,10 +167,46 @@ struct LibraryView: View {
     }
 }
 
+/// Shown in the Inbox: the number keys that file the selected page.
+private struct FilingBar: View {
+    @Environment(Store.self) private var store
+    var page: Page
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider().opacity(0.6)
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(Array((store.state?.categories ?? []).prefix(9).enumerated()), id: \.element.id) { i, c in
+                        key("\(i + 1)", c.name) { store.file(page, to: .category(c.id)) }
+                    }
+                    key("M", "Choose…") { store.filing = page }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            }
+            .scrollIndicators(.never)
+        }
+    }
+
+    private func key(_ key: String, _ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(key).font(.system(size: 10.5, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16).background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                Text(name).font(.system(size: 12)).lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("File in \(name)")
+    }
+}
+
 private struct PageRow: View {
     @Environment(Store.self) private var store
     var page: Page
     var snippet: String
+    var onSelect: () -> Void
     @State private var hover = false
 
     var body: some View {
@@ -188,7 +240,7 @@ private struct PageRow: View {
         .opacity(page.enabled ? 1 : 0.6)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { store.open(page) }
-        .simultaneousGesture(TapGesture().onEnded { store.pageID = page.id })
+        .simultaneousGesture(TapGesture().onEnded { store.pageID = page.id; onSelect() })
         .onHover { hover = $0 }
         .draggable(Dropped.prefix + page.id)
         .contextMenu { PageMenu(page: page) }
@@ -214,7 +266,7 @@ struct PageMenu: View {
         Divider()
         Button(page.favorite ? "Remove from Favorites" : "Add to Favorites") { store.patch(page, ["favorite": !page.favorite]) }
         Button("Rename…") { store.naming = .init(target: .page(page.id), text: page.name) }
-        Menu("Move to") { PlaceItems { store.move(page.id, to: $0) } }
+        Menu("Move to") { PlaceItems { store.file(page, to: $0) } }
         if !page.isLinked { Button("Add New Version…") { store.chooseFiles(version: page) } }
         Button(page.enabled ? "Stop Hosting" : "Host") { store.patch(page, ["enabled": !page.enabled]) }
         Divider()

@@ -29,6 +29,12 @@ extension Color {
     }
 }
 
+/// Every transition in the app uses one of these.
+enum Motion {
+    static let quick = Animation.snappy(duration: 0.18)
+    static let layout = Animation.snappy(duration: 0.28)
+}
+
 struct PanelStyle: ViewModifier {
     func body(content: Content) -> some View {
         content

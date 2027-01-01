@@ -21,6 +21,7 @@ private struct PreviewPanel: View {
     @AppStorage("previewWidth") private var width = 0
     @State private var reload = 0
     @State private var showQR = false
+    @State private var waiting = false // a newer version is held back while the person types
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,6 +48,15 @@ private struct PreviewPanel: View {
 
             if !page.externals.isEmpty && !page.isLinked { OfflineNotice(page: page) }
 
+            if waiting {
+                HStack {
+                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Color.accentColor)
+                    Text("A new version is ready. Your typing was left alone.")
+                    Spacer()
+                    Button("Show It") { reload += 1 }.controlSize(.small)
+                }
+                .font(.system(size: 12)).padding(.horizontal, 12).padding(.vertical, 6).background(Color.accentColor.opacity(0.08))
+            }
             if let problem {
                 VStack(spacing: 10) {
                     Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -54,7 +64,7 @@ private struct PreviewPanel: View {
                 }
                 .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let url = URL(string: page.url) {
-                WebPreview(url: url, stamp: "\(page.current) \(page.updatedAt.timeIntervalSince1970) \(page.externals.count) \(reload)")
+                WebPreview(url: url, version: "\(page.current) \(page.version?.updatedAt.timeIntervalSince1970 ?? 0) \(page.externals.count)", reload: reload, waiting: $waiting)
                     .frame(maxWidth: width == 0 ? .infinity : CGFloat(width))
                     .clipShape(RoundedRectangle(cornerRadius: width == 0 ? 0 : 10))
                     .padding(width == 0 ? 0 : 12)
@@ -143,10 +153,14 @@ private struct PhonePopover: View {
 
 private struct WebPreview: NSViewRepresentable {
     var url: URL
-    var stamp: String
+    var version: String
+    var reload: Int
+    @Binding var waiting: Bool
 
     final class Coordinator: NSObject, WKUIDelegate {
-        var shown = ""
+        var url: URL?
+        var version = ""
+        var reload = 0
         // Links that open a new window go to the browser.
         func webView(_: WKWebView, createWebViewWith _: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures _: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url, ["http", "https"].contains(url.scheme) { NSWorkspace.shared.open(url) }
@@ -166,10 +180,21 @@ private struct WebPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
-        let key = url.absoluteString + stamp
-        guard context.coordinator.shown != key else { return }
-        context.coordinator.shown = key
-        view.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+        let c = context.coordinator
+        let forced = c.url != url || c.reload != reload
+        guard forced || c.version != version else { return }
+        (c.url, c.version, c.reload) = (url, version, reload)
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        if forced {
+            view.load(request)
+            if waiting { DispatchQueue.main.async { waiting = false } }
+            return
+        }
+        // A new version arrived by itself: don't wipe out something that is being typed.
+        let typing = "(e => !!e && (e.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME'].includes(e.tagName)))(document.activeElement)"
+        view.evaluateJavaScript(typing) { result, _ in
+            if result as? Bool == true { waiting = true } else { view.load(request) }
+        }
     }
 }
 
@@ -236,7 +261,7 @@ private struct InfoPanel: View {
         }
         GridRow {
             label("In")
-            Menu(store.location(of: page)) { PlaceItems { store.move(page.id, to: $0) } }.fixedSize()
+            Menu(store.location(of: page)) { PlaceItems { store.file(page, to: $0) } }.fixedSize()
         }
         GridRow {
             label("Made with")
@@ -269,7 +294,7 @@ private struct InfoPanel: View {
             GridRow {
                 Text("v\(v.number)").fontWeight(.semibold).monospacedDigit()
                 HStack {
-                    Text(v.createdAt.formatted(date: .abbreviated, time: .shortened))
+                    Text(v.updatedAt.formatted(date: .abbreviated, time: .shortened))
                     Text("\(v.files == 1 ? "1 file" : "\(v.files) files"), \(v.bytes.formatted(.byteCount(style: .file)))").foregroundStyle(.secondary)
                     if !v.source.isEmpty { Text(Source.of(v.source).name).foregroundStyle(.secondary) }
                     Spacer()
@@ -290,8 +315,10 @@ private struct InfoPanel: View {
 
     @ViewBuilder private var hosting: some View {
         option("Host this page", page.enabled, "enabled", "")
-        option("Use its own port", page.port != 0, "dedicatedPort",
-               page.port != 0 ? "Served at localhost:\(String(page.port))" : "For built apps that load files from /assets")
+        GridRow {
+            label("Address")
+            Text(verbatim: page.url).textSelection(.enabled).help("Each page has its own port, so other pages can't read its data.")
+        }
         option("Single-page app", page.spa, "spa", "Unknown addresses open the main page")
         option("List folder contents", page.browse, "browse", "Folders without a main page show their files")
         GridRow {
