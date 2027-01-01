@@ -29,12 +29,7 @@ jobs:
         with:
           go-version-file: daemon/go.mod
           cache-dependency-path: daemon/go.sum
-      - run: scripts/build-app.sh --package
-      - run: lipo -archs dist/PageDock.app/Contents/MacOS/PageDock && lipo -archs dist/PageDock.app/Contents/Helpers/pagedock && ls -l dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PageDock
-          path: dist/PageDock.dmg
+      - run: scripts/build-app.sh
       - run: scripts/screenshots.sh
         continue-on-error: true
       - uses: actions/upload-artifact@v4
