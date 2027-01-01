@@ -10,7 +10,7 @@ PageDock hosts HTML pages and AI artifacts on your Mac, sorted into categories a
 - Linked folders now refresh by themselves.
 - The list of artifacts from the Claude app opens inside the setup and Settings windows, with one line for each design. Open a design to choose its boards.
 - Boards imported from a Claude design are named after the design and the board.
-- Activity moved from the sidebar into **Settings**. ⌘5 opens it, and so does **Show activity** in the server's window.
+- **Settings** is now one page in the main window instead of a window with tabs. Activity moved there from the sidebar, so ⌘5 no longer opens it. **Show activity** in the server's window does.
 - PageDock is now open source under the MIT License. The app carries the license texts of the software built into it.
 
 ### Opening it the first time
