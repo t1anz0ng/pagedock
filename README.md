@@ -19,7 +19,7 @@ open dist/PageDock.app
 `scripts/build-app.sh --package` makes `dist/PageDock.dmg` for Apple silicon and Intel. It isn't notarized,
 so on first open macOS blocks it: choose **Open Anyway** in System Settings > Privacy & Security.
 
-To publish a release, set the version in `scripts/Info.plist` and push a matching tag such as `v0.1.0`.
+To publish a release, set the version in `scripts/Info.plist` and push a matching tag such as `v0.0.1`.
 The [releases page](https://github.com/t1anz0ng/pagedock/releases) has the built DMG.
 
 ## Put pages in
