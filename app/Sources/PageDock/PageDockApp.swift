@@ -189,7 +189,23 @@ struct WindowButtons: NSViewRepresentable {
                     MainActor.assumeIsolated { self?.place() }
                 })
             }
+            // The system puts them back in its own place at times, such as when the screen is being shared.
+            if let close = window.standardWindowButton(.closeButton) {
+                close.postsFrameChangedNotifications = true
+                watching.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: close, queue: nil) { [weak self] _ in
+                    DispatchQueue.main.async { self?.placeAgain() }
+                })
+            }
             DispatchQueue.main.async { [weak self] in self?.place() }
+        }
+
+        private func placeAgain() {
+            guard let close = window?.standardWindowButton(.closeButton), close.frame.origin != origin(0, close) else { return }
+            place()
+        }
+
+        private func origin(_ i: Int, _ button: NSButton) -> NSPoint {
+            NSPoint(x: tight ? 7 + CGFloat(i) * 18 : 18 + CGFloat(i) * 20, y: (barHeight - button.frame.height) / 2)
         }
 
         private func place(moving: Bool = false) {
@@ -199,7 +215,7 @@ struct WindowButtons: NSViewRepresentable {
             bar.frame.size.height = barHeight
             for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
                 guard let button = window.standardWindowButton(kind) else { continue }
-                let origin = NSPoint(x: tight ? 7 + CGFloat(i) * 18 : 18 + CGFloat(i) * 20, y: (barHeight - button.frame.height) / 2)
+                let origin = origin(i, button)
                 if moving {
                     NSAnimationContext.runAnimationGroup {
                         $0.duration = 0.24

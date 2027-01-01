@@ -20,19 +20,9 @@ struct Sidebar: View {
             .padding(.trailing, ui(8, 12))
             .frame(height: ui(52, 64))
 
-            if narrow {
-                IconButton("sidebar.left", "Expand Sidebar (⌃⌘S)", color: .dim) { narrow = false }
-                    .accessibilityIdentifier("sidebar-toggle")
-                    .padding(.bottom, ui(8, 12))
-            } else {
-                HStack(spacing: 10) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: ui(29, 32), height: ui(29, 32)).accessibilityHidden(true)
-                    Text("PageDock").font(.system(size: ui(18, 21), weight: .semibold)).tracking(-0.5).fixedSize()
-                    Spacer()
-                }
-                .padding(.horizontal, ui(18, 21)).padding(.top, ui(4, 8)).padding(.bottom, ui(12, 18))
-                .modifier(WholeSidebar())
-            }
+            IconButton("sidebar.left", "Expand Sidebar (⌃⌘S)", color: .dim) { narrow = false }
+                .accessibilityIdentifier("sidebar-toggle").accessibilityHidden(!narrow).disabled(!narrow)
+                .modifier(StripOnly(height: ui(36, 44)))
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {

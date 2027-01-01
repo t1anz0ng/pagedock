@@ -121,6 +121,18 @@ struct WholeSidebar: ViewModifier {
     func body(content: Content) -> some View { Cut(inner: Columns.shared.width(.sidebar, strip: false)) { content } }
 }
 
+/// A row that only the strip has. It closes as the sidebar gets wider, so that what is below moves along.
+struct StripOnly: ViewModifier {
+    @AppStorage("sidebarHidden") private var strip = false
+    var height: CGFloat
+
+    func body(content: Content) -> some View {
+        let full = Columns.shared.width(.sidebar, strip: false)
+        let part = max(0, min(1, (full - Columns.shared.shown(.sidebar, strip: strip)) / (full - Columns.strip)))
+        content.opacity(part).frame(height: height * part, alignment: .top).clipped()
+    }
+}
+
 /// Shows the leading part of a view that is laid out wider than the space it takes. Nil is the width that is offered.
 struct Cut: Layout {
     var inner: CGFloat?
