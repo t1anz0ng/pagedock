@@ -42,7 +42,11 @@ if [ -n "$package" ]; then
   stage=$(mktemp -d)
   cp -R "$app" "$stage/"
   ln -s /Applications "$stage/Applications"
-  rm -f dist/PageDock.dmg
-  hdiutil create -quiet -volname PageDock -srcfolder "$stage" -format UDZO dist/PageDock.dmg
+  # Creating a disk image can fail with "Resource busy" while macOS scans the new files, so try again.
+  for try in 1 2 3 4 5; do
+    hdiutil create -ov -volname PageDock -srcfolder "$stage" -format UDZO dist/PageDock.dmg && break
+    [ $try = 5 ] && exit 1
+    sleep $((try * 5))
+  done
 fi
 echo "Built $app"
