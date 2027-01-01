@@ -5,11 +5,12 @@ struct SettingsView: View {
     @Environment(Store.self) private var store
     @State private var port = ""
     @State private var atLogin = SMAppService.mainApp.status == .enabled
+    @State private var importing = false
 
     var body: some View {
         TabView {
             general.tabItem { Label("General", systemImage: "gearshape") }
-            SetupView().padding(20).tabItem { Label("AI Tools", systemImage: "wand.and.stars") }
+            SetupView(importing: $importing).padding(20).tabItem { Label("AI Tools", systemImage: "wand.and.stars") }
         }
         .frame(width: 510)
     }
