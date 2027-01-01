@@ -32,6 +32,7 @@ Sort them, search inside them, and open them without internet.
 - **Categories and folders**, plus favorites, tags and notes. New pages without a place wait in the Inbox.
 - **Search everything** with <kbd>⌘</kbd><kbd>K</kbd>, including the text inside your pages.
 - **See where a page came from**, such as Claude, ChatGPT, Gemini, Cursor or Kimi.
+- **All your pages in one folder.** Every page has a file in the Vault. Copy that folder to back up your pages or move them to another Mac.
 - **Go back to an earlier version.** PageDock keeps the latest 20 versions of a page, or as many as you choose.
 
 ### Open anywhere
@@ -76,7 +77,15 @@ To update, replace the app with the newer version. Your pages and settings are k
 
 The page appears in your library, and your agent replies with its link.
 
-You can also save HTML files in the Vault yourself. It is `~/PageDock` at first, and its subfolders become categories and folders.
+### Use the Vault
+
+The Vault is the folder that holds your pages. It is `~/PageDock` at first, and **Settings > AI Tools** shows it and lets you change it.
+
+- Save an HTML file there, and it becomes a page. Subfolders become categories and folders.
+- Rename or move a file in Finder, and it stays the same page.
+- Delete a file, and PageDock keeps the page and offers to put it back.
+
+Folders you serve in place stay where they are and aren't copied to the Vault.
 
 ### Import existing pages
 
