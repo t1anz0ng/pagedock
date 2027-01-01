@@ -34,14 +34,11 @@ struct SetupView: View {
                 if let link = AgentLink.claudeCode {
                     Button("Claude Code…") { explaining = true }
                         .help("Pages on this Mac, and all artifacts in your Claude account.")
-                        .popover(isPresented: $explaining, arrowEdge: .bottom) {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Finds pages on this Mac, and all artifacts in your Claude account.\n\nClaude Code opens with the prompt filled in. Press Return there to start.")
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Button("Open Claude Code") { explaining = false; NSWorkspace.shared.open(link) }
-                                    .buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction).frame(maxWidth: .infinity, alignment: .trailing)
-                            }
-                            .font(.system(size: ui(12, 13))).foregroundStyle(Color.ink).padding(14).frame(width: 270)
+                        .alert("Import with Claude Code", isPresented: $explaining) {
+                            Button("Open Claude Code") { NSWorkspace.shared.open(link) }.keyboardShortcut(.defaultAction)
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Finds pages on this Mac, and all artifacts in your Claude account. Claude Code opens with the prompt filled in. Press Return there to start.")
                         }
                 }
                 copyButton("prompt", "Copy Prompt", "Copy the import prompt, for another agent", skill?.migratePrompt)
