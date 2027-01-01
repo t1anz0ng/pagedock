@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harbor control</title>
+<meta name="pagedock:source" content="cursor">
+<meta name="pagedock:tags" content="logistics, operations">
+<style>
+  :root { --ink: #16303b; --soft: #5b7480; --sea: #bfe3e6; --line: #d5e0e3; --o: #f0663f; --y: #f6b93b; --t: #14808c; --n: #274b7a }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #eef3f3; color: var(--ink); font: 13.5px/1.45 "Helvetica Neue", system-ui, sans-serif }
+  .yard { position: relative; background: var(--sea); overflow: hidden; height: clamp(390px, 38vw, 600px) } .yard > svg { position: absolute; left: 50%; top: 0; width: 100%; height: 100%; min-width: 820px; translate: -50% }
+  .panel { position: absolute; background: #fffffff2; border-radius: 10px; box-shadow: 0 6px 24px #16303b26; padding: 14px 16px }
+  h1 { font-size: 20px; letter-spacing: -.01em } .live { color: var(--t); font-weight: 600; font-size: 12px } .live::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1d9a6c; margin-right: 6px }
+  .stats { right: 18px; bottom: 18px; display: flex; gap: 20px } .stats b { display: block; font-size: 22px; letter-spacing: -.02em } .stats span { color: var(--soft); font-size: 12px }
+  main { padding: 18px; display: grid; gap: 14px; grid-template-columns: 1fr } .box { background: #fff; border-radius: 10px; padding: 16px 18px; border: 1px solid var(--line) } h2 { font-size: 15px; margin-bottom: 12px }
+  .gantt { display: grid; grid-template-columns: 62px 1fr; row-gap: 7px; align-items: center } .lane { position: relative; height: 34px; background: repeating-linear-gradient(90deg, #eef3f3 0 1px, #f8fafa 1px 12.5%); border-radius: 5px } .lane div { position: absolute; inset-block: 3px; border-radius: 5px; color: #fff; padding: 5px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .hours { grid-column: 2; display: flex; justify-content: space-between; color: var(--soft); font-size: 11.5px } .now { position: absolute; inset-block: -5px; width: 2px; background: var(--ink); left: 46.300% }
+  .cr { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px } .cr div { border: 1px solid var(--line); border-radius: 8px; padding: 11px 13px } .cr b { font-size: 19px } .cr small { color: var(--soft); display: block } .cr i { display: block; height: 5px; border-radius: 3px; margin-top: 8px; background: linear-gradient(90deg, var(--t) var(--v), #e3ebec var(--v)) }
+  @media (max-width: 560px) { .stats { left: 12px; right: 12px; bottom: 12px; justify-content: space-between; gap: 8px } .yard { height: 440px } }
+</style>
+<div class="yard"><svg id="iso" viewBox="0 0 900 390" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Container yard with two ships at the quay"></svg>
+  <div class="panel" style="left:18px;top:18px"><h1>Harbor control</h1><div class="live">Port of Sandholm, 14:20</div></div>
+  <div class="panel stats"><div><b>3,482</b><span>boxes in yard</span></div><div><b>71%</b><span>yard full</span></div><div><b>34 min</b><span>truck turn</span></div></div></div>
+<main>
+  <div class="box"><h2>Berths today</h2><div class="gantt" id="gantt"></div></div>
+  <div class="box"><h2>Cranes, moves per hour</h2><div class="cr" id="cranes"></div></div>
+  <small style="color:var(--soft)">Sample dashboard. The port, ships and numbers are made up.</small>
+</main>
+<script>
+// A box in isometric view: x runs down to the right, y down to the left, z up.
+const P = (x, y, z) => [450 + (x - y) * 13, 62 + (x + y) * 6.500 - z * 12]
+const shade = (c, k) => `color-mix(in srgb,${c} ${k}%,${k > 84 ? "#fff" : "#0f2731"})`
+const face = (pts, c) => `<polygon points="${pts.map(p => p.map(v => v.toFixed(1)).join()).join(" ")}" fill="${c}"/>`
+const box = (x, y, z, w, d, h, c) => face([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], shade(c, 86)) + face([P(x, y + d, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x, y + d, z)], c) + face([P(x + w, y, z + h), P(x + w, y + d, z + h), P(x + w, y + d, z), P(x + w, y, z)], shade(c, 78))
+const C = ["#f0663f", "#f6b93b", "#14808c", "#274b7a", "#f4efe4", "#c43d54"]
+let seed = 7; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647
+let g = ""
+for (let i = 0; i < 26; i++) { const x = R() * 900, y = R() * 390; g += `<path d="M${x} ${y}q7-5 14 0t14 0" fill="none" stroke="#fff" stroke-width="1.500" opacity=".7"/>` }
+g += box(-12, -12, -1, 54, 23, 1, "#cfd6d3")
+for (let i = 0; i < 9; i++) { const a = P(-10 + i * 6, 9.5, 0), b = P(-7 + i * 6, 9.5, 0); g += `<path d="M${a}L${b}" stroke="#f6b93b" stroke-width="2"/>` }
+for (let y = -10; y < 6; y += 4) for (let x = -10; x < 40; x += 5.5) { const n = Math.floor(R() * 4) + (R() > .2); for (let z = 0; z < n; z++) for (const s of [0, 1.300]) if (z < n - 1 || R() > .25) g += box(x, y + s, z * 1.250, 4.600, 1.200, 1.200, C[Math.floor(R() * 6)]) }
+const ship = (x, y, len, c, rows) => { let s = face([P(x - 3, y + 2.500, 1.5), P(x, y + 5, 1.5), P(x + len, y + 5, 1.5), P(x + len, y + 5, -.6), P(x, y + 5, -.6)], c) + box(x, y, -.6, len, 5, 2.100, c); s += box(x + len - 4, y + .5, 1.5, 2.600, 4, 5.500, "#ffffff"); for (let i = 0; i < rows; i++) for (let j = 0; j < 3; j++) { const n = 1 + Math.floor(R() * 3); for (let z = 0; z < n; z++) g2 += "", s += box(x + 1 + i * 4, y + .4 + j * 1.450, 1.5 + z * 1.250, 3.700, 1.300, 1.200, C[Math.floor(R() * 6)]) } return s }
+let g2 = ""
+const crane = x => { const o = "#f0663f"; return box(x, 9, 0, .5, .5, 9, o) + box(x + 3, 9, 0, .5, .5, 9, o) + box(x + 1.3, 3, 9, .9, 15, .7, o) + box(x, 9, 8.5, 3.5, .6, .6, o) + `<path d="M${P(x + 1.7, 15, 9)}L${P(x + 1.7, 15, 6)}" stroke="#16303b"/>` }
+g += ship(-8, 12.5, 23, "#274b7a", 4) + ship(20, 12.500, 20, "#a63347", 3) + crane(-3) + crane(6) + crane(25)
+iso.innerHTML = g
+gantt.innerHTML = [["North 1", [["Marit Solberg", 4, 44, "#14808c"], ["Blue Heron", 56, 36, "#274b7a"]]], ["North 2", [["Cape Linden", 22, 52, "#c0481f"]]], ["East 1", [["Anka", 0, 30, "#274b7a"], ["Pelican Star", 38, 47, "#14808c"]]], ["East 2", [["Ostrava Queen", 30, 62, "#a63347"]]]].map(([b, v]) => `<b>${b}</b><div class="lane">${v.map(([n, l, w, c]) => `<div title="${n}" style="left:${l}%;width:${w}%;background:${c}">${n}</div>`).join("")}<span class="now"></span></div>`).join("") + `<div class="hours">${["06", "09", "12", "15", "18", "21", "24"].map(h => `<span>${h}:00</span>`).join("")}</div>`
+cranes.innerHTML = [["Crane 1", 32, "North 1"], ["Crane 2", 28, "North 1"], ["Crane 3", 35, "North 2"], ["Crane 4", 19, "Wind hold"]].map(([n, v, w]) => `<div style="--v:${v / .4}%"><small>${n}, ${w}</small><b>${v}</b><i></i></div>`).join("")
+</script>

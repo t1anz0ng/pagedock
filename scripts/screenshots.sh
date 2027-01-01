@@ -7,40 +7,10 @@ mkdir -p "$out"
 home=$(mktemp -d ~/demo.XXXX)
 trap 'rm -rf "$home"' EXIT
 
-page() { # path, title, subtitle, source, tags, dark colour, light colour, kind of picture
-  mkdir -p "$(dirname "$home/PageDock/$1")"
-  python3 - "$@" > "$home/PageDock/$1" <<'PY'
-import math, sys
-_, title, sub, source, tags, dark, light, kind = sys.argv[1:]
-bars = "".join(f'<rect x="{i*40+250}" y="{300-h}" width="28" height="{h}" rx="6" fill="{light if i%3 else "#fff"}"/>'
-               for i, h in enumerate(60 + 90 * (1 + math.sin(i * .9)) + i * 5 for i in range(8)))
-waves = "".join(f'<circle cx="{x}" cy="150" r="{r}" fill="none" stroke="{light}" stroke-width="3" opacity="{1-r/260:.2f}"/>' for x in (200, 400) for r in range(20, 260, 24))
-art = {
-  "chart": bars,
-  "hills": f'<ellipse cx="455" cy="95" rx="44" ry="56" fill="#ffe2a8"/><path d="M0 230Q130 90 270 210T600 150V320H0Z" fill="{light}"/><path d="M0 270Q180 170 340 260T600 230V320H0Z" fill="#fff" opacity=".55"/>',
-  "waves": waves,
-  "cards": "".join(f'<rect x="{230+i*50}" y="{50+i*22}" width="230" height="160" rx="18" fill="{c}" transform="rotate({i*7-9} {345+i*50} 130)"/>' for i, c in enumerate([light, "#ffffff", "#ffd27d"])),
-  "grid": "".join(f'<rect x="{x*44+280}" y="{y*44+30}" width="36" height="36" rx="8" fill="{light if (x*y+x)%3 else "#fff"}"/>' for x in range(7) for y in range(6)),
-}[kind]
-rows = "".join(f'<div><b>{n}</b><span>{t}</span></div>' for n, t in [("01", "Overview"), ("02", "What changed"), ("03", "Next steps"), ("04", "Notes")])
-print(f"""<!doctype html><meta charset="utf-8"><title>{title}</title><meta name="pagedock:source" content="{source}"><meta name="pagedock:tags" content="{tags}">
-<style>body{{margin:0;font:16px -apple-system;color:#23262d}}header{{position:relative;height:330px;background:{dark};color:#fff;overflow:hidden}}
-header svg{{position:absolute;right:0;bottom:0;height:100%;max-width:100%}}.t{{position:absolute;left:40px;top:36px;z-index:1;text-shadow:0 1px 14px {dark}}}
-h1{{font-size:42px;letter-spacing:-1px;margin:0 0 8px;max-width:9em;line-height:1.1}}p{{margin:0;font-size:18px;opacity:.9}}
-main{{padding:28px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}}main div{{border:1px solid #e6e8ee;border-radius:14px;padding:18px;display:flex;gap:12px}}b{{color:{dark}}}</style>
-<header><div class="t"><h1>{title}</h1><p>{sub}</p></div><svg viewBox="0 0 600 320" {"preserveAspectRatio=none style=width:100%" if kind == "hills" else ""}>{art}</svg></header><main>{rows}</main>""")
-PY
-}
-page "Work/Reports/sales.html" "Quarterly sales" "Sample data, October to December" claude "sales, dashboard" "#1f4fc4" "#7fb0ff" chart
-page "Work/Reports/funnel.html" "Signup funnel" "Sample data by week" chatgpt "growth" "#10644c" "#62cfa6" chart
-page "Work/roadmap.html" "Roadmap 2027" "Themes for the year" gemini "planning" "#5a35b8" "#b79bff" cards
-page "Study/Physics/wave.html" "Wave patterns" "Two sources, one pond" claude "physics, demo" "#a84a2b" "#ffb896" waves
-page "Study/flashcards.html" "Flashcards" "Forty words a day" kimi "" "#25344f" "#8fa9d6" cards
-page "Travel/trip.html" "Autumn on foot" "Four days in the hills" claude "trip" "#b4532a" "#3f6b57" hills
-page "Games/tiles.html" "Tile puzzle" "Clear the board" cursor "game" "#23252b" "#f0913a" grid
-page "note.html" "Untitled experiment" "First draft" "" "" "#5f6773" "#b9c2cf" grid
-touch -t "$(date -v-1d +%Y%m%d1830)" "$home/PageDock/Work/roadmap.html" "$home/PageDock/Study/flashcards.html"
-touch -t "$(date -v-4d +%Y%m%d1110)" "$home/PageDock/Games/tiles.html"
+cp -R examples "$home/PageDock"
+rm "$home/PageDock/README.md"
+touch -t "$(date -v-1d +%Y%m%d1830)" "$home/PageDock"/{Business/pitch-deck,Design/brand-guide,Research/glacier,Living/tasting-menu}.html
+touch -t "$(date -v-4d +%Y%m%d1110)" "$home/PageDock"/{Design/ridge-house,Research/sleep-trial,Play/match-report}.html
 
 ui() { osascript -e "tell application \"System Events\" to $1"; }
 
@@ -54,13 +24,13 @@ shot() { # name, arguments for the app
   activity*)
     ui 'keystroke "," using command down'; sleep 2
     for i in 1 2 3 4; do
-      for p in $(curl -s http://localhost:8080/work/reports/ | grep -o '/work/reports/[a-z-]*/' | sort -u); do
+      for p in $(curl -s http://localhost:8080/business/reports/ | grep -o '/business/reports/[a-z-]*/' | sort -u); do
         curl -sL "http://localhost:8080$p" >/dev/null
       done
       sleep 1
     done
     curl -sL "http://localhost:8080${p}missing.js" >/dev/null
-    sed -i '' 's/Sample data by week/Sample data by month/' "$home/PageDock/Work/Reports/funnel.html"
+    sed -i '' 's/close of Dec 30/close of Dec 31/' "$home/PageDock/Business/Reports/portfolio-risk.html"
     curl -s -X POST http://localhost:8080/_pagedock/notify
     sleep 2 ;;
   focus) # with another app in front, changes keep showing at once for a few minutes
@@ -79,7 +49,7 @@ shot() { # name, arguments for the app
   toast* | notch* | menu-bar*)
     [ "$name" = notch-opened ] && ui 'keystroke "w" using command down' && sleep 1
     if [[ $name != *error* ]]; then
-      page "Travel/$name.html" "Kyoto transit" "Trains and buses" claude "trip" "#1d6a8a" "#8fd3ea" waves
+      cp scripts/screenshots/transit.html "$home/PageDock/Living/Travel/$name.html"
       curl -s -X POST http://localhost:8080/_pagedock/notify >/dev/null
     fi
     sleep 1
@@ -159,13 +129,11 @@ shot focus -lastPlace inbox
 shot typing -lastPlace inbox -lastPage "$(id form)"
 
 # Asks the internet for a file in a way that only shows when the page runs.
-cat > "$home/PageDock/Games/globe.html" <<'PY'
+cat > "$home/PageDock/Play/globe.html" <<'PY'
 <!doctype html><meta charset="utf-8"><title>Live globe</title><style>body{margin:0;background:#12324f;color:#fff;font:40px -apple-system;padding:60px}</style>Live globe
 <script>const s = document.createElement("script"); s.src = ["https:", "", "late.example.com", "globe.js"].join("/"); document.head.append(s)</script>
 PY
-page "Travel/weather.html" "Trip weather" "Forecast for the week" claude "trip" "#1d6a8a" "#8fd3ea" waves
-echo '<script>const API = "https://api.example.com/v1"; fetch(`${API}/forecast`).catch(() => {})</script>' >> "$home/PageDock/Travel/weather.html"
-page "Travel/packing.html" "Packing list" "Four days, one bag" claude "trip" "#3f6b57" "#f0c987" cards
+cp scripts/screenshots/{weather,packing}.html "$home/PageDock/Living/Travel/" # weather asks the internet for its data
 shot import -lastPlace all
 python3 - "$home/data/library.json" <<'PY' # the preview's web view must have reported the globe's request
 import json, sys

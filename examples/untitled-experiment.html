@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Untitled experiment</title>
+<style>html, body { margin: 0; height: 100%; background: #f3ecdf; overflow: hidden } canvas { display: block; width: 100%; height: 100%; cursor: pointer } p { position: fixed; left: 18px; bottom: 14px; margin: 0; font: 13px ui-monospace, Menlo, monospace; color: #1d2433; background: #f3ecdf; padding: 3px 8px }</style>
+<canvas id="c"></canvas><p>click for another one</p>
+<script>
+// Ribbons that follow a slowly turning field and never cross each other.
+let seed = 5
+function draw() {
+  let s = seed; const R = () => (s = s * 16807 % 2147483647) / 2147483647
+  const W = innerWidth, H = innerHeight, d = devicePixelRatio, x = c.getContext("2d"), cell = 4, cols = Math.ceil(W / cell) + 1, used = new Int32Array(cols * (Math.ceil(H / cell) + 1))
+  c.width = W * d; c.height = H * d; x.scale(d, d); x.fillStyle = "#f3ecdf"; x.fillRect(0, 0, W, H); x.lineCap = "round"
+  const P = ["#1d2433", "#e4572e", "#f3a712", "#29335c", "#669bbc", "#a8c686", "#e4572e", "#f7c9b6"], a = R() * 6, b = R() * 6
+  const ang = (u, v) => 1.700 * Math.sin(u * .0052 + a) + 1.500 * Math.cos(v * .0061 + b) + .8 * Math.sin((u + v) * .0031)
+  for (let i = 1; i < 2600; i++) {
+    const w = i < 260 ? 15 : i < 900 ? 8 : 3.500, pts = []; let u = R() * W, v = R() * H
+    const free = (u, v) => { for (let p = -w / 2 - 2; p <= w / 2 + 2; p += cell) for (let q = -w / 2 - 2; q <= w / 2 + 2; q += cell) { const X = Math.floor((u + p) / cell), Y = Math.floor((v + q) / cell); if (X < 0 || Y < 0 || X >= cols || Y > H / cell) continue; const k = used[Y * cols + X]; if (k && k != i) return false } return true }
+    for (let n = 0; n < 190 && u > -20 && v > -20 && u < W + 20 && v < H + 20 && free(u, v); n++) { pts.push([u, v]); const t = ang(u, v); u += Math.cos(t) * 3; v += Math.sin(t) * 3 }
+    if (pts.length < 9) continue
+    for (const [u, v] of pts) for (let p = -w / 2; p <= w / 2; p += cell / 2) for (let q = -w / 2; q <= w / 2; q += cell / 2) { const X = Math.floor((u + p) / cell), Y = Math.floor((v + q) / cell); if (X >= 0 && Y >= 0 && X < cols && Y <= H / cell) used[Y * cols + X] = i }
+    x.strokeStyle = P[Math.floor(R() * P.length)]; x.lineWidth = w; x.beginPath(); pts.forEach((p, n) => n ? x.lineTo(...p) : x.moveTo(...p)); x.stroke()
+  }
+}
+draw(); onresize = draw; c.onclick = () => { seed = Date.now() % 2147483646 + 1; draw() }
+</script>

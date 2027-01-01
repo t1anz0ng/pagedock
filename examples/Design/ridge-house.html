@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>House on the ridge</title>
+<meta name="pagedock:source" content="claude">
+<meta name="pagedock:tags" content="architecture, plans">
+<style>
+  :root { --b: #114a86; --w: #eaf3ff; --s: #a8c8ec; --hot: #ffd166 }
+  * { box-sizing: border-box; margin: 0 }
+  body { color: var(--w); font: 12.5px/1.5 "Avenir Next", system-ui, sans-serif; background: linear-gradient(#ffffff12 1px, #0000 1px) 0 0/100% 20px, linear-gradient(90deg, #ffffff12 1px, #0000 1px) 0 0/20px 100%, linear-gradient(#ffffff1f 1px, #0000 1px) 0 0/100% 100px, linear-gradient(90deg, #ffffff1f 1px, #0000 1px) 0 0/100px 100%, var(--b); padding: 20px; min-height: 100vh }
+  .sheet { border: 1.500px solid var(--w); padding: 18px 20px 0; max-width: 1180px; margin: auto }
+  header { display: flex; justify-content: space-between; gap: 20px; align-items: start } h1 { font: 300 clamp(28px, 4.800vw, 54px)/1 "Helvetica Neue", system-ui; letter-spacing: -.03em } header p { color: var(--s); max-width: 23em; margin-top: 8px }
+  svg { width: 100%; display: block; fill: none; stroke: var(--w); stroke-width: 1.400 } svg text { fill: var(--w); stroke: none; font: 10px "SF Mono", ui-monospace, Menlo, monospace } .thin { stroke: var(--s); stroke-width: .700 } .wall { stroke-width: 5 } .dim text, text.d { fill: var(--s) }
+  .low { display: grid; grid-template-columns: 1.700fr 1fr; gap: 24px; border-top: 1.500px solid var(--w); margin: 14px -20px 0; padding: 16px 20px } h2 { font-size: 13px; font-weight: 600; margin-bottom: 8px }
+  .room { cursor: pointer } .room rect { stroke: none; fill: #fff0; transition: fill .15s } .room:hover rect, .room.on rect { fill: #ffd16655 }
+  table { width: 100%; border-collapse: collapse; font: 12px "SF Mono", ui-monospace, Menlo, monospace } td { padding: 5.500px 4px; border-top: 1px solid #ffffff3d } td:last-child { text-align: right } tr { cursor: pointer } tr.on { background: #ffd16655 }
+  .title { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 -20px; border-top: 1.500px solid var(--w) } .title div { padding: 9px 20px } .title div + div { border-left: 1px solid var(--w) } .title small { color: var(--s); display: block }
+  @media (max-width: 620px) { .low { grid-template-columns: 1fr } .title { grid-template-columns: 1fr 1fr } .title div { border-top: 1px solid #ffffff3d } header svg { display: none } body { padding: 10px } }
+</style>
+<div class="sheet"><header><div><h1>House on the ridge</h1><p>Two timber boxes on a stone wall. Sleeping below, living above, and the view kept for the kitchen.</p></div><svg viewBox="0 0 60 60" style="width:54px;flex:none" aria-label="North is up" role="img"><circle cx="30" cy="32" r="20"/><path d="M30 10 38 40 30 34 22 40Z" fill="#eaf3ff"/><text x="27" y="8">N</text></svg></header>
+<svg viewBox="0 0 760 300" role="img" aria-label="Section through the house and the hill" id="sec"></svg>
+<div class="low"><div><h2>Upper floor, 1:100</h2><svg viewBox="-14 -26 448 236" id="plan" role="img" aria-label="Floor plan"></svg></div><div><h2>Rooms</h2><table id="list"></table></div></div>
+<div class="title"><div><small>Drawing</small>A-201</div><div><small>Studio</small>Harrow Nine</div><div><small>Date</small>Dec 12, 2026</div><div><small>Status</small>Made-up sample</div></div></div>
+<script>
+const tree = (x, y, h) => `<path d="M${x} ${y}V${y - h}"/>` + [.35, .55, .75, .95].map(k => `<path d="M${x} ${y - h * k}l${-h * (1.100 - k) * .5} ${h * .16}M${x} ${y - h * k}l${h * (1.100 - k) * .5} ${h * .16}"/>`).join("")
+let hatch = ""; for (let i = 0; i < 46; i++) hatch += `<path class="thin" d="M${i * 18 - 60} 300l60-60"/>`
+sec.innerHTML = `<defs><clipPath id="g"><path d="M0 268L150 256 218 226H440L452 206 560 190 760 128V300H0Z"/></clipPath></defs><g clip-path="url(#g)">${hatch}</g>
+<path d="M0 268L150 256 218 226H440V206L560 190 760 128" stroke-width="2.600"/>
+<path d="M470 96Q600 60 760 70M0 190Q120 150 260 168" class="thin"/>
+<g fill="#114a86"><path class="wall" d="M232 226V156H440V226Z" stroke-width="3"/><path d="M170 156V74L470 52V156Z" stroke-width="3"/></g>
+<path d="M156 75 486 51 486 45 156 69Z" fill="#eaf3ff"/><path d="M170 156H100M100 156V226M104 156v-26M170 130H100" /><path class="thin" d="M117 130v26M134 130v26M151 130v26M84 246l16-20"/>
+<path class="thin" d="M182 82V150M196 81V150M210 80V150M224 79V150M182 150H224"/><path d="M300 156V64M390 156V58M330 226V156"/>
+<path d="M240 222h60v-12h-60zM240 210v-8h14v8"/><path d="M350 156l10-10h10l10 10 9 10h10l10 10 9 10h10l10 10M350 226" class="thin"/><path d="M350 226h12v-12h12v-12h12v-12h12v-12h12v-12h12"/>
+<path d="M252 156v-24h34v24M316 156v-20h52v20M322 136v-8M362 136v-8"/><path d="M412 156V104h34v52M412 130h34"/><path d="M428 52V28h16V50" fill="#114a86"/><path class="thin" d="M436 24q10-8 0-16t4-10"/>
+<g><circle cx="242" cy="122" r="5"/><path d="M242 127v17l-5 12M242 144l5 12M242 132l10 6"/></g>
+${tree(40, 265, 96)}${tree(72, 262, 62)}${tree(590, 181, 104)}${tree(640, 165, 76)}${tree(700, 146, 118)}
+<path d="M505 52V156M505 156V226M500 52h10M500 156h10M500 226h10" class="thin"/><text class="d" x="514" y="108">3.40 m</text><text class="d" x="462" y="222"></text><path d="M170 282H470M170 277v10M470 277v10" stroke="#ffd166"/><rect x="290" y="274" width="62" height="16" fill="#114a86" stroke="none"/><text x="298" y="286" style="fill:#ffd166">15.00 m</text>`
+const rooms = [["Terrace", 0, 30, 70, 150, "19.3"], ["Living", 70, 0, 150, 120, "33.1"], ["Kitchen", 220, 0, 110, 120, "24.2"], ["Studio", 330, 0, 90, 90, "14.9"], ["Hall", 70, 120, 260, 60, "28.7"], ["Bath", 330, 90, 90, 90, "14.9"]]
+plan.innerHTML = rooms.map(([n, x, y, w, h], i) => `<g class="room" data-i="${i}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/><text x="${x + 9}" y="${n == "Kitchen" ? 108 : y + 18}">${n}</text></g>`).join("") + `<g style="pointer-events:none"><path class="wall" d="M70 0H420V180H70V150M70 110V0M220 0V34M220 74V120H170M130 120H70M330 0V24M330 60V180M330 90H420M220 120H290"/><path d="M0 30H70M0 30V180H70"/><path class="thin" d="M0 48H70M0 66H70M0 84H70M0 102H70M0 120H70M0 138H70M0 156H70M70 110A40 40 0 0 1 110 150M330 24A36 36 0 0 0 294 60"/><path d="M92 60h26v44H92zM92 82h26M150 62h34v24h-34z"/><path d="M238 10h80v22h-80zM262 62h42v26h-42z"/><circle cx="256" cy="21" r="6"/><path d="M352 30h50v24h-50z"/><path d="M344 140h32v30h-32z"/><ellipse cx="398" cy="140" rx="9" ry="13"/><path class="thin" d="M200 130v42M214 130v42M228 130v42M242 130v42M256 130v42M200 151h70"/><path d="M70 -14H420M70 -18v8M420 -18v8" stroke="#ffd166"/></g>`
+list.innerHTML = rooms.map(r => `<tr><td>${r[0]}<td>${r[5]} m²</tr>`).join("") + `<tr style="cursor:auto"><td><b>Total</b><td><b>135.1 m²</b></tr>`
+const on = i => { document.querySelectorAll(".room").forEach((r, k) => r.classList.toggle("on", k == i)); document.querySelectorAll("tr").forEach((r, k) => r.classList.toggle("on", k == i)) }
+plan.onmouseover = e => { const r = e.target.closest(".room"); if (r) on(r.dataset.i) }; list.onmouseover = e => { const r = e.target.closest("tr"); if (r && r.rowIndex < 6) on(r.rowIndex) }
+</script>

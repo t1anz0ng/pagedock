@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What the glacier left</title>
+<meta name="pagedock:source" content="chatgpt">
+<meta name="pagedock:tags" content="climate, story">
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #07161f; color: #e6f3f7; font: 18px/1.6 Charter, "Iowan Old Style", Georgia, serif }
+  .hero { position: relative; height: min(100vh, 820px); min-height: 560px; overflow: hidden; background: radial-gradient(90% 90% at 70% 40%, #17455a, #07161f 75%) } .hero svg { position: absolute; inset: 0; width: 100%; height: 100% }
+  .tx { position: absolute; left: clamp(22px, 5vw, 72px); top: clamp(24px, 5vw, 60px); max-width: 560px } h1 { font-size: clamp(42px, 7vw, 92px); line-height: .98; letter-spacing: -.03em; font-weight: 600; text-wrap: balance } .hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(52% 27% at 22% 8%, #081a24 40%, #0000); } .tx, .ctl { z-index: 1 } .tx p { margin-top: 16px; color: #b9d6df; max-width: 24em; font-size: 17px }
+  .ctl { position: absolute; left: clamp(22px, 5vw, 72px); right: clamp(22px, 5vw, 72px); bottom: 26px; display: grid; grid-template-columns: auto 1fr auto; gap: 20px; align-items: center; font-family: "Avenir Next", system-ui; font-size: 14px } #yr { font-size: 44px; font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums } #left { text-align: right; line-height: 1.3; min-width: 8em } #left b { font-size: 20px; display: block }
+  input { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; background: linear-gradient(#7fd3ea, #7fd3ea) center/100% 2px no-repeat; cursor: pointer } input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 5px solid #2a93b5 }
+  article { max-width: 660px; margin: auto; padding: 56px 24px } article p + p { margin-top: 1em } .lead::first-letter { font-size: 4.200em; float: left; line-height: .8; padding: 7px 10px 0 0; color: #7fd3ea }
+  .stripes { display: flex; height: 170px } .stripes i { flex: 1 } figcaption { font: 13px "Avenir Next", system-ui; color: #a3c0ca; padding: 10px 24px; text-align: center }
+  @media (max-width: 560px) { .ctl { grid-template-columns: 1fr auto; row-gap: 4px } .ctl input { grid-column: 1/-1; grid-row: 2 } }
+</style>
+<div class="hero"><svg id="map" viewBox="0 0 800 680" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><div class="tx"><h1>What the glacier left</h1><p>Halden ice has pulled back 3.1 kilometres since 1950. Drag through the years to watch it go.</p></div>
+  <div class="ctl"><span id="yr">2026</span><input id="r" type="range" min="1950" max="2026" value="2026" aria-label="Year"><span id="left"></span></div></div>
+<article><p class="lead">Each pale line above is where the ice once ended. Ingrid Falk has walked most of them. She keeps a tin of red paint in her pack, and every September she marks a boulder at the edge.</p><p>In the first years the marks were a few steps apart. Now she needs half a morning to get from one to the next, across gravel that no one had ever stood on.</p></article>
+<figure><div class="stripes" id="st"></div><figcaption>Summer temperature at Halden hut, 1950 to 2026. Blue is colder than usual, red is warmer.</figcaption></figure>
+<article><p>The lake came in 1987. At first it was a puddle that froze at night. It is now 60 metres deep, and the village downstream has a siren for the day the moraine gives way.</p><p style="color:#a3c0ca;font-size:15px">This is a sample story. The glacier, the people and the measurements are made up.</p></article>
+<script>
+// Each ring is the outline of the ice in one year. It shrinks toward the top right.
+const ring = t => { const k = 1.060 - t * .68, cx = 480 + t * 95, cy = 360 - t * 92, p = []; for (let a = 0; a < 72; a++) { const q = a / 72 * 6.2832, w = 1 + .13 * Math.sin(q * 3 + 1) + .08 * Math.sin(q * 5 + 2 + t) + .035 * Math.sin(q * 11 + t * 3) + .30 * Math.max(0, Math.cos(q - 2.5)) ** 3; p.push([cx + Math.cos(q) * 290 * k * w, cy + Math.sin(q) * 235 * k * w]) } return "M" + p.map(v => v.map(n => n.toFixed(1)).join()).join("L") + "Z" }
+function draw() {
+  const y = +r.value, now = ((y - 1950) / 76) ** 1.500; let s = ""
+  for (let i = 0; i <= 16; i++) { const t = (i / 16) ** 1.500; s += `<path d="${ring(t)}" fill="none" stroke="#8fd9ee" stroke-width="${i % 4 ? .8 : 1.600}" opacity="${t <= now ? .28 + t * .45 : 0}"/>` }
+  for (let i = 0; i < 7; i++) s += `<path d="${ring(now + (1.400 - now) * i / 9)}" fill="color-mix(in srgb,#fff ${20 + i * 13}%,#58bcd8)" opacity="${.5 + i * .07}"/>`
+  map.innerHTML = s; yr.textContent = y; left.innerHTML = `<b>${(31.400 * (1 - .79 * now)).toFixed(1)} km²</b>of ice`
+}
+r.oninput = draw; draw()
+st.innerHTML = Array.from({ length: 77 }, (_, i) => { const v = -1.100 + i * .032 + .5 * Math.sin(i * 2.300) + .32 * Math.sin(i * .9), m = Math.min(100, Math.abs(v) * 62); return `<i title="${1950 + i}: ${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(1)} °C" style="background:color-mix(in srgb,${v < 0 ? "#08519c" : "#a50f15"} ${m}%,#f3eee8)"></i>` }).join("")
+</script>

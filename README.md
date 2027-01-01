@@ -57,6 +57,8 @@ Sort them, search inside them, and open them without internet.
 | :---: | :---: | :---: |
 | ![Quick open, showing pages and folders that match](docs/images/quick-open.png) | ![A page marked as needing internet for live data](docs/images/needs-internet.png) | ![The library in dark mode](docs/images/dark.png) |
 
+The pages in these pictures are in [`examples/`](examples), ready to try.
+
 ## Supported tools
 
 Any tool that gives you an HTML file works with PageDock. This is how to bring pages in from the popular ones:

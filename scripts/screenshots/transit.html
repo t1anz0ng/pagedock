@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>City transit map</title>
+<meta name="pagedock:source" content="claude">
+<meta name="pagedock:tags" content="trip">
+<style>
+  * { box-sizing: border-box; margin: 0 } body { background: #fff; color: #141b2d; font: 15px/1.4 "Helvetica Neue", system-ui, sans-serif } header { background: #141b2d; color: #fff; padding: 20px 28px; display: flex; justify-content: space-between; align-items: center; gap: 16px } h1 { font-size: 26px; letter-spacing: -.02em } svg { display: block; width: 100%; max-height: calc(100vh - 76px) } text { font: 600 13px "Helvetica Neue", system-ui; fill: #141b2d }
+</style>
+<header><h1>City transit map</h1><span>Trains and buses in Aldermoor</span></header>
+<svg viewBox="0 0 780 520" id="m" role="img" aria-label="Four lines that meet at Central"></svg>
+<script>
+const L = [["#e4322b", "M40 120H250L390 260H740"], ["#0a6bd6", "M90 470V380L210 260H390L560 90H740"], ["#f2a900", "M390 30V490"], ["#12934f", "M40 420H300L390 330 480 420H740"]]
+const S = [[120, 120, "Mill Lane"], [250, 120, "Old Gate"], [390, 260, "Central"], [520, 260, "Museum"], [650, 260, "Eastfield"], [90, 452, "Docks"], [270, 260, "Market"], [560, 90, "Hilltop"], [680, 90, "Observatory"], [390, 90, "Park"], [390, 180, "Library"], [390, 330, "Bridge"], [390, 450, "Stadium"], [180, 420, "Ferry"], [480, 420, "Gardens"], [640, 420, "University"]]
+m.innerHTML = `<path d="M0 352C160 300 240 380 400 372S640 320 780 356V392C640 360 540 410 400 410S160 340 0 390Z" fill="#cfe9f5"/>` + L.map(([c, d]) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>`).join("") + S.map(([x, y, n]) => `<circle cx="${x}" cy="${y}" r="${n == "Central" ? 15 : 8}" fill="#fff" stroke="#141b2d" stroke-width="4"/><text x="${x + (n == "Central" ? 20 : 14)}" y="${y + ({ Central: 30, Docks: 5 }[n] ?? -15)}">${n}</text>`).join("")
+</script>

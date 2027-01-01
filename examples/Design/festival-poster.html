@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night Swim festival poster</title>
+<meta name="pagedock:source" content="gemini">
+<meta name="pagedock:tags" content="poster, music">
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #17103d; color: #ffe9d6; font-family: "DIN Condensed", "Avenir Next Condensed", Impact, sans-serif; min-height: 100vh; overflow-x: hidden }
+  .art { position: relative; height: min(100vh, 900px); min-height: 560px; overflow: hidden } .art svg { position: absolute; inset: 0; width: 100%; height: 100% }
+  h1 { position: absolute; left: 4vw; right: 4vw; top: clamp(26px, 5.500vw, 80px); font-size: clamp(92px, min(24.500vw, 33vh), 380px); line-height: .8; letter-spacing: -.02em; text-transform: uppercase; color: #ffe9d6; font-weight: 700 } h1 span { display: block } h1 span + span { text-align: right; color: #ffe9d6 }
+  .when { position: absolute; left: 4vw; bottom: 24px; right: 4vw; display: flex; justify-content: space-between; align-items: end; font-size: clamp(20px, 3.400vw, 40px); line-height: 1; font-weight: 700 } .when span:last-child { text-align: right }
+  ol { list-style: none; padding: 34px 4vw; background: #ff5d47; color: #17103d; font-size: clamp(30px, 6.400vw, 84px); line-height: 1; font-weight: 700; text-transform: uppercase } li { display: flex; justify-content: space-between; gap: 16px; border-bottom: 3px solid #17103d; padding: 12px 0 6px; transition: padding .2s } li:hover { padding-left: 16px } li small { font-size: .45em; align-self: center; text-transform: none }
+  footer { padding: 18px 4vw 26px; font: 13px/1.5 "Avenir Next", system-ui }
+  .rip ellipse, .rip path { animation: sway 5s ease-in-out infinite alternate } .rip :nth-child(2n) { animation-delay: -2.500s } @keyframes sway { from { transform: translateX(-9px) } to { transform: translateX(9px) } }
+  @media (prefers-reduced-motion: reduce) { .rip * { animation: none } }
+</style>
+<div class="art"><svg id="sea" viewBox="0 0 800 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><h1><span>Night</span><span>Swim</span></h1><div class="when"><span>July 9 to 11<br>Lake Orrin</span><span>Three stages,<br>one cold lake</span></div></div>
+<ol><li>Velvet Tides<small>Friday, 22:00</small></li><li>Mara Okoye Quartet<small>Friday, 20:30</small></li><li>Paper Lanterns<small>Saturday, 23:00</small></li><li>DJ Saltwater<small>Sunday, 01:00</small></li><li>The Slow Ferries<small>Sunday, 19:00</small></li></ol>
+<footer>Bring a towel. Every band, lake and date here is made up.</footer>
+<script>
+const col = ["#ffcf4a", "#ff9d3f", "#ff5d47", "#e0336b", "#96257f", "#4f2386"]
+let s = `<rect width="800" height="700" fill="#17103d"/>`
+for (let i = 5; i >= 0; i--) s += `<circle cx="400" cy="400" r="${92 + i * 46}" fill="${col[i]}"/>`
+s += `<rect y="400" width="800" height="300" fill="#121c5e"/><g class="rip">`
+for (let i = 0; i < 13; i++) { const y = 412 + i * 22, w = 322 - i * 17 + (i % 2) * 34, h = 13 - i * .35; s += `<path d="M${400 - w} ${y}q${w / 2} ${-h * .7} ${w} 0t${w} 0q${-w / 2} ${h * 1.9} ${-w} ${h}t${-w} ${-h}Z" fill="${col[Math.min(5, Math.floor(i / 2.200))]}"/>` }
+s += `</g><g fill="#17103d" stroke="#17103d" stroke-linecap="round" stroke-linejoin="round"><circle cx="384" cy="414" r="17"/><path d="M418 428 400 366 340 404" fill="none" stroke-width="15"/><path d="M404 424Q462 408 540 434L404 440Z" stroke-width="4"/><path d="M318 442Q420 428 566 442" stroke="#ffe9d6" stroke-width="5" fill="none"/></g>`
+sea.innerHTML = s
+</script>

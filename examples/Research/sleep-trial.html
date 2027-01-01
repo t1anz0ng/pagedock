@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sleep trial results</title>
+<meta name="pagedock:source" content="kimi">
+<meta name="pagedock:tags" content="health, study">
+<style>
+  :root { --ink: #22234a; --soft: #686a92; --a: #5b54d6; --b: #e07a5f; --line: #e3e2f3 }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: #f7f6fd; color: var(--ink); font: 14px/1.5 Optima, "Avenir Next", system-ui, sans-serif }
+  header { background: linear-gradient(180deg, #1d1c4d, #4a44a8 70%, #8f86dd); color: #fff; padding: 28px clamp(20px, 4vw, 56px) 0 } h1 { font-size: clamp(30px, 4.800vw, 54px); font-weight: 500; letter-spacing: -.02em; line-height: 1.06; max-width: 13em; text-wrap: balance } header p { opacity: .88; margin: 10px 0 18px; max-width: 36em }
+  svg { width: 100%; display: block } svg text { font: 11.5px "Avenir Next", system-ui; fill: var(--soft) } header svg text { fill: #ffffffd9 }
+  main { padding: 20px clamp(20px, 4vw, 56px) 40px; display: grid; gap: 16px; grid-template-columns: 1.450fr 1fr } section { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px } h2 { font-size: 16px; font-weight: 600 } section > p { color: var(--soft); font-size: 13px; margin-bottom: 8px }
+  .flow { display: grid; gap: 8px; margin-top: 10px } .flow div { border-radius: 9px; padding: 8px 13px; background: #efeefb; display: flex; justify-content: space-between } .flow .two { display: grid; grid-template-columns: 1fr 1fr; background: none; padding: 0; gap: 8px } .flow .two div { color: #fff; background: var(--a); display: block } .flow .two div + div { background: #a84a31 } .flow b { font-size: 16px } .two b { display: block }
+  .full { grid-column: 1/-1 } label { display: inline-flex; gap: 7px; align-items: center; margin-right: 16px; cursor: pointer } input { accent-color: var(--a) } footer { padding: 0 clamp(20px, 4vw, 56px) 34px; color: var(--soft); font-size: 12.500px }
+  @media (max-width: 640px) { main { grid-template-columns: 1fr } }
+</style>
+<header><h1>Warm light after dinner gave people 41 more minutes of sleep</h1><p>Results of the Dusk trial: 212 adults, twelve weeks, lamps that dim and redden after 8 pm.</p>
+  <svg viewBox="0 0 740 196" id="hyp" role="img" aria-label="One night of sleep stages, from 11 pm to 7 am"></svg></header>
+<main>
+  <section><h2>Who gained the most</h2><p>Extra minutes asleep, with 95% interval</p><svg id="forest" viewBox="0 0 430 226" role="img" aria-label="Gain in minutes for each group"></svg></section>
+  <section><h2>Who took part</h2><p>March to June 2026</p><div class="flow"><div>Screened<b>340</b></div><div>Joined<b>212</b></div><div class="two"><div>Dusk lamps<b>106</b></div><div>Usual lamps<b>106</b></div></div><div>Finished<b>197</b></div></div></section>
+  <section class="full"><h2>Minutes asleep, week by week</h2><p><label><input type="checkbox" checked id="ca">Dusk lamps</label><label><input type="checkbox" checked id="cb" style="accent-color:var(--b)">Usual lamps</label></p><svg id="weeks" viewBox="0 0 700 200"></svg></section>
+</main>
+<footer>Invented study for show. Not medical advice.</footer>
+<script>
+const st = [0, 1, 2, 3, 3, 2, 1, 4, 2, 3, 3, 2, 4, 1, 2, 3, 2, 4, 4, 2, 1, 2, 4, 4, 1, 2, 4, 4, 1, 0], H = [34, 92, 126, 160, 62], c = ["#ffd9a0", "#f1efff", "#c3bdff", "#2b2670", "#ff9f87"]
+let s = ["Awake", "Dreaming", "Light", "Steady", "Deep"].map((t, i) => { const y = [34, 62, 92, 126, 160][i]; return `<path d="M70 ${y}H740" stroke="#fff" opacity=".14"/><text x="0" y="${y + 4}">${t}</text>` }).join("")
+st.forEach((k, i) => { const x = 74 + i * 22; s += `<rect x="${x}" y="${H[k]}" width="23" height="${196 - H[k]}" fill="${c[k]}" opacity=".20"/><rect x="${x}" y="${H[k] - 5}" width="22" height="10" rx="5" fill="${c[k]}"/>` })
+hyp.innerHTML = s + ["11 pm", "1 am", "3 am", "5 am", "7 am"].map((t, i) => `<text x="${[74, 236, 400, 564, 732][i]}" y="14" text-anchor="${i == 4 ? "end" : "start"}">${t}</text>`).join("")
+const X = m => 138 + m * 2.700
+forest.innerHTML = [0, 20, 40, 60, 80].map(m => `<path d="M${X(m)} 6V196" stroke="#e3e2f3"/><text x="${X(m)}" y="216" text-anchor="middle">${m}</text>`).join("") + [["Everyone", 41, 9], ["Under 40", 29, 13], ["40 to 60", 44, 12], ["Over 60", 56, 16], ["Shift workers", 62, 21], ["Parents", 18, 15]].map(([n, v, e], i) => { const y = 20 + i * 32; return `<g><title>${n}: ${v} minutes, from ${v - e} to ${v + e}</title><rect x="0" y="${y - 14}" width="430" height="28" fill="#fff0"/><text x="0" y="${y + 4}" style="fill:#22234a;${i ? "" : "font-weight:700"}">${n}</text><path d="M${X(v - e)} ${y}H${X(v + e)}" stroke="#5b54d6" stroke-width="2"/>${i ? `<circle cx="${X(v)}" cy="${y}" r="5.500" fill="#5b54d6"/>` : `<path d="M${X(v)} ${y - 9}l11 9-11 9-11-9Z" fill="#e07a5f"/>`}<text x="428" y="${y + 4}" text-anchor="end" style="fill:#22234a">+${v}</text></g>` }).join("")
+const A = [372, 379, 388, 391, 399, 402, 408, 407, 413, 412, 416, 415], B = [371, 374, 370, 376, 373, 377, 372, 375, 378, 373, 376, 374], W = i => 40 + i * 58, V = v => 176 - (v - 360) * 2.600
+function draw() {
+  let t = [360, 380, 400, 420].map(v => `<path d="M40 ${V(v)}H690" stroke="#e3e2f3"/><text x="32" y="${V(v) + 4}" text-anchor="end">${v}</text>`).join("") + [1, 4, 8, 12].map(w => `<text x="${W(w - 1)}" y="196" text-anchor="middle">Week ${w}</text>`).join("")
+  for (const [d, col, on] of [[A, "#5b54d6", ca.checked], [B, "#e07a5f", cb.checked]]) if (on) t += `<polyline points="${d.map((v, i) => W(i) + "," + V(v)).join(" ")}" fill="none" stroke="${col}" stroke-width="2.500" stroke-linejoin="round"/>` + d.map((v, i) => `<circle cx="${W(i)}" cy="${V(v)}" r="4.500" fill="${col}" stroke="#fff" stroke-width="2"><title>Week ${i + 1}: ${v} minutes</title></circle>`).join("")
+  weeks.innerHTML = t
+}
+ca.onchange = cb.onchange = draw; draw()
+</script>

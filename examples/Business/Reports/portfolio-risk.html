@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portfolio risk</title>
+<meta name="pagedock:source" content="chatgpt">
+<meta name="pagedock:tags" content="finance, risk">
+<style>
+  :root { --bg: #0a0d12; --panel: #11161e; --line: #212936; --ink: #e9eef6; --soft: #8b97a8; --up: #1fa98c; --down: #e0603f; --gold: #f2c14e }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.45 "SF Mono", ui-monospace, Menlo, monospace }
+  .tape { display: flex; gap: 26px; padding: 9px 20px; border-bottom: 1px solid var(--line); overflow: hidden; white-space: nowrap; color: var(--soft); font-size: 11.5px } .tape b { color: var(--ink); font-weight: 500 }
+  .p { color: #43cfb0 } .n { color: #ff8a68 }
+  header { display: flex; justify-content: space-between; align-items: end; padding: 20px 20px 14px; gap: 20px; flex-wrap: wrap }
+  h1 { font: 600 24px/1.1 "Helvetica Neue", system-ui, sans-serif; letter-spacing: -.01em } header p { color: var(--soft); margin-top: 5px }
+  .big { text-align: right } .big b { font-size: 28px; font-weight: 500; letter-spacing: -.03em }
+  main { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; padding: 0 20px 24px }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; grid-column: span 3 } .wide { grid-column: 1/-1; padding: 0; border: 0; background: none } .third { grid-column: span 2 }
+  h2 { font-size: 11.5px; font-weight: 500; color: var(--soft); margin-bottom: 8px }
+  #map { position: relative; height: 300px; border-radius: 6px; overflow: hidden }
+  #map div { position: absolute; border: 1px solid var(--bg); padding: 7px 9px; overflow: hidden; transition: filter .15s } #map div:hover { filter: brightness(1.250) } #map b { display: block; font: 600 var(--f)/1.1 "Helvetica Neue", system-ui } #map span { font-size: 11px; opacity: .92 }
+  .third b { font-size: 21px; font-weight: 500; display: block } .third small { color: var(--soft); font-size: 11.5px }
+  .meter { height: 4px; background: var(--line); border-radius: 2px; margin: 9px 0 7px } .meter i { display: block; height: 100%; border-radius: 2px; background: var(--gold) }
+  svg { width: 100%; display: block } svg text { fill: var(--soft); font: 10.5px "SF Mono", ui-monospace, Menlo, monospace }
+  .st { display: grid; grid-template-columns: 9.5em 1fr 4.2em; align-items: center; gap: 8px; padding: 5.5px 0; font-size: 12px } .st > span:last-child { text-align: right } .st i { display: block; height: 12px; border-radius: 0 3px 3px 0 }
+  footer { color: var(--soft); padding: 0 20px 26px; font-size: 11.5px }
+  @media (max-width: 620px) { section { grid-column: 1/-1 } .third { grid-column: span 3 } .big { text-align: left } }
+</style>
+<div class="tape" id="tape"></div>
+<header><div><h1>Portfolio risk</h1><p>Meridian Long Fund · close of Dec 30</p></div><div class="big"><b>$418,206,400</b><br><span class="p">+1,791,000 today (+0.43%)</span></div></header>
+<main>
+  <section class="wide"><div id="map"></div></section>
+  <section class="third"><h2>Value at risk, 1 day</h2><b>$5.4M</b><div class="meter"><i style="width:72%"></i></div><small>72% of limit</small></section>
+  <section class="third"><h2>Beta to index</h2><b>1.14</b><div class="meter"><i style="width:57%"></i></div><small>Range 0.80 to 1.40</small></section>
+  <section class="third"><h2>Top five weight</h2><b>49%</b><div class="meter"><i style="width:89%"></i></div><small>Limit 55%</small></section>
+  <section><h2>Daily results, last 250 days</h2><svg id="hist" viewBox="0 0 340 170"></svg></section>
+  <section><h2>If it happened again</h2><div id="stress"></div></section>
+</main>
+<footer>Made-up fund, companies and prices. Tile size shows weight, color shows today's move.</footer>
+<script>
+const q = [["ORBL", "Orbital Labs", 14, 2.4], ["QUIL", "Quillwork", 10, 1.1], ["HEXA", "Hexagon Grid", 9, -1.8], ["PALM", "Palmetto", 8, .6], ["KITE", "Kitewing Air", 8, -2.9], ["BRIN", "Brinework", 7, 3.2], ["LUMO", "Lumo Power", 7, 1.700], ["DUNE", "Dune Foods", 6, -.4], ["FERN", "Fernwell", 6, .9], ["COBL", "Cobalt Rail", 5, -1.1], ["MIRA", "Mirador", 5, 2.1], ["TIDE", "Tideline", 4, .2], ["ASHE", "Ashe & Co", 4, -3.400], ["ZEPH", "Zephyr", 4, 1.4], ["ONYX", "Onyx Care", 3, -.7]]
+const sign = v => (v < 0 ? "−" : "+") + Math.abs(v).toFixed(1) + "%"
+tape.innerHTML = q.map(([t, , w, d]) => `<span><b>${t}</b> ${(w * 17.37 + 8).toFixed(2)} <span class="${d < 0 ? "n" : "p"}">${sign(d)}</span></span>`).join("")
+// Splits the box in two halves of about the same weight until each holds one company.
+function split(list, x, y, w, h) {
+  if (list.length == 1) {
+    const [t, n, k, d] = list[0], m = Math.min(1, Math.abs(d) / 3)
+    map.insertAdjacentHTML("beforeend", `<div title="${n}: ${k}% of the fund, ${sign(d)}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;--f:${Math.max(11, Math.min(Math.sqrt(w * h) * .95, (w * map.clientWidth / 100 - 20) / 3.100))}px;background:color-mix(in srgb,${d < 0 ? "#b8442a" : "#11806a"} ${Math.round(18 + m * 82)}%,#2a313c)"><b>${t}</b><span>${sign(d)}</span></div>`)
+    return
+  }
+  const sum = list.reduce((a, c) => a + c[2], 0); let i = 0, a = 0
+  while (i < list.length - 1 && a + list[i][2] / 2 < sum / 2) a += list[i++][2]
+  const f = a / sum, r = map.clientWidth / map.clientHeight
+  if (w * r > h) { split(list.slice(0, i), x, y, w * f, h); split(list.slice(i), x + w * f, y, w * (1 - f), h) }
+  else { split(list.slice(0, i), x, y, w, h * f); split(list.slice(i), x, y + h * f, w, h * (1 - f)) }
+}
+const draw = () => { map.innerHTML = ""; split(q, 0, 0, 100, 100) }
+draw(); onresize = draw
+const bins = [1, 2, 3, 6, 10, 17, 26, 35, 41, 38, 29, 19, 11, 6, 4, 2]
+hist.innerHTML = bins.map((b, i) => `<rect x="${6 + i * 20.600}" y="${140 - b * 3}" width="18" height="${b * 3}" rx="2" fill="${i < 2 ? "#e0603f" : "#4d5b70"}"><title>${b} days</title></rect>`).join("") + `<path d="M46 20V140" stroke="#f2c14e" stroke-dasharray="3 3"/><text x="52" y="29" style="fill:#f2c14e">99% loss line</text><path d="M4 140.500H336" stroke="#2c3645"/><text x="6" y="158">−$7M</text><text x="172" y="158" text-anchor="middle">0</text><text x="334" y="158" text-anchor="end">+$6M</text>`
+stress.innerHTML = [["Rate shock", 9.2], ["Chip shortage", 7.4], ["Oil spike", 4.9], ["Port strikes", 3.6], ["Weak dollar", 1.800]].map(([n, v]) => `<div class="st"><span>${n}</span><i style="width:${v * 10.500}%;background:#e0603f"></i><span class="n">−${v.toFixed(1)}%</span></div>`).join("")
+</script>

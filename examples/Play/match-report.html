@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Match report</title>
+<meta name="pagedock:source" content="chatgpt">
+<meta name="pagedock:tags" content="football, analysis">
+<style>
+  :root { --y: #ffe14d; --k: #101312; --g: #157347 }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: var(--k); color: #f3f5f0; font: 14px/1.45 "Helvetica Neue", system-ui, sans-serif }
+  header { background: var(--y); color: var(--k); padding: 20px clamp(18px, 3.500vw, 48px) 16px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px } header b { font: 800 clamp(22px, 4.600vw, 52px)/.92 "Arial Black", "Helvetica Neue", system-ui; letter-spacing: -.045em; text-transform: uppercase } header b:last-child { text-align: right } .score { font: 800 clamp(52px, 10vw, 112px)/.85 "Arial Black", system-ui; letter-spacing: -.07em; font-variant-numeric: tabular-nums }
+  .bar { display: flex; justify-content: space-between; gap: 12px; padding: 10px clamp(18px, 3.500vw, 48px); font-size: 13px; color: #b9c2ba }
+  .pitch { margin: 0 clamp(18px, 3.500vw, 48px) } svg { display: block; width: 100% } svg text { font: 700 12px "Helvetica Neue", system-ui } .pl { cursor: pointer; transition: opacity .2s } .ln { transition: opacity .2s }
+  .tabs { display: flex; gap: 6px; padding: 0 clamp(18px, 3.500vw, 48px) 10px } .tabs button { font: 700 13px "Helvetica Neue", system-ui; border: 0; border-radius: 4px; padding: 7px 13px; background: #272d2a; color: #e7ece6; cursor: pointer } .tabs .on { background: var(--y); color: var(--k) }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding: 22px clamp(18px, 3.500vw, 48px) 40px } h2 { font-size: 16px; letter-spacing: -.01em; margin-bottom: 10px } .st { display: grid; grid-template-columns: 3em 1fr 3em; gap: 8px; text-align: center; padding: 5px 0; font-weight: 700 } .st span { font-weight: 400; color: #b9c2ba } .st i { grid-column: 1/-1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--y) calc(var(--v) - 2px), var(--k) calc(var(--v) - 2px) calc(var(--v) + 2px), #7fb4ff calc(var(--v) + 2px)) }
+  @media (max-width: 600px) { main { grid-template-columns: 1fr } }
+</style>
+<header><b>Harbor<br>City</b><span class="score">3–2</span><b>North<br>field</b></header>
+<div class="bar"><span>Coastal League, round 17</span><span id="who">Hover a player to see who they passed to</span></div>
+<div class="tabs" id="tabs"><button class="on">Harbor City</button><button>Northfield</button></div>
+<div class="pitch"><svg id="pitch" viewBox="0 0 740 400" role="img" aria-label="Passing network"></svg></div>
+<main><section><h2>How the chances added up</h2><svg id="xg" viewBox="0 0 340 190"></svg></section><section id="stats"><h2>The numbers</h2></section></main>
+<p style="padding:0 clamp(18px,3.500vw,48px) 30px;font-size:12.500px;color:#b9c2ba">Invented clubs, players and match.</p>
+<script>
+const T = [{ c: "#ffe14d", t: "#101312", p: [[1, "Brandt", 52, 200], [2, "Osei", 178, 62], [4, "Lind", 142, 152], [5, "Moreau", 142, 250], [3, "Tadic", 182, 340], [6, "Kaya", 268, 200], [8, "Ferro", 352, 122], [10, "Nwosu", 412, 226], [7, "Hale", 506, 64], [9, "Ruiz", 590, 190], [11, "Sato", 498, 334]], l: [[0, 2, 3], [0, 3, 4], [2, 1, 4], [2, 5, 6], [3, 5, 7], [3, 4, 5], [5, 6, 8], [5, 7, 9], [1, 6, 4], [1, 8, 5], [4, 7, 3], [4, 10, 6], [6, 7, 7], [6, 8, 6], [7, 9, 8], [7, 10, 7], [8, 9, 4], [10, 9, 5], [2, 3, 7]] },
+  { c: "#7fb4ff", t: "#0b1a30", p: [[1, "Petrov", 48, 200], [2, "Ames", 122, 84], [4, "Dube", 108, 166], [5, "Holm", 110, 240], [3, "Vega", 128, 322], [6, "Roche", 212, 154], [8, "Iqbal", 216, 252], [7, "Sund", 318, 74], [10, "Costa", 342, 200], [11, "Bell", 316, 330], [9, "Mbeki", 486, 206]], l: [[0, 2, 6], [0, 3, 5], [2, 3, 8], [2, 5, 4], [3, 6, 5], [1, 7, 5], [4, 9, 6], [5, 6, 5], [5, 8, 3], [6, 8, 4], [7, 8, 3], [9, 8, 2], [8, 10, 5], [0, 10, 4], [1, 5, 3], [4, 6, 3]] }]
+let field = ""; for (let i = 0; i < 10; i++) field += `<rect x="${i * 74}" width="74" height="400" fill="${i % 2 ? "#17804f" : "#157347"}"/>`
+field += `<g fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"><rect x="14" y="14" width="712" height="372"/><path d="M370 14V386"/><circle cx="370" cy="200" r="56"/><rect x="14" y="98" width="100" height="204"/><rect x="626" y="98" width="100" height="204"/><rect x="14" y="150" width="38" height="100"/><rect x="688" y="150" width="38" height="100"/><path d="M114 162a48 48 0 0 1 0 76M626 162a48 48 0 0 0 0 76"/></g>`
+function team(k) {
+  const d = T[k], deg = d.p.map((_, i) => d.l.reduce((a, l) => a + (l[0] == i || l[1] == i ? l[2] : 0), 0))
+  pitch.innerHTML = field + d.l.map(([a, b, w]) => `<path class="ln" data-l="${a},${b}" d="M${d.p[a][2]} ${d.p[a][3]}L${d.p[b][2]} ${d.p[b][3]}" stroke="${d.c}" stroke-width="${w * 1.150}" stroke-linecap="round" opacity=".6"/>`).join("") + d.p.map(([n, name, x, y], i) => `<g class="pl" data-i="${i}"><circle cx="${x}" cy="${y}" r="${11 + deg[i] * .33}" fill="${d.c}" stroke="#0c2b1c" stroke-width="2.500"/><text x="${x}" y="${y + 4.500}" text-anchor="middle" fill="${d.t}">${n}</text><text x="${x}" y="${y + 27 + deg[i] * .33}" text-anchor="middle" fill="#fff" stroke="#0c4a2d" stroke-width="3" paint-order="stroke">${name}</text></g>`).join("")
+  ;[...tabs.children].forEach((b, i) => b.classList.toggle("on", i == k))
+  const focus = i => { const near = new Set([i]); document.querySelectorAll(".ln").forEach(e => { const l = e.dataset.l.split(",").map(Number), on = i < 0 || l.includes(i); e.style.opacity = on ? "" : .07; if (on) l.forEach(v => near.add(v)) }); document.querySelectorAll(".pl").forEach((e, j) => e.style.opacity = i < 0 || near.has(j) ? 1 : .25); who.textContent = i < 0 ? "Hover a player to see who they passed to" : `${d.p[i][1]}: ${deg[i] * 3} passes` }
+  pitch.onmouseover = e => { const g = e.target.closest(".pl"); focus(g ? +g.dataset.i : -1) }; pitch.onmouseleave = () => focus(-1)
+}
+[...tabs.children].forEach((b, i) => b.onclick = () => team(i)); team(0)
+const G = [[[8, .1], [19, .42, 1], [33, .2], [51, .35, 1], [66, .24], [88, .61, 1]], [[14, .22, 1], [40, .31], [59, .12], [72, .48, 1], [81, .1]]], X = m => 26 + m * 3.300, Y = v => 164 - v * 72
+let s = [0, 1, 2].map(v => `<path d="M26 ${Y(v)}H324" stroke="#2b322e"/><text x="18" y="${Y(v) + 4}" fill="#b9c2ba" text-anchor="end" style="font-weight:400">${v}</text>`).join("") + [0, 45, 90].map(m => `<text x="${X(m)}" y="184" fill="#b9c2ba" text-anchor="middle" style="font-weight:400">${m}'</text>`).join("")
+G.forEach((g, k) => { let v = 0, d = `M${X(0)} ${Y(0)}`, dots = ""; for (const [m, q, goal] of g) { d += `H${X(m)}`; v += q; d += `V${Y(v)}`; if (goal) dots += `<circle cx="${X(m)}" cy="${Y(v)}" r="5.500" fill="${T[k].c}" stroke="#101312" stroke-width="2"><title>Goal, ${m}'</title></circle>` } s += `<path d="${d}H${X(90)}" fill="none" stroke="${T[k].c}" stroke-width="2.500"/>${dots}<text x="${X(90) - 2}" y="${Y(v) + (k ? 18 : -8)}" text-anchor="end" fill="${T[k].c}">${v.toFixed(2)}</text>` })
+xg.innerHTML = s
+stats.innerHTML += [["61%", "Possession", "39%", 61], [17, "Shots", 9, 65], [7, "On target", 5, 58], ["112 km", "Distance", "109 km", 51], [8, "Corners", 3, 73]].map(([a, n, b, v]) => `<div class="st" style="--v:${v}%;grid-template-columns:4em 1fr 4em">${a}<span>${n}</span>${b}<i></i></div>`).join("")
+</script>

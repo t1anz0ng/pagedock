@@ -24,7 +24,7 @@ go vet ./... && go test ./...       # once before a Go change goes onto main
 Go reuses the results of packages that didn't change.
 
 CI also builds the app and takes pictures of each screen with `scripts/screenshots.sh`. Changes don't wait for it: [AGENTS.md](AGENTS.md) says how they get onto `main`.
-The pictures in the README show its sample pages.
+The pictures in the README show the pages in [`examples/`](examples).
 
 ## Code
 
@@ -36,6 +36,7 @@ The pictures in the README show its sample pages.
 | `daemon/ingest` | Reads files, folders and zips, turns React code into pages, saves web files for offline use, and finds what still needs the internet. `web/` holds the unchanged files of React and Tailwind that go into those pages. |
 | `daemon/host` | Caddy configuration and the request log |
 | `daemon/manager` | Library on disk, versions, search, Vault, skill |
+| `examples/` | Made-up pages that the pictures show. `scripts/screenshots.sh` uses them as its library, and adds the ones in `scripts/screenshots/` on the way. |
 | `daemon/api` | Local API for the app, protected by a token that changes at each launch |
 
 [docs/architecture.md](docs/architecture.md) explains how these fit together, and why they work the way they do.
