@@ -54,13 +54,14 @@ Still open, so ask before you build on them:
 
 - Work on a Mac, not in the cloud: write, build and test there.
 - Each piece of work gets its own branch and worktree inside the repository, for example `git worktree add .worktree/toasts -b toasts`. Git ignores `.worktree/`. Start work that doesn't depend on other work right away, without waiting for a release.
-- When the checks below pass, put the change on `main` as one commit and push it, without force. Don't wait for a pull request or for CI, which only runs alongside. If `main` has moved, rebase and check again.
+- When the checks below pass, put the change on `main` as one commit and push it, without force. Don't wait for CI, which only runs alongside. If `main` has moved, rebase and check again.
 - After that, remove the worktree and its local branch: `git worktree remove .worktree/toasts && git branch -D toasts`.
 - Work that depends on another piece starts from that piece's branch.
 - Keep changes to files that other branches also edit small.
 - Every commit has this author and committer: `t1anz0ng <3898642+t1anz0ng@users.noreply.github.com>`.
 - Commits, pull requests and release notes carry no AI attribution: no `Co-Authored-By`, no "Generated with" line and no session links.
-- Never merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit. If someone sends a pull request, put it on `main` the same way, then close it.
+- No pull requests on GitHub for now. If a change had to come from the cloud on a temporary branch, put it on `main` the same way and delete that branch on GitHub right after.
+- Never merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit.
 - Only the branch that is being released changes `scripts/Info.plist` and `scripts/release-notes.md`. Release only when the maintainer says so.
 - This repository is public. Never commit secrets, private details, or the content of anyone's artifacts. Tests use made-up pages.
 
