@@ -30,7 +30,7 @@ struct CachedArtifactsView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Artifacts from the Claude app").font(.system(size: ui(16, 18), weight: .semibold))
-                Text("Only the ones opened on this Mac. For everything in your account, use With Claude Code.")
+                Text("Only the ones opened on this Mac. For everything in your account, use Claude Code instead.")
                     .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
             }
             list.frame(height: min(280, max(110, CGFloat(found?.items.count ?? 0) * 46))).frame(maxWidth: .infinity)

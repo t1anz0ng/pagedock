@@ -8,7 +8,7 @@ struct SetupView: View {
     @State private var choosing = false // artifacts from the Claude app
     @State private var explaining = false // what Claude Code will do
 
-    private static let example = "Make a sample dashboard and save it to PageDock."
+    private static let example = "Save a sample dashboard to PageDock."
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,15 +22,17 @@ struct SetupView: View {
                 ForEach(skill?.targets ?? []) { t in
                     Toggle(t.id == "claude" ? t.name : "Other agents", isOn: Binding(get: { t.installed }, set: { set(t.id, $0) }))
                         .toggleStyle(.checkbox).fixedSize().help("\(t.name)\n\(t.path)")
-                    if t.outdated { Button("Update") { set(t.id, true) } }
+                }
+                if let old = skill?.targets.filter(\.outdated), !old.isEmpty {
+                    Button("Update") { for t in old { set(t.id, true) } }.help("The installed skill is from an older version of PageDock.")
                 }
                 copyButton("skill", "Copy Skill", "Copy the skill, to paste into another agent's instructions", skill?.text)
             }
             row("tray.and.arrow.down.fill", .orange, "Import", "You see a list first, and choose. Originals stay where they are.") {
-                Button("From Claude app…") { choosing = true }
+                Button("Claude app…") { choosing = true }
                     .help("Artifacts you have opened in the Claude desktop app on this Mac. No agent needed.")
                 if let link = AgentLink.claudeCode {
-                    Button("With Claude Code…") { explaining = true }
+                    Button("Claude Code…") { explaining = true }
                         .help("Pages on this Mac, and all artifacts in your Claude account.")
                         .popover(isPresented: $explaining, arrowEdge: .bottom) {
                             VStack(alignment: .leading, spacing: 10) {
@@ -65,6 +67,7 @@ struct SetupView: View {
             Spacer(minLength: 8)
             content()
         }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading) // a long row must not widen the window
         .padding(.horizontal, 10).frame(height: ui(39, 47))
         .overlay(alignment: .bottom) { if !last { Color.line.frame(height: 1).padding(.leading, 36) } }
     }
