@@ -23,6 +23,7 @@ Sort them, search inside them, and open them without internet.
 ### Collect
 
 - **Add pages your way.** Drop HTML files, folders or zips on the window, or paste HTML with <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd>.
+- **React code works too.** Paste a component, or add a `.jsx` or `.tsx` file, and PageDock makes it a page that works offline.
 - **Let your agent save them.** Claude Code, Codex, Cursor, Gemini CLI and others can put a page in PageDock and give you its link.
 - **Ask for a change in any chat.** Copy for Agent copies a page's title, link and file, so an agent knows what to edit.
 - **Bring in what you already have.** Import artifacts from the Claude app, or let an agent find pages on your Mac and in your Claude account.
@@ -65,11 +66,11 @@ Any tool that gives you an HTML file works with PageDock. This is how to bring p
 | **Google Antigravity** | Add the skill and ask, or choose **Export Artifact** on an HTML artifact and add the file | ✅ Direct |
 | **Cursor** (now Grok Build) | Add the skill, then ask for an HTML page instead of a canvas | ✅ Direct |
 | **Cursor canvas** | It needs Cursor to work. Ask the agent to make it again as an HTML page. | ❌ Not yet |
-| **ChatGPT** | Ask for one HTML file, copy the code, and press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> in PageDock | 🟡 By hand |
-| **Gemini Canvas** | Ask for one HTML file, copy it from the **Code** view, and press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> in PageDock | 🟡 By hand |
+| **ChatGPT** | Copy the HTML or React code and press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> in PageDock | 🟡 By hand |
+| **Gemini Canvas** | Copy the code from the **Code** view and press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd> in PageDock | 🟡 By hand |
 | **v0, Lovable, Manus** | Download the code, build it as a static site, and add the built folder. Apps that need a server don't work. | 🟡 After a build |
 
-React code has to become HTML first, so ask the tool for a plain HTML page. Parts of a page that use the tool's own
+React code has to be one component in one file. For anything larger, ask the tool for one HTML file. Parts of a page that use the tool's own
 AI, accounts or online data may stop working outside that tool. [More about each tool](docs/ai-tools.md)
 
 ## Install

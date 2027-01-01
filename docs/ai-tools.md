@@ -2,14 +2,16 @@
 
 What each tool makes, where it keeps it, and how it gets into PageDock. The short version is in the [README](../README.md#supported-tools).
 
-Checked on 1 January 2027 against PageDock 0.0.7 and the makers' documentation. What PageDock does comes from its code. What the tools do
+Checked on 1 January 2027 against PageDock 0.0.8 and the makers' documentation. What PageDock does comes from its code. What the tools do
 comes from the linked pages, and not every path was tried in the tool itself. Tools change often, so check the links before you build on this.
 
 ## What PageDock accepts
 
 - An HTML or SVG file, a folder or a zip with an HTML page in it, or HTML from the clipboard.
-- Not JSX, TSX or Markdown. They must become HTML first. A project that still has to be built can be added by mistake, because it
-  often has an `index.html`, but the page stays empty. If the built folder (`dist`, `build` or `out`) is there, PageDock uses that.
+- A React component in one file, pasted or added as a `.jsx` or `.tsx` file. PageDock puts React, Tailwind and the libraries it uses into the page.
+  Other libraries than those two need internet once, while the page is made. A `.jsx` or `.tsx` file that is only saved in the Vault doesn't become a page.
+- Not Markdown, and not a project that still has to be built. PageDock says so when you add one. If the built folder (`dist`, `build` or `out`) is there,
+  PageDock uses that.
 - Only files. Apps that need their own server or database don't run.
 
 There are three ways in:
@@ -23,23 +25,21 @@ The skill goes to `~/.claude/skills` for Claude Code and to `~/.agents/skills` f
 [Antigravity](https://antigravity.google/docs/skills/) and [GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
 says that they read the second folder. Agents that run in the cloud can't reach PageDock on your Mac.
 
-After 0.0.7, PageDock also takes a single React component, pasted or as a `.jsx` or `.tsx` file. It has to be in one file. And it says when a project still has to be built.
-
 The source label on a page, such as Lovable or Perplexity, only says where a page came from. It doesn't mean that PageDock can import from that tool.
 
 ## Overview
 
-| Tool | What it makes | Where it is kept | How to get it out | PageDock 0.0.7 |
+| Tool | What it makes | Where it is kept | How to get it out | PageDock 0.0.8 |
 | --- | --- | --- | --- | --- |
 | Claude artifacts | Web pages | Claude account | Export as HTML | Import, or by hand |
 | Claude Docs and Slides | Claude's own formats | Claude account | Docs as HTML and others. Slides as PowerPoint or PDF. | Docs by hand. Slides no. |
 | Claude Design | Designs with artboards | Claude account | Standalone HTML, zip, PDF, PNG | Import if opened in the app, or by hand |
 | Claude Code, Codex, Gemini CLI | Files you ask for, including HTML | Your project | Already a file | Direct |
 | Cursor canvas | `.canvas.tsx` source | A folder of Cursor's on your Mac | A link for teammates | No |
-| ChatGPT | HTML, React and SVG code blocks | The chat | Copy the code | By hand, HTML and SVG only |
+| ChatGPT | HTML, React and SVG code blocks | The chat | Copy the code | By hand: HTML, SVG, and React in one file |
 | ChatGPT visualizations and Sites | Interactive views, hosted sites | ChatGPT | Varies | No, unless you get an HTML file |
 | Google Antigravity | Markdown, media, HTML widgets | The conversation | Export Artifact | Direct, or by hand |
-| Gemini Canvas | Docs, slides, apps | Gemini account | Copy the code | By hand, HTML only |
+| Gemini Canvas | Docs, slides, apps | Gemini account | Copy the code | By hand: HTML, and React in one file |
 | v0 | Next.js apps | v0 account | Code, GitHub | After a static build |
 | Lovable | React apps, often with a server | Lovable account | Zip, Git | Older apps after a build |
 | Manus | Websites and apps | Manus account or a local folder | Code | After a static build |
@@ -77,7 +77,7 @@ and we found no HTML export. The way around it is to ask the agent for an HTML p
 
 OpenAI [replaced canvas](https://help.openai.com/en/articles/6825453-chatgpt-release-notes) in newer models with writing blocks and code blocks (28 May 2026).
 [Code blocks](https://help.openai.com/en/articles/20001246-working-with-writing-blocks-and-code-blocks-in-chatgpt) preview HTML, React and SVG, and can be
-copied. HTML and SVG work in PageDock. React doesn't, so ask for one HTML file.
+copied. All three work in PageDock. React code has to be one component in one file.
 
 [Visualizations](https://learn.chatgpt.com/docs/visualizations) are interactive views in a chat. Their downloads vary by result.
 [Sites](https://learn.chatgpt.com/docs/sites) are hosted by OpenAI. A site made from a local project has its source on your Mac, but it may need a build and a server.
@@ -91,7 +91,7 @@ PageDock doesn't take. [Generative UI](https://antigravity.google/docs/commands/
 The copy doesn't have the app's theme colors, so it can look different.
 
 **Gemini Canvas** shows an app's code in its [Code view](https://support.google.com/gemini/answer/16047321), where it can be copied. The help page lists exports to Docs, Slides and
-Colab, and none to an HTML file. Gemini features and shared data inside an app won't work outside Gemini.
+Colab, and none to an HTML file. HTML and single React components can be pasted into PageDock. Gemini features and shared data inside an app won't work outside Gemini.
 
 **Gemini CLI** writes ordinary files and reads the skill.
 
