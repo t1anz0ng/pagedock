@@ -1,0 +1,32 @@
+name: Publish
+# Releases the exact DMG that an earlier run of the Release workflow built, after someone has tried it.
+on:
+  workflow_dispatch:
+    inputs:
+      artifact:
+        description: Id of the PageDock.dmg artifact
+        required: true
+      commit:
+        description: Commit to tag
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARTIFACT: ${{ inputs.artifact }}
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+      - run: |
+          version=$(python3 -c "import plistlib; print(plistlib.load(open('scripts/Info.plist', 'rb'))['CFBundleShortVersionString'])")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > PageDock.dmg
+          test "$(tail -c 512 PageDock.dmg | head -c 4)" = koly # the mark at the end of a disk image
+          sha256sum PageDock.dmg
+          gh release create "v$version" PageDock.dmg --target "$COMMIT" --title "PageDock $version" --notes-file scripts/release-notes.md

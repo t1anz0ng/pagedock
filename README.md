@@ -31,8 +31,8 @@ open dist/PageDock.app
 ```
 
 `scripts/build-app.sh --package` makes `dist/PageDock.dmg` for Apple silicon and Intel.
-To publish a release, set a new version in `scripts/Info.plist` and run the **Release** workflow with
-**publish** on. Without it, the workflow only builds the DMG for a look first.
+To publish a release, set a new version in `scripts/Info.plist` and run the **Release** workflow.
+It builds the DMG for a look first. Then run **Publish** to release that same file.
 
 ## Put pages in
 
