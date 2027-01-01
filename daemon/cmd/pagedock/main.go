@@ -45,7 +45,12 @@ func run() error {
 	if err := os.MkdirAll(*data, 0o700); err != nil {
 		return err
 	}
-	unlock, err := lock(filepath.Join(*data, "lock"))
+	unlock, err := lock(filepath.Join(*data, "lock"), *attached)
+	var open *alreadyOpen
+	if errors.As(err, &open) && *attached {
+		// The app shows the copy that is open instead of starting a second one.
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]int{"openIn": open.app})
+	}
 	if err != nil {
 		return err
 	}
@@ -97,22 +102,4 @@ func run() error {
 		return err
 	}
 	return nil
-}
-
-// lock keeps two copies from writing to one library. It waits a little for an old copy to finish.
-func lock(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	for i := 0; ; i++ {
-		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
-			return func() { f.Close() }, nil
-		}
-		if i == 30 {
-			f.Close()
-			return nil, errors.New("another copy of PageDock is already using this library")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }

@@ -144,7 +144,7 @@ func (Notify) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Hand
 const loadsPath = "/_pagedock/loads"
 
 // loadsPolicy blocks nothing. It makes browsers report each address that isn't on this computer.
-const loadsPolicy = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; report-uri " + loadsPath
+const loadsPolicy = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:* http://*.localhost:* ws://*.localhost:*; report-uri " + loadsPath
 
 // Loads receives those reports. A page could send false ones, but only about itself.
 type Loads struct {
@@ -177,22 +177,28 @@ func (l Loads) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Han
 }
 
 // Index lists the library, so it can be browsed from a phone.
-type Index struct{}
+type Index struct {
+	// Missing makes it say that there is no such page, with this address as the way back.
+	Missing string `json:"missing,omitempty"`
+}
 
 func (Index) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{ID: "http.handlers.pagedock_index", New: func() caddy.Module { return new(Index) }}
 }
 
-func (Index) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Handler) error {
+func (i Index) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Handler) error {
 	var l *Listing
-	if h := hooks.Load(); h != nil && h.Index != nil {
+	if h := hooks.Load(); h != nil && h.Index != nil && i.Missing == "" {
 		l = h.Index(strings.TrimSuffix(r.URL.Path, "/"))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	if l == nil {
 		w.WriteHeader(http.StatusNotFound)
-		l = &Listing{Title: "Page not found", Up: "/"}
+		l = &Listing{Title: "Page not found", Up: i.Missing}
+		if l.Up == "" {
+			l.Up = "/"
+		}
 	}
 	return indexPage.Execute(w, l)
 }

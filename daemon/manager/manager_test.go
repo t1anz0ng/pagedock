@@ -21,6 +21,17 @@ import (
 
 // These tests run against a real in-process Caddy.
 
+func TestMain(m *testing.M) {
+	// Browsers know that every .localhost name is this computer. Not every system does.
+	http.DefaultTransport.(*http.Transport).DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if name, port, _ := net.SplitHostPort(addr); strings.HasSuffix(name, ".localhost") {
+			addr = "localhost:" + port
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	os.Exit(m.Run())
+}
+
 func open(t *testing.T) (*Manager, string) {
 	t.Helper()
 	home := t.TempDir()
@@ -152,7 +163,7 @@ func TestBuiltAppInPlace(t *testing.T) {
 	write(t, filepath.Join(app, "dist", "assets", "a.js"), "app()")
 	write(t, filepath.Join(app, "dist", ".env"), "SECRET")
 	p := publish(t, m, Publish{Path: app, Link: true})
-	if p.Port == 0 || p.Root != filepath.Join(app, "dist") {
+	if p.Root != filepath.Join(app, "dist") {
 		t.Fatalf("%+v", p)
 	}
 	want(t, p.URL+"assets/a.js", 200, "app()")
@@ -236,7 +247,7 @@ func TestDropFolder(t *testing.T) {
 	}
 
 	// Web pages may not call it, whatever address they use for this Mac.
-	for k, v := range map[string]string{"Origin": "http://localhost:42000", "Sec-Fetch-Site": "same-origin", "Host": "evil.example"} {
+	for k, v := range map[string]string{"Origin": "http://abc.localhost:8080", "Sec-Fetch-Site": "same-origin", "Host": "evil.example"} {
 		req, _ := http.NewRequest("POST", cfg.NotifyURL, nil)
 		req.Header.Set(k, v)
 		if k == "Host" {
@@ -337,12 +348,17 @@ func TestReopenKeepsLibrary(t *testing.T) {
 }
 
 func TestPagesAreSeparateOrigins(t *testing.T) {
-	m, home := open(t)
+	m, _ := open(t)
 	a := publish(t, m, Publish{HTML: "<title>A</title>one"})
 	b := publish(t, m, Publish{HTML: "<title>B</title>two"})
-	if a.Port == b.Port || a.Port == m.State().Settings.Port {
-		t.Fatal("pages share an origin")
+	port := strconv.Itoa(m.State().Settings.Port)
+	if a.URL != "http://"+a.ID+".localhost:"+port+"/" || b.URL == a.URL || a.Port != 0 {
+		t.Fatal(a.URL, b.URL, a.Port)
 	}
+	want(t, a.URL, 200, "one")
+	want(t, b.URL, 200, "two")
+	want(t, "http://other.localhost:"+port+"/", 404, "Page not found")
+	want(t, "http://other.localhost:"+port+a.Path+"/", 404, "Page not found")
 	// The library's own origin must never answer with a page's content.
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := c.Get(m.State().BaseURL + a.Path + "/")
@@ -353,35 +369,153 @@ func TestPagesAreSeparateOrigins(t *testing.T) {
 	if res.StatusCode != 307 || res.Header.Get("Location") != a.URL || res.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Fatal(res.StatusCode, res.Header)
 	}
+}
 
-	// A port taken while PageDock was closed is replaced.
+// old turns a library into one from before pages had names.
+func old(t *testing.T, m *Manager) *Manager {
+	t.Helper()
 	m.Close()
-	var other net.Listener
-	var err2 error
-	for range 40 { // the port can take a moment to come free
-		if other, err2 = net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(a.Port)); err2 == nil {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
+	var l library.Library
+	data, err := os.ReadFile(m.file())
+	if err != nil || json.Unmarshal(data, &l) != nil {
+		t.Fatal(err)
 	}
-	if err2 != nil {
-		t.Fatal(err2)
+	l.Format, l.LastPort, l.FormerPorts = 0, 0, nil
+	for i := range l.Pages {
+		l.Pages[i].Port = freePort(43000 + i*20)
 	}
-	defer other.Close()
-	// Caddy closes its ports in any order, so the library's own port can take a moment longer.
-	within(t, 2*time.Second, "the library's port is free", func() bool { return host.PortFree(m.State().Settings.Port) })
-	m2, err := Open(m.dir, home)
+	if err := m.save(l); err != nil {
+		t.Fatal(err)
+	}
+	return reopen(t, m)
+}
+
+func reopen(t *testing.T, m *Manager) *Manager {
+	t.Helper()
+	m.Close()
+	m2, err := Open(m.dir, m.home)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer m2.Close()
+	t.Cleanup(m2.Close)
 	if s := m2.State(); !s.Running {
 		t.Fatalf("not hosting: %s", s.Error)
 	}
-	if q := m2.Page(a.ID); q.Port == a.Port {
-		t.Fatal("kept a busy port")
+	return m2
+}
+
+// visit opens an address as a browser tab does, and returns where it is sent.
+func visit(t *testing.T, url string) string {
+	t.Helper()
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("Accept", "text/html")
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	want(t, m2.Page(a.ID).Link, 200, "one")
+	res.Body.Close()
+	return res.Header.Get("Location")
+}
+
+func TestOldPagePortsKeepWorking(t *testing.T) {
+	m, _ := open(t)
+	id := publish(t, m, Publish{HTML: "<title>A</title>one"}).ID
+	m = old(t, m)
+	p := m.Page(id)
+	was := "http://localhost:" + strconv.Itoa(p.OldPort)
+	if p.OldPort == 0 || visit(t, was+"/x?y=1") != p.URL+"x?y=1" {
+		t.Fatal(p.OldPort, visit(t, was+"/x?y=1"))
+	}
+	// A browser goes past the old address first, to collect what the page saved there. Programs don't.
+	if to := visit(t, p.URL+"?y=1"); !strings.HasPrefix(to, was+"/_pagedock/move?trip=") {
+		t.Fatal(to)
+	}
+	want(t, p.URL, 200, "one")
+
+	// The page still works when another app has its old port.
+	m.Close()
+	within(t, 2*time.Second, "the port is free", func() bool { return host.PortFree(p.OldPort) })
+	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(p.OldPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	m = reopen(t, m)
+	if q := m.Page(id); q.OldPort != p.OldPort || visit(t, q.URL) != "" {
+		t.Fatal(q.OldPort, visit(t, q.URL))
+	}
+}
+
+func TestPagesKeepPortsWhereNamesDontWork(t *testing.T) {
+	namesWork = func() bool { return false }
+	defer func() { namesWork = host.NamesWork }()
+	m, _ := open(t)
+	a := publish(t, m, Publish{HTML: "<title>A</title>one"})
+	b := publish(t, m, Publish{HTML: "<title>B</title>two"})
+	if a.Port == 0 || a.Port == b.Port || a.URL != "http://localhost:"+strconv.Itoa(a.Port)+"/" || visit(t, a.URL) != "" {
+		t.Fatal(a.Port, b.Port, a.URL)
+	}
+	want(t, a.Link, 200, "one")
+	// After a system update they move to names, and their data is collected.
+	namesWork = func() bool { return true }
+	m = reopen(t, m)
+	if q := m.Page(a.ID); q.URL == a.URL || !strings.HasPrefix(visit(t, q.URL), a.URL) {
+		t.Fatal(q.URL)
+	}
+}
+
+func TestBusyPortIsReplacedForNow(t *testing.T) {
+	m, home := open(t)
+	p := publish(t, m, Publish{HTML: "<title>A</title>one"})
+	chosen := m.State().Settings.Port
+	m.Close()
+	within(t, 2*time.Second, "the port is free", func() bool { return host.PortFree(chosen) })
+	l, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(chosen))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	m = reopen(t, m)
+	s := m.State()
+	if s.Settings.Port == chosen || !strings.Contains(s.PortNote, strconv.Itoa(chosen)) {
+		t.Fatalf("%+v", s)
+	}
+	config, _ := os.ReadFile(filepath.Join(home, ".pagedock", "config.json"))
+	if !strings.Contains(string(config), strconv.Itoa(s.Settings.Port)) {
+		t.Fatal(string(config))
+	}
+	want(t, m.Page(p.ID).URL, 200, "one")
+	visit(t, m.Page(p.ID).URL) // can't go past the chosen port now
+
+	// The chosen port is used again when it is free, and data saved meanwhile is collected.
+	l.Close()
+	m = reopen(t, m)
+	q, now := m.Page(p.ID), m.State()
+	if now.Settings.Port != chosen || now.PortNote != "" || q.URL != p.URL {
+		t.Fatalf("%+v", now)
+	}
+	to := visit(t, q.URL)
+	if !strings.HasPrefix(to, host.PageOrigin(p.ID, s.Settings.Port)+"/_pagedock/move?trip=") {
+		t.Fatal(to)
+	}
+	want(t, to, 200, "indexedDB")
+
+	// Nobody else can put data into a page.
+	for origin, code := range map[string]int{"https://evil.example": 403, host.PageOrigin(p.ID, s.Settings.Port): 200} {
+		_, trip, _ := strings.Cut(to, "trip=")
+		body := "--x\r\nContent-Disposition: form-data; name=\"trip\"\r\n\r\n" + trip + "\r\n--x\r\nContent-Disposition: form-data; name=\"data\"\r\n\r\n{}\r\n--x--\r\n"
+		req, _ := http.NewRequest("POST", q.URL+"_pagedock/keep", strings.NewReader(body))
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+		req.Header.Set("Origin", origin)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != code {
+			t.Fatal(origin, res.StatusCode)
+		}
+	}
 }
 
 func TestOldVersionsArePruned(t *testing.T) {
@@ -417,12 +551,16 @@ func TestSharingOnNetwork(t *testing.T) {
 			t.Fatalf("lan=%v: %s", lan, s.Error)
 		}
 		want(t, p.URL, 200, "shared")
+		port := m.Page(p.ID).Port // given when sharing starts
+		if port == 0 || visit(t, p.URL) != "" {
+			t.Fatal(port, visit(t, p.URL))
+		}
 		ip := lanIP()
 		if ip == "" {
 			t.Skip("no local network here")
 		}
 		c := http.Client{Timeout: 2 * time.Second}
-		res, err := c.Get("http://" + ip + ":" + strconv.Itoa(p.Port) + "/")
+		res, err := c.Get("http://" + ip + ":" + strconv.Itoa(port) + "/")
 		if err == nil {
 			res.Body.Close()
 		}

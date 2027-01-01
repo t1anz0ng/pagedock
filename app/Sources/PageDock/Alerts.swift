@@ -123,6 +123,11 @@ final class Alerts {
 
     func remember(_ action: OpenWindowAction) { openWindow = { action(id: "main") } }
 
+    func showLibrary() {
+        openWindow?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     func pages(_ ids: [String]) -> [Page] { ids.compactMap(Store.shared.page) }
 
     func summary(_ kind: Kind) -> String {
@@ -137,8 +142,7 @@ final class Alerts {
     func open(_ kind: Kind) {
         dismiss()
         let store = Store.shared, wasOpen = libraryWindow?.isVisible == true
-        openWindow?()
-        NSApp.activate(ignoringOtherApps: true)
+        showLibrary()
         switch kind {
         case .pages(let ids):
             let pages = pages(ids)

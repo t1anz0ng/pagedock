@@ -86,8 +86,12 @@ type Page struct {
 	LinkStamp string `json:"linkStamp,omitempty"`
 	SPA       bool   `json:"spa"`
 	Browse    bool   `json:"browse"`
-	// Port gives the page an origin of its own, so other pages' scripts can't read it.
-	Port     int       `json:"port"`
+	// Port is a port that only this page uses, for other devices on the network and for browsers that
+	// can't open the page's name on the shared port. It is 0 until one is needed.
+	Port int `json:"port"`
+	// OldPort is where the page was before it had a name on the shared port. Links and saved data
+	// may still point there.
+	OldPort  int       `json:"oldPort,omitempty"`
 	Current  int       `json:"current"`
 	Versions []Version `json:"versions"`
 
@@ -113,7 +117,23 @@ func (p *Page) CurrentVersion() Version {
 	return Version{}
 }
 
+// FormerPort is a shared port that is no longer used.
+type FormerPort struct {
+	Port int       `json:"port"`
+	Left time.Time `json:"left"`
+}
+
 type Library struct {
+	// Format is 1 when pages have names on the shared port. Before that each had only a port.
+	Format int `json:"format,omitempty"`
+	// LastPort is the shared port that was really used last, which differs from the one in Settings
+	// while another app holds that.
+	LastPort int `json:"lastPort,omitempty"`
+	// FormerPorts were used before it. Browsers may keep data of the pages there.
+	FormerPorts []FormerPort `json:"formerPorts,omitempty"`
+	// Secret signs the cookies that remember which saved data was copied.
+	Secret string `json:"secret,omitempty"`
+
 	Settings   Settings   `json:"settings"`
 	Categories []Category `json:"categories"`
 	Folders    []Folder   `json:"folders"`

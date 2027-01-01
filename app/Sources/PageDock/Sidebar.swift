@@ -338,6 +338,9 @@ struct ServerPopover: View {
             }
             address(state.baseUrl)
             if !state.lanUrl.isEmpty { address(state.lanUrl) }
+            if !state.portNote.isEmpty {
+                Text(state.portNote).font(.system(size: 12)).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+            }
             if status == .failed {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(state.error, systemImage: "exclamationmark.triangle").foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true)

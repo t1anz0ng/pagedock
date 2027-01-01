@@ -22,7 +22,7 @@ SwiftUI app  ── token-protected API, random port ──▶  Go helper (daemo
 
 - The app shows things and asks for changes. The helper owns the library and every rule about it. Put logic in the helper.
 - The app starts the helper and the helper ends with it. Only one helper can use a library at a time.
-- Every page has its own port, so the scripts of one page can't read another page.
+- Every page has its own address, `<id>.localhost`, on one shared port, so the scripts of one page can't read another page. Cookies aren't private to a page in Safari, so never trust an unsigned one.
 
 ## Never break an update
 

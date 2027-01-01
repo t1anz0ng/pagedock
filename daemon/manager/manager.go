@@ -29,6 +29,7 @@ const maxRequests = 500
 type Manager struct {
 	dir    string
 	home   string
+	names  bool // pages have names on the shared port
 	server host.Server
 
 	scan        sync.Mutex        // one drop folder scan at a time
@@ -45,6 +46,9 @@ type Manager struct {
 	mu       sync.RWMutex
 	lib      library.Library
 	hostErr  string
+	port     int                       // the shared port in use, or 0
+	pick     bool                      // look at the chosen port again, even if the one in use is fine
+	moved    string                    // why another port than the chosen one is in use
 	text     map[string]string         // page id to searchable text
 	needs    map[string][]library.Need // page id to what its code uses from the internet
 	absent   map[string][]string       // page id to its own files that aren't there
@@ -70,7 +74,7 @@ type Activity struct {
 	Kind   string    `json:"kind"`   // "agent", "file" or "server"
 	Source string    `json:"source"` // the tool that made the page, when it is known
 	Detail string    `json:"detail"`
-	Result string    `json:"result"` // "added", "updated", "unchanged", "started", "stopped" or "failed"
+	Result string    `json:"result"` // "added", "updated", "unchanged", "started", "stopped", "moved" or "failed"
 	PageID string    `json:"pageId"`
 }
 
@@ -99,9 +103,11 @@ type Import struct {
 const importGap = 5 * time.Minute
 
 type State struct {
-	Settings   library.Settings   `json:"settings"`
-	Running    bool               `json:"running"`
-	Error      string             `json:"error"`
+	Settings library.Settings `json:"settings"`
+	Running  bool             `json:"running"`
+	Error    string           `json:"error"`
+	// PortNote says why another port than the chosen one is in use.
+	PortNote   string             `json:"portNote"`
 	BaseURL    string             `json:"baseUrl"`
 	LANURL     string             `json:"lanUrl"`
 	DataDir    string             `json:"dataDir"`
@@ -112,11 +118,14 @@ type State struct {
 	Import     *Import            `json:"import"`
 }
 
+// namesWork can be replaced in tests.
+var namesWork = host.NamesWork
+
 func newID() string { return strings.ToLower(rand.Text()[:12]) }
 
 // Open loads the library in dir. home is where the drop folder, config and skills live.
 func Open(dir, home string) (*Manager, error) {
-	m := &Manager{dir: dir, home: home, watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), focusLinked: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
+	m := &Manager{dir: dir, home: home, names: namesWork(), watch: make(chan struct{}, 1), focus: make(chan struct{}, 1), focusLinked: make(chan struct{}, 1), text: map[string]string{}, needs: map[string][]library.Need{}, absent: map[string][]string{}, failed: map[string]string{}, subs: map[chan Event]bool{}}
 	for _, d := range []string{"pages", "Removed"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -125,7 +134,7 @@ func Open(dir, home string) (*Manager, error) {
 	data, err := os.ReadFile(m.file())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		m.lib = library.Library{Settings: library.Settings{Port: freePort(8080), Hosting: true, Offline: true, DropDir: filepath.Join(home, "PageDock"), KeepVersions: 20}}
+		m.lib = library.Library{Format: 1, Settings: library.Settings{Port: freePort(8080), Hosting: true, Offline: true, DropDir: filepath.Join(home, "PageDock"), KeepVersions: 20}}
 		if err := m.save(m.lib); err != nil {
 			return nil, err
 		}
@@ -134,6 +143,21 @@ func Open(dir, home string) (*Manager, error) {
 	default:
 		if err := json.Unmarshal(data, &m.lib); err != nil {
 			return nil, fmt.Errorf("library.json is damaged: %w", err)
+		}
+		if m.lib.Format == 0 {
+			m.lib.Format = 1
+			for i := range m.lib.Pages {
+				m.lib.Pages[i].OldPort = m.lib.Pages[i].Port
+			}
+			if err := m.save(m.lib); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if m.lib.Secret == "" {
+		m.lib.Secret = rand.Text()
+		if err := m.save(m.lib); err != nil {
+			return nil, err
 		}
 	}
 	m.clean()
@@ -252,14 +276,26 @@ func (m *Manager) readText(p *library.Page) string {
 }
 
 func (m *Manager) apply() {
+	m.choosePort()
 	m.fixPorts()
 	m.mu.RLock()
 	var plan *host.Plan
 	if m.lib.Settings.Hosting {
-		plan = &host.Plan{Port: m.lib.Settings.Port, LAN: m.lib.Settings.LAN, CaddyDir: filepath.Join(m.dir, "caddy")}
+		plan = &host.Plan{Port: m.port, LAN: m.lib.Settings.LAN, Names: m.names, Secret: m.lib.Secret, CaddyDir: filepath.Join(m.dir, "caddy")}
+		for _, f := range m.lib.FormerPorts {
+			plan.Former = append(plan.Former, host.Former{Port: f.Port, Left: f.Left.Unix()})
+		}
 		for i := range m.lib.Pages {
 			if p := &m.lib.Pages[i]; p.Enabled {
-				plan.Sites = append(plan.Sites, host.Site{ID: p.ID, Path: m.lib.PagePath(p), Root: m.root(p), Entry: p.CurrentVersion().Entry, SPA: p.SPA, Browse: p.Browse, Port: p.Port})
+				s := host.Site{ID: p.ID, Path: m.lib.PagePath(p), Root: m.root(p), Entry: p.CurrentVersion().Entry, SPA: p.SPA, Browse: p.Browse}
+				if m.ownPorts() {
+					s.Port = p.Port
+				}
+				// Another app may have taken the old port. Then it can't be helped, and the page works without it.
+				if m.names && p.OldPort != 0 && p.OldPort != m.port && m.free(p.OldPort) {
+					s.OldPort = p.OldPort
+				}
+				plan.Sites = append(plan.Sites, s)
 			}
 		}
 	}
@@ -278,7 +314,7 @@ func (m *Manager) apply() {
 			m.started = time.Now().UTC()
 		}
 	}
-	address := "localhost:" + strconv.Itoa(m.lib.Settings.Port)
+	address := "localhost:" + strconv.Itoa(m.shared())
 	m.mu.Unlock()
 	switch {
 	case failed:
@@ -293,15 +329,97 @@ func (m *Manager) apply() {
 // firstPagePort starts a range that common developer tools and macOS itself leave alone.
 const firstPagePort = 42000
 
-// fixPorts moves pages whose port was taken by another app while PageDock was closed.
+// free reports whether PageDock can listen on a port, or does so already.
+func (m *Manager) free(port int) bool { return m.server.Holds(port) || host.PortFree(port) }
+
+// shared is the port that all pages share. The caller holds mu.
+func (m *Manager) shared() int {
+	if m.port != 0 {
+		return m.port
+	}
+	return m.lib.Settings.Port
+}
+
+// ownPorts reports whether pages need ports of their own. The caller holds mu.
+func (m *Manager) ownPorts() bool { return !m.names || m.lib.Settings.LAN }
+
+// portWait is how long a copy of PageDock that is closing may take to give up its port.
+const portWait = 2 * time.Second
+
+// choosePort decides which port to use for now. It is the one in Settings, unless another app holds
+// that. Then it is the next free one until hosting starts again, because pages' links and what
+// browsers saved for them belong to the chosen port.
+func (m *Manager) choosePort() {
+	m.mu.Lock()
+	want, now, hosting, pick := m.lib.Settings.Port, m.port, m.lib.Settings.Hosting, m.pick
+	m.pick = false
+	if !hosting {
+		m.port, m.moved = 0, ""
+	}
+	m.mu.Unlock()
+	if !hosting || now != 0 && !pick && m.server.Holds(now) {
+		return
+	}
+	port, why := want, ""
+	for end := time.Now().Add(portWait); !m.free(port) && time.Now().Before(end); {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !m.free(port) {
+		m.mu.RLock()
+		for port = want + 1; port < 65535 && m.portOK(&m.lib, port, "new") != nil; port++ {
+		}
+		m.mu.RUnlock()
+		who := "another app"
+		switch name := host.PortOwner(want); name {
+		case "":
+		case "pagedock": // it has a library of its own, or it would not have let this one start
+			who = "another PageDock library"
+		default:
+			who = name
+		}
+		why = fmt.Sprintf("Port %d is in use by %s, so PageDock uses %d until it starts with %d free.", want, who, port, want)
+	}
+	m.mu.Lock()
+	m.port = port
+	news := why != "" && why != m.moved
+	m.moved = why
+	if m.names && port != m.lib.LastPort {
+		l := &m.lib
+		if l.LastPort != 0 {
+			l.FormerPorts = append(l.FormerPorts, library.FormerPort{Port: l.LastPort, Left: time.Now().UTC()})
+		}
+		l.FormerPorts = slices.DeleteFunc(l.FormerPorts, func(f library.FormerPort) bool { return f.Port == port })
+		l.FormerPorts = l.FormerPorts[max(0, len(l.FormerPorts)-maxFormer):]
+		l.LastPort = port
+		_ = m.save(m.lib)
+	}
+	m.mu.Unlock()
+	_ = m.writeConfig() // agents read the address there
+	if news {
+		m.note(Activity{Kind: "server", Detail: why, Result: "moved"})
+	}
+}
+
+// maxFormer is how many earlier shared ports are remembered.
+const maxFormer = 4
+
+// fixPorts gives pages a port of their own where they need one, and moves those whose port was
+// taken by another app while PageDock was closed.
 func (m *Manager) fixPorts() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.ownPorts() {
+		return
+	}
 	changed := false
 	for i := range m.lib.Pages {
 		p := &m.lib.Pages[i]
-		if p.Port == 0 || p.Enabled && m.lib.Settings.Hosting && !m.server.Holds(p.Port) && !host.PortFree(p.Port) {
+		if p.Port == 0 || p.Enabled && m.lib.Settings.Hosting && !m.free(p.Port) {
 			p.Port = m.nextPort(&m.lib)
+			changed = true
+		}
+		if !m.names && p.OldPort == 0 {
+			p.OldPort = p.Port // browsers save its data there from now on
 			changed = true
 		}
 	}
@@ -314,6 +432,9 @@ func (m *Manager) fixPorts() {
 func (m *Manager) Retry() {
 	m.write.Lock()
 	defer m.write.Unlock()
+	m.mu.Lock()
+	m.pick = true
+	m.mu.Unlock()
 	m.apply()
 }
 
@@ -340,11 +461,13 @@ func (m *Manager) State() State {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	l := clone(m.lib)
+	l.Settings.Port = m.shared()
 	s := State{
 		Settings: l.Settings, Running: l.Settings.Hosting && m.hostErr == "", Error: m.hostErr, DataDir: m.dir,
-		BaseURL:    "http://localhost:" + strconv.Itoa(l.Settings.Port),
+		PortNote:   m.moved,
 		Categories: append([]library.Category{}, l.Categories...), Folders: append([]library.Folder{}, l.Folders...), Pages: []PageView{},
 	}
+	s.BaseURL = "http://localhost:" + strconv.Itoa(l.Settings.Port)
 	if !m.started.IsZero() {
 		at := m.started
 		s.StartedAt = &at
@@ -365,8 +488,12 @@ func (m *Manager) State() State {
 		_, err := os.Stat(filepath.Join(v.Root, p.CurrentVersion().Entry))
 		v.Missing = err != nil
 		v.Online, v.MissingFiles = m.online(p), append([]string{}, m.absent[p.ID]...)
-		v.URL = "http://localhost:" + strconv.Itoa(p.Port) + "/"
-		if ip != "" {
+		if m.names {
+			v.URL = host.PageOrigin(p.ID, l.Settings.Port) + "/"
+		} else {
+			v.URL = "http://localhost:" + strconv.Itoa(p.Port) + "/"
+		}
+		if ip != "" && p.Port != 0 {
 			v.LANURL = "http://" + ip + ":" + strconv.Itoa(p.Port) + "/"
 		}
 		s.Pages = append(s.Pages, v)
@@ -566,9 +693,6 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 		if r.dropPath != "" {
 			p.DropVersion = v.Number
 		}
-		if p.Port == 0 {
-			p.Port = m.nextPort(l)
-		}
 		m.prune(p, l.Settings.KeepVersions)
 		m.setText(p)
 		return nil
@@ -712,10 +836,10 @@ func (m *Manager) portOK(l *library.Library, port int, self string) error {
 	if port < 1024 || port > 65535 {
 		return library.Errorf("Choose a port between 1024 and 65535.")
 	}
-	if self != "" && l.Settings.Port == port || slices.ContainsFunc(l.Pages, func(p library.Page) bool { return p.ID != self && p.Port == port }) {
+	if self != "" && l.Settings.Port == port || slices.ContainsFunc(l.Pages, func(p library.Page) bool { return p.ID != self && (p.Port == port || p.OldPort == port) }) {
 		return library.Errorf("Port %d is already used in PageDock.", port)
 	}
-	if !m.server.Holds(port) && !host.PortFree(port) {
+	if !m.free(port) {
 		return library.Errorf("Port %d is already in use by another app.", port)
 	}
 	return nil
@@ -812,15 +936,21 @@ func (m *Manager) PatchSettings(r SettingsPatch) error {
 	}
 	err := m.Update(func(l *library.Library) error {
 		s := &l.Settings
+		m.mu.RLock()
+		now := m.shared()
+		m.mu.RUnlock()
 		if r.NextPort {
-			p := freePort(s.Port + 1)
+			p := freePort(now + 1)
 			r.Port = &p
 		}
-		if r.Port != nil && *r.Port != s.Port {
+		if r.Port != nil && (*r.Port != now || *r.Port != s.Port) {
 			if err := m.portOK(l, *r.Port, ""); err != nil {
 				return err
 			}
 			s.Port = *r.Port
+			m.mu.Lock()
+			m.pick = true
+			m.mu.Unlock()
 		}
 		set(&s.LAN, r.LAN)
 		set(&s.Hosting, r.Hosting)

@@ -13,11 +13,12 @@ the token, which is new at each launch, so hosted pages and websites can't contr
 the whole new state, and it pushes events (`GET /v1/events`) so the app also sees what agents and files did.
 
 **Caddy** serves the pages. It runs inside the helper, not as a separate program. The `host` package turns the library into a
-Caddy configuration and loads it when it differs from the last one. Four small handlers of our own count requests, take notices from agents, collect
-reports about internet use, and list the library for a browser.
+Caddy configuration and loads it when it differs from the last one. Small handlers of our own count requests, take notices from agents, collect
+reports about internet use, carry saved data to new addresses, and list the library for a browser.
 
-The helper stops when its standard input closes, so a crash of the app never leaves it running. A lock file keeps two helpers from
-writing to one library.
+The helper stops when its standard input closes, so a crash of the app doesn't leave it running. A lock file keeps two helpers from
+writing to one library. If one outlived its app anyway, the next one ends it. If the app is open, that copy comes to the front and the new
+one quits. PageDock never ends a process that isn't the holder of this lock and the same program.
 
 ## Where data lives
 
@@ -35,7 +36,7 @@ writing to one library.
 | The Caches folder | Thumbnails, which can be made again |
 
 All of it is outside the app, so replacing the app keeps it. `library.json` is written to a temporary file and then renamed, so
-it is never half written. There is no version number or migration in it: a new field must mean "as before" when it is missing.
+it is never half written. A new field must mean "as before" when it is missing. For example, without `format` the pages had only ports.
 Before a release, open a library from the last versions with the new one and compare.
 
 ## How a page comes in
@@ -54,11 +55,21 @@ A linked folder is served in place, with no copy and no versions. Deleting its p
 ## Addresses
 
 - The library is at `localhost:8080`, or the next free port the first time.
-- Each page has a port from 42000 up, which it keeps unless another app takes it.
-- `localhost:8080/p/<id>` is the link to give out. It survives renaming, moving and a new port.
+- Each page is at `<id>.localhost:8080`, on the same port.
+- `localhost:8080/p/<id>` is the link to give out. It survives renaming and moving, and works on every version of macOS.
 - `localhost:8080/<category>/<folder>/<page>/` is readable, and changes with the page's place.
 
-Both forms on port 8080 only forward to the page's own port.
+The last two only forward to the page's own address.
+
+Pages also get a port of their own, from 42000 up, where names don't work: on macOS 14 and 15, where Safari can't open them, and for other
+devices while the library is shared on the local network. Pages from before 0.0.7 also answer on their old port, which forwards to the name.
+
+If another app holds the library's port at start, PageDock uses the next free one until hosting starts again. Then it tries the chosen port first.
+
+**Saved data.** A browser keeps what a page saves under the page's address, and only a script at that address can read it. So on a browser's
+first visit to a new address, PageDock sends it past the old one, where a script hands the data over. The original stays. If there is different
+data at both addresses, the page asks which to use. Data that can't be copied keeps the page at its old port in that browser.
+`daemon/host/collect.go` has the details.
 
 ## Staying up to date
 
@@ -82,8 +93,14 @@ page runs. The reports come from a Content Security Policy that blocks nothing a
 **A Go helper instead of everything in Swift.** Caddy is Go, so it can run in-process with our own handlers. The rules can also be
 tested on any computer, without building the app.
 
-**One port for each page.** Browsers separate pages by origin, and the port is part of it. On one shared address, a script in any page
-could read every other page and its saved data. Pages come from many AIs, so they aren't trusted.
+**One port, and a name for each page.** Browsers separate pages by origin, and the host name is part of it. On one shared address, a script in
+any page could read every other page and its saved data. Pages come from many AIs, so they aren't trusted. Until 0.0.6 each page had a port
+instead. Cookies are the exception: Safari lets a page set one for all `localhost` addresses, so PageDock signs its own and ignores others.
+
+**The macOS version decides whether names are used.** On macOS 14 and 15 the lookup can depend on the network's DNS server. Checking it live could
+change a page's address between networks, and hide what the page saved.
+
+**A busy port is replaced only for now.** Links and saved data belong to the chosen port, so PageDock goes back to it when it can.
 
 **A drop folder and one request, instead of an integration for each AI.** Every agent can write a file and run `curl`. If PageDock isn't
 running, the file waits until it is. The request accepts no content and only works for programs on this Mac, which is why it needs no token.
