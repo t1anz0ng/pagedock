@@ -84,7 +84,7 @@ struct MainView: View {
         .overlay(alignment: .leading) {
             let settings = store.showsSettings
             if !sidebarHidden && (!store.reading || settings) { ColumnEdge(column: .sidebar, strip: false) }
-            if !store.reading && !settings && store.failure == nil && store.state?.pages.isEmpty == false { ColumnEdge(column: .library, strip: sidebarHidden) }
+            if !store.reading && !settings && store.failure == nil && open { ColumnEdge(column: .library, strip: sidebarHidden) }
         }
         .font(.system(size: ui(13, 14)))
         .controlSize(Display.shared.size.controls)
@@ -143,17 +143,21 @@ struct MainView: View {
             EmptyLibrary()
         } else {
             HStack(spacing: 0) {
+                let width = Columns.shared.width(.library, strip: sidebarHidden)
                 if !store.reading {
-                    LibraryView().frame(width: Columns.shared.width(.library, strip: sidebarHidden)).transition(Motion.fromLeft)
+                    LibraryView().frame(minWidth: open ? width : 0, maxWidth: open ? width : .infinity).transition(Motion.fromLeft)
                 }
+                // Without an open page the list has the whole width.
                 if let page = store.pageID.flatMap(store.page) {
-                    DetailView(page: page)
-                } else {
-                    message { Text("Choose a page to see it here").foregroundStyle(Color.dim) }
+                    DetailView(page: page).transition(Motion.fromRight)
                 }
             }
+            .clipped()
+            .animation(Motion.layout, value: open)
         }
     }
+
+    private var open: Bool { store.pageID.flatMap(store.page) != nil }
 
     private func message(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 12, content: content).padding(40).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.canvas)

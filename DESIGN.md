@@ -159,7 +159,9 @@ Use both sizes above unless a fixed dimension is stated. Use intrinsic widths fo
 
 ## Library and navigation
 
-Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 600. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. The sidebar is either full or collapsed to a strip of icons, and hides only while reading. Preserve this preference across launches. Let the middle and detail panes scroll independently. People drag the trailing edge of the sidebar and of the collection to change their widths, with the resize pointer over 9 pt around the line, and double-click it for the normal width. Keep the choice in proportion across interface sizes and launches. The page keeps at least 400 pt: an edge stops there, and in a narrower window the collection gives way first, then the sidebar. The strip has a fixed width.
+Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 600. At 1352 × 810, the sidebar and collection take their token widths, leaving the detail pane flexible. Keep the traffic lights and sidebar toggle at the leading edge. The sidebar is either full or collapsed to a strip of icons, and hides only while reading. Preserve this preference across launches. Let the middle and detail panes scroll independently. People drag the trailing edge of the sidebar and of the collection to change their widths, with the resize pointer over 9 pt around the line, and double-click it for the normal width. Keep the choice in proportion across interface sizes and launches. The page keeps at least 400 pt, or 440 in Comfortable: an edge stops there, and in a narrower window the collection gives way first, then the sidebar. The strip has a fixed width.
+
+While no page is open, as after every launch, the collection takes the whole width and there is no detail pane. Opening a page slides the pane in from the right while the collection moves to its own width. Close Page at the end of the toolbar, or Escape in the list, slides it out again.
 
 **Sidebar.** Place the app identity above All pages, Inbox, Recent and Favorites. Show Needs internet when applicable. Show Categories with an add button, collapsible nested folders, then **Made with** with one row per identified AI tool. Counts follow the current library, including descendants for parent categories. Hide zero counts. Under the pointer, a category or folder shows a pencil in place of its count, which opens the editor beside the row. The pencil stays in the accessibility tree without the pointer. Pin Server and Settings to the bottom and scroll the destinations if necessary. Show the current selection even when keyboard focus is in the preview.
 
@@ -167,7 +169,7 @@ Use a resizable unified window, initially 1280 × 820 with a minimum of 980 × 6
 
 **Collection.** Put Search pages with ⌘K above the destination title, count and Group pages menu. For a category or folder, a pencil that is always visible stands before that menu and opens its editor below. Default to Date with newest first and Today, Yesterday or a localized date as headers. Category groups by location. Persist this choice. A row shows its own thumbnail and meaningful secondary context without repeating the group header. Single click selects, double click reads. Preserve selection by identity through updates. If a move removes the selected page, select an adjacent page or clear the detail.
 
-**Empty states.** An empty library keeps the sidebar and search, with one centered region replacing collection and detail. Use a small fan of example thumbnails, the app icon, “No pages yet” and “Save an HTML file in this folder to add it to your library. You can also ask your agent to save it here.” Show the configured folder as a copyable capsule, “Watching for changes” when active, Paste Code and primary Connect AI tools…. For an empty destination use “No pages here yet” and “Select a page to preview it.” Do not invite setup again.
+**Empty states.** An empty library keeps the sidebar and search, with one centered region replacing collection and detail. Use a small fan of example thumbnails, the app icon, “No pages yet” and “Save an HTML file in this folder to add it to your library. You can also ask your agent to save it here.” Show the configured folder as a copyable capsule, “Watching for changes” when active, Paste Code and primary Connect AI tools…. For an empty destination use “No pages here yet”. Do not invite setup again.
 
 **Arrivals.** A local notification refreshes immediately. File observation also picks up changes. Coalesce repeated sightings of a revision. Mark additions New and later revisions Updated until opened. Keep a reading user in place. Show “{n} pages came in” above the collection for a batch, with a dismiss button. Use “Ready in your library.” or “{n} needs internet.” with Show targeting Needs internet. Inflect counts correctly. An explicit Claude import reports inside its own row instead of duplicating this banner.
 
@@ -197,7 +199,7 @@ Use 410-wide custom name and confirmation panels with 22 pt padding in Compact. 
 
 ## Preview, reading and page information
 
-**Preview.** At leading edge, Preview and Info switch the full detail area. At trailing edge, order favorite, Copy Link, Copy for Agent, Open on phone, Open in browser and Read. Use the star, two sheets, wand and stars, QR grid, outbound arrow and diagonal expansion symbols. Collapse the browser label to its icon before dropping any action. Put title and selectable local URL below the toolbar, opposite Desktop, Tablet and Phone. Desktop fills available width. Center Tablet at 768 pt capped at available width minus 42, and Phone at 390 pt capped to fit. Reflow the web view at the chosen width. Preserve its actual interaction and color scheme.
+**Preview.** At leading edge, Preview and Info switch the full detail area. At trailing edge, order favorite, Copy Link, Copy for Agent, Open on phone, Open in browser, Read and Close Page. Use the star, two sheets, wand and stars, QR grid, outbound arrow, diagonal expansion and cross symbols. Collapse the browser label to its icon before dropping any action. Put title and selectable local URL below the toolbar, opposite Desktop, Tablet and Phone. Desktop fills available width. Center Tablet at 768 pt capped at available width minus 42, and Phone at 390 pt capped to fit. Reflow the web view at the chosen width. Preserve its actual interaction and color scheme.
 
 **Reading.** Hide both left panes, the detail heading and device picker. Keep a slim bar with Library, centered title and the common actions through Open in browser. Leave 10 pt around the document sides and bottom. Escape or Library restores the prior destination, selected page, device and scroll anchors.
 
@@ -365,7 +367,7 @@ Lead with the action or problem. Give one practical next step. Use an ellipsis c
 | ⇧⌘C / ⌥⌘C | Copy Link / Copy for Agent |
 | Delete | Delete… with confirmation for the selected page |
 | Space / Return | Toggle a focused checkbox or switch / invoke the active default action |
-| Escape | Dismiss the innermost disclosure, picker or sheet first. From reading, return to Library. |
+| Escape | Dismiss the innermost disclosure, picker or sheet first. From reading, return to Library. In the list, close the page. |
 | ⌘Q | Quit PageDock |
 
 Respect the responder chain. Preserve editing, input method composition, web forms and ordinary text copying. Do not bind a global Return to Done while an import action has focus.
@@ -383,6 +385,7 @@ Use the ease-out curve cubic-bezier(0.2, 0.8, 0.2, 1) unless specified. Animate 
 | Collapse Import | Clip height to zero and fade | 160 ms | CSS ease-out (0, 0, 0.58, 1) | 90 ms fade |
 | Collapse / expand sidebar | The column changes width, icons and window buttons move with it, and the words fade | 240 ms | Ease-out | At once |
 | Collapse / expand folders, or boards in Import | Rows below move, and the folders or boards fade | 160 ms | Ease-out | 90 ms fade |
+| Open / close page | The pane slides in from the right or out, the collection changes width | 240 ms | Ease-out | 90 ms fade |
 | Enter / exit reading | Paper from 95.5% and 18 pt offset on entry, 102.5% on exit. Sidebar travels 12 pt. | 240 ms | Ease-out | 90 ms fade |
 | Page added | New row settles down 8 pt, preserve scroll anchor | 220 ms | Ease-out | 90 ms fade |
 | Toast | Rise 7 pt in window, enter from above at menu bar | 180 ms | Ease-out | 90 ms fade |

@@ -16,7 +16,7 @@ final class Columns {
     }
 
     /// What the page keeps at least.
-    private static let page: CGFloat = 400
+    private static var page: CGFloat { ui(400, 440) }
     static let strip: CGFloat = 64
 
     /// The window's width. In a narrow one the columns give way, and come back when it is wide again.

@@ -21,9 +21,9 @@ final class Store {
             UserDefaults.standard.set(place.saved, forKey: "lastPlace")
         }
     }
-    var pageID: String? = UserDefaults.standard.string(forKey: "lastPage") {
+    /// The open page. None is at the start, unless an argument names one to take a picture of it.
+    var pageID = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["lastPage"] as? String {
         didSet {
-            UserDefaults.standard.set(pageID, forKey: "lastPage")
             if pageID == nil { reading = false }
             markOpened()
         }

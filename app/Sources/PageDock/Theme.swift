@@ -59,6 +59,7 @@ extension Color {
     /// Floating panels rise a little and grow to full size.
     static var rise: AnyTransition { reduced ? .opacity : .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.98)) }
     static var fromLeft: AnyTransition { reduced ? .opacity : .opacity.combined(with: .offset(x: -12)) }
+    static var fromRight: AnyTransition { reduced ? .opacity : .opacity.combined(with: .move(edge: .trailing)) }
     static var fromBelow: AnyTransition { reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 7)), removal: .opacity) }
     static var fromNotch: AnyTransition {
         reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .modifier(active: Squeeze(x: 0.86, y: 0.68), identity: Squeeze(x: 1, y: 1))), removal: .opacity)

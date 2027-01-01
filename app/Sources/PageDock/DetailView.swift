@@ -55,6 +55,7 @@ struct DetailView: View {
             }
             IconButton("arrow.up.left.and.arrow.down.right", "Read (Return)", about: "Shows the page without the library.", glass: true) { withAnimation(Motion.layout) { store.reading = true } }
                 .accessibilityIdentifier("page-read")
+            IconButton("xmark", "Close Page (Esc)", color: .dim) { store.pageID = nil }.accessibilityIdentifier("page-close")
         }
     }
 

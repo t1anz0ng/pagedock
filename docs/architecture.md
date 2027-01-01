@@ -33,7 +33,7 @@ one quits. PageDock never ends a process that isn't the holder of this lock and 
 | `~/.pagedock/config.json` | The Vault (`dropDir`, and `vaultDir` with the same value) and addresses, for agents. Written by PageDock, so edits don't last. |
 | `~/.pagedock/migrate.md` | The instructions for an agent that imports existing pages |
 | `~/.claude/skills/pagedock`, `~/.agents/skills/pagedock` | The skill, if the person installs it |
-| The app's preferences | What is only about the window: size, sidebar, last page, notices |
+| The app's preferences | What is only about the window: size, sidebar, column widths, last place, notices |
 | The Caches folder | Thumbnails, which can be made again |
 
 All of it is outside the app, so replacing the app keeps it. `library.json` is written to a temporary file and then renamed, so

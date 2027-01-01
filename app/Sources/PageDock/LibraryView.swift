@@ -137,6 +137,11 @@ struct LibraryView: View {
             withAnimation(Motion.layout) { store.reading = true }
             return .handled
         }
+        .onKeyPress(.escape) {
+            guard store.pageID != nil else { return .ignored }
+            store.pageID = nil
+            return .handled
+        }
         .onAppear { listFocused = true }
         .onChange(of: store.showsSettings) { _, covered in listFocused = !covered }
         .onMoveCommand { direction in
