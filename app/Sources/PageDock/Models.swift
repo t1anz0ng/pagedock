@@ -1,0 +1,128 @@
+import Foundation
+
+// These mirror the control plane's JSON.
+
+struct LibraryState: Decodable {
+    var settings: HostSettings
+    var running: Bool
+    var error: String
+    var baseUrl: String
+    var lanUrl: String
+    var dataDir: String
+    var categories: [Category]
+    var folders: [Folder]
+    var pages: [Page]
+}
+
+struct HostSettings: Decodable, Equatable {
+    var port: Int
+    var lan: Bool
+    var hosting: Bool
+    var offline: Bool
+    var dropDir: String
+    var keepVersions: Int
+}
+
+struct Category: Decodable, Identifiable, Hashable {
+    var id, name, slug, symbol, color: String
+}
+
+struct Folder: Decodable, Identifiable, Hashable {
+    var id, categoryId, parentId, name, slug: String
+}
+
+struct PageVersion: Decodable, Identifiable, Hashable {
+    var number: Int
+    var createdAt: Date
+    var updatedAt: Date
+    var files: Int
+    var bytes: Int64
+    var source: String
+    var externals: [String]
+    var id: Int { number }
+}
+
+struct Page: Decodable, Identifiable, Hashable {
+    var id, categoryId, folderId, name, source, sourceUrl, notes: String
+    var tags: [String]
+    var favorite, enabled, spa, browse, missing: Bool
+    var linkPath, dropPath: String
+    var port, current, views: Int
+    var versions: [PageVersion]
+    var createdAt, updatedAt: Date
+    var lastOpenedAt: Date?
+    var path, url, lanUrl, link, root: String
+
+    var version: PageVersion? { versions.first { $0.number == current } }
+    var externals: [String] { version?.externals ?? [] }
+    var isLinked: Bool { !linkPath.isEmpty }
+}
+
+struct RequestRecord: Decodable, Identifiable, Hashable {
+    let id = UUID()
+    var time: Date
+    var pageId, method, path: String
+    var status, bytes: Int
+    var millis: Double
+    var client: String
+    var pageView: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case time, pageId, method, path, status, bytes, millis, client, pageView
+    }
+}
+
+struct LiveEvent: Decodable {
+    var type: String
+    var request: RequestRecord?
+}
+
+struct SearchHit: Decodable, Hashable {
+    var pageId, snippet: String
+}
+
+struct PublishResult: Decodable {
+    var pageId: String
+    var state: LibraryState
+}
+
+struct SkillInfo: Decodable {
+    struct Target: Decodable, Identifiable {
+        var id, name, path: String
+        var detected, installed, outdated: Bool
+    }
+    var text: String
+    var migratePrompt: String
+    var targets: [Target]
+}
+
+/// Where the person is in the sidebar. The raw value is saved so the app reopens in the same place.
+enum Place: Hashable {
+    case all, inbox, favorites, activity
+    case category(String), folder(String), source(String)
+
+    init(saved: String) {
+        let parts = saved.split(separator: ":", maxSplits: 1).map(String.init)
+        switch (parts.first ?? "", parts.count > 1 ? parts[1] : "") {
+        case ("inbox", _): self = .inbox
+        case ("favorites", _): self = .favorites
+        case ("activity", _): self = .activity
+        case ("category", let id): self = .category(id)
+        case ("folder", let id): self = .folder(id)
+        case ("source", let id): self = .source(id)
+        default: self = .all
+        }
+    }
+
+    var saved: String {
+        switch self {
+        case .all: "all"
+        case .inbox: "inbox"
+        case .favorites: "favorites"
+        case .activity: "activity"
+        case .category(let id): "category:" + id
+        case .folder(let id): "folder:" + id
+        case .source(let id): "source:" + id
+        }
+    }
+}
