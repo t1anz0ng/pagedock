@@ -50,9 +50,8 @@ The request is optional, because PageDock also watches the folder. `~/.pagedock/
 holds the current folder and address. The full instructions for agents are in
 [`SKILL.md`](daemon/manager/SKILL.md).
 
-To bring in pages you already have, use **Copy Prompt** in the same place and paste it into an agent.
-It lists what it finds on this Mac, waits for your answer, then copies. The originals stay where they are.
-If the agent has Claude's artifact tools, it also brings in the artifacts from your Claude account.
+To bring in pages you already have, use **Bring in existing pages** in the same place. An agent can find pages on your Mac and artifacts in your Claude account, or you can choose from the artifacts you have opened in the Claude desktop app.
+You see a list first, and only what you approve is copied. The originals stay where they are.
 
 ## Good to know
 
