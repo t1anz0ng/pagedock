@@ -31,6 +31,8 @@ Sort them, search inside them, and open them without internet.
 ### Organize and find
 
 - **Categories and folders**, plus favorites, tags and notes. New pages without a place wait in the Inbox.
+- **Make categories your own** with a color and an icon or emoji. The pencil next to a category or folder edits it.
+- **File pages with one key.** Press <kbd>1</kbd> to <kbd>9</kbd> in the list to move a page to that category, with Undo if it was the wrong one.
 - **Search everything** with <kbd>⌘</kbd><kbd>K</kbd>, including the text inside your pages.
 - **See where a page came from**, such as Claude, ChatGPT, Gemini, Cursor or Kimi.
 - **All your pages in one folder.** Every page has a file in the Vault. Copy that folder to back up your pages or move them to another Mac.
@@ -40,6 +42,7 @@ Sort them, search inside them, and open them without internet.
 
 - **Works offline.** PageDock saves the scripts, styles, fonts and images a new page loads from the web, and tells you if the page still needs internet.
 - **Live preview** in desktop, tablet and phone sizes. It refreshes when the page changes.
+- **Arrange the window your way.** Collapse the sidebar to a strip of icons, and drag the edges of the columns.
 - **Know when a page arrives.** A short notice shows it, in the window or below the camera notch.
 - **A local link for every page**, which keeps working when you rename or move the page.
 - **On your phone too.** Turn on sharing, then scan a QR code on the same Wi-Fi.
@@ -102,6 +105,7 @@ The page appears in your library, and your agent replies with its link.
 The Vault is the folder that holds your pages. It is `~/PageDock` at first, and **Settings > AI Tools** shows it and lets you change it.
 
 - Save an HTML file there, and it becomes a page. Subfolders become categories and folders.
+- Edit a file there, and its page shows the change. **Show in Finder** on a page takes you to its file.
 - Rename or move a file in Finder, and it stays the same page.
 - Delete a file, and PageDock keeps the page and offers to put it back.
 
@@ -130,6 +134,7 @@ You see a list first and choose what to copy. The originals stay where they are.
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy the page's link |
 | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd> | Copy the page for an agent |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>M</kbd> | Move the page to a category or folder |
+| <kbd>1</kbd> to <kbd>9</kbd> | Move the page to that category, in the list |
 | <kbd>⌘</kbd><kbd>,</kbd> | Open Settings |
 
 ## Good to know
