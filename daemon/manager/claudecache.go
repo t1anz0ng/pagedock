@@ -19,6 +19,7 @@ import (
 type CachedArtifact struct {
 	ID      string    `json:"id"` // its address on claude.ai
 	Title   string    `json:"title"`
+	Design  string    `json:"design"` // the title of the design that it is a board of, if that is known
 	Updated time.Time `json:"updated"`
 	// State is "ready", "incomplete" when some of its files are missing, "account" when its
 	// content is on claude.ai and not in the page, or "imported".
@@ -150,6 +151,7 @@ func (m *Manager) describe(a claudecache.Artifact) CachedArtifact {
 		defer os.RemoveAll(dir)
 		if info, err := ingest.Inspect(dir); err == nil {
 			it = CachedArtifact{ID: a.Address(), Title: cachedTitle(a, info), Updated: a.Updated, State: "ready"}
+			it.Design, _ = a.Titles()
 			if slices.ContainsFunc(ingest.Needs(dir), func(n library.Need) bool { return n.Kind == "claude-data" }) {
 				it.State = "account"
 			} else if len(ingest.Missing(dir, info.Entry)) > 0 {
@@ -169,7 +171,11 @@ func (m *Manager) describe(a claudecache.Artifact) CachedArtifact {
 func cachedTitle(a claudecache.Artifact, info ingest.Info) string {
 	switch {
 	case a.Board != "":
-		return a.Title()
+		if design, board := a.Titles(); design != "" && design != board {
+			return design + " · " + board
+		} else {
+			return board
+		}
 	case info.Title != "":
 		return info.Title
 	}

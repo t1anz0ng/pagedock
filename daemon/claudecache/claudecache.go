@@ -62,10 +62,11 @@ type Artifact struct {
 	file    string // the board's file name in the design
 }
 
-// Title is the title of a design's board, such as "Shop · Checkout". It is empty for a page.
-func (a Artifact) Title() string {
+// Titles returns the titles of a design and of this board in it, such as "Shop" and "Checkout".
+// The design's is empty if it isn't known, and both are for a page.
+func (a Artifact) Titles() (design, board string) {
 	if a.Board == "" || a.canvas == "" {
-		return a.Board
+		return "", a.Board
 	}
 	var canvas struct {
 		Title  string `json:"title"`
@@ -75,13 +76,9 @@ func (a Artifact) Title() string {
 	}
 	data, err := Read(a.canvas)
 	if err != nil || json.Unmarshal(data, &canvas) != nil {
-		return a.Board
+		return "", a.Board
 	}
-	board := cmp.Or(strings.TrimSpace(canvas.Boards[a.file].Title), a.Board)
-	if design := strings.TrimSpace(canvas.Title); design != "" && design != board {
-		return design + " · " + board
-	}
-	return board
+	return strings.TrimSpace(canvas.Title), cmp.Or(strings.TrimSpace(canvas.Boards[a.file].Title), a.Board)
 }
 
 var (

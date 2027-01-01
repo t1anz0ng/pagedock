@@ -53,11 +53,11 @@ func TestFind(t *testing.T) {
 	if b, err := Read(a.Files["index.html"]); err != nil || string(b) != "<title>New</title>" {
 		t.Fatalf("%q %v", b, err)
 	}
-	if b := list[1]; b.Title() != "Shop · Checkout" {
-		t.Fatalf("title %q", b.Title())
+	if design, board := list[1].Titles(); design != "Shop" || board != "Checkout" {
+		t.Fatalf("titles %q %q", design, board)
 	}
-	if b := (Artifact{Board: "Main"}); b.Title() != "Main" {
-		t.Fatalf("title without a canvas %q", b.Title())
+	if design, board := (Artifact{Board: "Main"}).Titles(); design != "" || board != "Main" {
+		t.Fatalf("titles without a canvas %q %q", design, board)
 	}
 	if b := list[1]; b.Board != "Main" || b.Files["support.js"] == "" {
 		t.Fatalf("%+v", b)

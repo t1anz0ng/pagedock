@@ -12,103 +12,115 @@ import SwiftUI
     }
 }
 
-/// Lists the artifacts in the Claude desktop app's cache, and imports the ticked ones.
+/// Lists the artifacts in the Claude desktop app's cache, and imports the ticked ones. It opens below the Import row.
 struct CachedArtifactsView: View {
+    /// Closes the list. True once the ticked pages are imported.
+    var close: (Bool) -> Void
+
+    /// Outlives the view, so that an import can finish after the window closes.
+    private final class Run { var stopped = false, closed = false }
+
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @State private var found: CachedArtifacts?
     @State private var problem = ""
     @State private var picked: Set<String> = []
     @State private var offered: Set<String> = [] // ticked once already, so unticking holds
     @State private var slow = false
+    @State private var run: Run?
     @State private var done = 0 // pages handled so far while importing
-    @State private var working = false
+    @State private var total = 0
 
+    private var working: Bool { run != nil }
     private var looking: Bool { found?.done != true && problem.isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Artifacts from the Claude app").font(.system(size: ui(16, 18), weight: .semibold))
-                Text("Only the ones opened on this Mac. For everything in your account, use Claude Code instead.")
-                    .foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+        let rows = found?.rows ?? []
+        VStack(alignment: .leading, spacing: 8) {
+            Color.line.frame(height: 1)
+            Text("Opened in the Claude app on this Mac. For your whole account, use Claude Code.")
+                .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1).minimumScaleFactor(0.9)
+            if !rows.isEmpty {
+                // Half a row at the end shows that there is more.
+                let height = ui(24, 29)
+                ScrollView {
+                    VStack(spacing: 0) { ForEach(rows) { row($0).frame(height: height) } }
+                }
+                .frame(height: height * min(CGFloat(rows.count), 7.5))
             }
-            list.frame(height: min(280, max(110, CGFloat(found?.items.count ?? 0) * 46))).frame(maxWidth: .infinity)
-                .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            if !problem.isEmpty, found?.items.isEmpty == false {
-                Text(problem).foregroundStyle(Color.bad).fixedSize(horizontal: false, vertical: true)
+            if let text = notice(empty: rows.isEmpty) {
+                Text(text).foregroundStyle(problem.isEmpty ? Color.dim : .bad).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
-                if looking {
-                    ProgressView().controlSize(.small)
-                    if let f = found, f.total > 0 {
-                        Text("Checked \(f.checked.formatted()) of \(f.total.formatted()) files").monospacedDigit().foregroundStyle(Color.dim)
-                    } else {
-                        Text("Looking through Claude's files…").foregroundStyle(Color.dim)
-                    }
-                } else if let n = found?.unread, n > 0 {
-                    Text("\(n) more couldn't be read.").font(.system(size: ui(11, 12))).foregroundStyle(Color.dim)
-                }
-                Spacer()
-                if working {
-                    ProgressView().controlSize(.small)
-                    Text("\(done) of \(picked.count)").monospacedDigit().foregroundStyle(Color.dim)
-                }
-                Button("Cancel") { dismiss() }.buttonStyle(Pill()).keyboardShortcut(.cancelAction)
-                Button(picked.isEmpty ? "Import" : "Import \(picked.count)") { bringIn() }
-                    .buttonStyle(Pill(primary: true)).keyboardShortcut(.defaultAction).disabled(picked.isEmpty || working || looking)
-            }
-        }
-        .font(.system(size: ui(12, 13))).foregroundStyle(Color.ink)
-        .padding(ui(16, 20)).frame(width: ui(430, 480))
-        .task { await load() }
-    }
-
-    @ViewBuilder private var list: some View {
-        if let items = found?.items, !items.isEmpty {
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(items) { item in
-                        row(item)
-                        Color.line.frame(height: 1)
-                    }
-                }
-            }
-        } else if looking {
-            Text(slow && (found?.checked ?? 0) == 0
-                ? "This is taking long. macOS may be asking whether PageDock can read Claude's files. Look for its window and choose Allow."
-                : "Artifacts show up here as they are found.")
-                .foregroundStyle(Color.dim).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            Text(problem.isEmpty ? "Nothing here yet. Open an artifact in the Claude desktop app, then come back." : problem)
-                .foregroundStyle(Color.dim).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func row(_ item: CachedArtifacts.Item) -> some View {
-        let note = switch item.state {
-        case "account": "Content is on claude.ai, use an agent"
-        case "incomplete" where !looking: "Some files are missing"
-        default: ""
-        }
-        return Toggle(isOn: Binding(get: { picked.contains(item.id) }, set: { if $0 { picked.insert(item.id) } else { picked.remove(item.id) } })) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).fontWeight(.medium).lineLimit(1)
-                    Text(item.updated.formatted(date: .abbreviated, time: .shortened) + (note.isEmpty ? "" : " · " + note))
-                        .font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).lineLimit(1)
-                }
+                status.foregroundStyle(Color.dim).monospacedDigit().lineLimit(1)
                 Spacer(minLength: 0)
-                if item.state == "imported" { Badge(text: "In PageDock", color: .good) }
+                Button(working ? "Stop" : "Cancel") { if let run { run.stopped = true } else { close(false) } }
+                    .keyboardShortcut(.cancelAction)
+                Button(picked.isEmpty ? "Import" : "Import \(picked.count)") { bringIn() }
+                    .buttonStyle(Pill(primary: true, small: true)).keyboardShortcut(.defaultAction).disabled(picked.isEmpty || working || looking)
             }
         }
-        .toggleStyle(.checkbox).disabled(item.state == "imported")
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, 10).padding(.bottom, 10)
+        .task { await load() }
+        .onDisappear { run?.closed = true }
+    }
+
+    private func notice(empty: Bool) -> String? {
+        if !problem.isEmpty { return problem }
+        if looking {
+            return slow && (found?.checked ?? 0) == 0
+                ? "This is taking long. macOS may be asking whether PageDock can read Claude's files. Look for its window and choose Allow." : nil
+        }
+        return empty ? "Nothing here yet. Open an artifact in the Claude desktop app, then come back." : nil
+    }
+
+    @ViewBuilder private var status: some View {
+        if working {
+            ProgressView().controlSize(.small)
+            Text("Imported \(done) of \(total)")
+        } else if looking {
+            ProgressView().controlSize(.small)
+            if let f = found, f.total > 0 {
+                Text("Checked \(f.checked.formatted()) of \(f.total.formatted()) files")
+            } else {
+                Text("Looking through Claude's files…")
+            }
+        } else if let n = found?.unread, n > 0 {
+            Text("\(n) more couldn't be read.")
+        }
+    }
+
+    private func row(_ row: CachedArtifacts.Row) -> some View {
+        let left = row.left
+        let year = Calendar.current.isDate(row.items[0].updated, equalTo: .now, toGranularity: .year)
+        let day = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return Toggle(sources: (left.isEmpty ? row.items : left).map(ticked), isOn: \.self) {
+            HStack(spacing: 8) {
+                Text(row.title).fontWeight(.medium).lineLimit(1).truncationMode(.tail)
+                if row.boards { Text("\(row.items.count) boards").foregroundStyle(Color.dim).fixedSize() }
+                Spacer(minLength: 0)
+                if left.isEmpty {
+                    Badge(text: "In PageDock", color: .good)
+                } else if left.contains(where: { $0.state == "account" }) {
+                    Badge(text: "Needs an agent").help("Its content is on claude.ai. Use Claude Code or Copy Prompt to bring it in.")
+                } else if !looking, left.contains(where: { $0.state == "incomplete" }) {
+                    Badge(text: "Files missing", color: .bad).help("The Claude app didn't keep some of its files. Open it there again, or use Claude Code.")
+                }
+                Text(row.items[0].updated.formatted(year ? day : day.year())).foregroundStyle(Color.dim).monospacedDigit().fixedSize()
+            }
+            .font(.system(size: ui(12, 13)))
+        }
+        .toggleStyle(.checkbox).disabled(left.isEmpty || working)
+        .help(row.boards ? row.items.map(\.title).joined(separator: "\n") : row.title)
+    }
+
+    private func ticked(_ item: CachedArtifacts.Item) -> Binding<Bool> {
+        Binding(get: { picked.contains(item.id) }, set: { if $0 { picked.insert(item.id) } else { picked.remove(item.id) } })
     }
 
     private func load() async {
         found?.done = false
         slow = false
+        problem = ""
         let timer = Task { try await Task.sleep(for: .seconds(5)); slow = true }
         defer { timer.cancel() }
         do {
@@ -117,35 +129,42 @@ struct CachedArtifactsView: View {
                 let ready = Set(list.items.filter { $0.state == "ready" }.map(\.id))
                 picked.formUnion(ready.subtracting(offered))
                 offered.formUnion(ready)
+                if list.done { picked.formIntersection(list.items.filter { $0.state != "imported" }.map(\.id)) }
                 if !list.error.isEmpty { problem = list.error }
             }
-            if found?.done != true { problem = "The search stopped early. Close this window and try again." }
+            if found?.done != true, !Task.isCancelled { problem = "The search stopped early. Close this list and try again." }
         } catch {
             if !Task.isCancelled { problem = error.localizedDescription }
         }
     }
 
     private func bringIn() {
-        working = true
+        let run = Run(), ids = (found?.items ?? []).map(\.id).filter(picked.contains)
+        self.run = run
         done = 0
+        total = ids.count
         problem = ""
         Task {
+            var failed = ""
             // One at a time, because saving a page's web files can take a while.
-            for item in found?.items ?? [] where picked.contains(item.id) {
-                if await !store.change("POST", "claude-cache", ["ids": [item.id]]) {
-                    problem = store.message ?? ""
+            for id in ids where !run.stopped {
+                if await store.change("POST", "claude-cache", ["ids": [id]]) {
+                    picked.remove(id)
+                } else {
+                    failed = store.message ?? ""
                     store.message = nil
                 }
                 done += 1
             }
-            working = false
-            if problem.isEmpty { dismiss(); return }
-            let failed = problem
-            picked = []
-            offered = []
-            problem = ""
-            await load()
-            if problem.isEmpty { problem = failed }
+            self.run = nil
+            if run.closed {
+                if !failed.isEmpty { store.message = failed }
+            } else if failed.isEmpty, !run.stopped {
+                close(true)
+            } else {
+                await load()
+                if problem.isEmpty { problem = failed }
+            }
         }
     }
 }
