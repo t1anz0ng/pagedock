@@ -141,6 +141,10 @@ func Open(dir, home string) (*Manager, error) {
 
 // clean removes version folders left behind by an import that was interrupted.
 func (m *Manager) clean() {
+	left, _ := filepath.Glob(filepath.Join(m.dir, "cache-*"))
+	for _, d := range left {
+		_ = os.RemoveAll(d)
+	}
 	dirs, _ := filepath.Glob(filepath.Join(m.dir, "pages", "*", "*"))
 	for _, d := range dirs {
 		p := m.lib.Page(filepath.Base(filepath.Dir(d)))
@@ -433,6 +437,11 @@ func (m *Manager) Publish(ctx context.Context, r Publish) (string, error) {
 			info, err = ingest.CopyHTML(r.HTML, staged)
 		} else {
 			info, err = ingest.CopyPath(r.Path, staged)
+		}
+		if err == nil {
+			if err = ingest.BakeData(staged, info.Entry); err == nil {
+				info, err = ingest.Inspect(staged)
+			}
 		}
 		if err == nil && offline && len(info.Externals) > 0 {
 			info, err = m.offline(ctx, staged, info)

@@ -16,6 +16,8 @@ func TestNeeds(t *testing.T) {
 		"<script>const API = 'https://api.test.com/v1'; fetch(`${API}/x`); axios.get(API)</script>":               "[{data [api.test.com]}]",
 		`<script>new WebSocket("wss://live.test.com/a"); x.open("GET", "https://b.test.com/")</script>`:           "[{data [b.test.com live.test.com]}]",
 		`<iframe src="https://www.youtube.com/embed/x"></iframe>`:                                                 "[{embed [www.youtube.com]}]",
+		`<script>const db = await claude.use("db"), u = await claude.use("user")</script>`:                        "[{claude-data []}]",
+		`<script>const a = await window.claude.use("mcp")</script>`:                                               "[{claude []}]",
 		`<script>const a = await window.claude.complete("hi")</script>`:                                           "[{claude []}]",
 		`<p>fetch("https://api.test.com")</p><a href="https://example.com">x</a>`:                                 "[]",
 		`<script>fetch("data.json"); fetch("http://localhost:3000/"); const DOCS = "https://x.test.com"</script>`: "[]",

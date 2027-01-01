@@ -47,7 +47,7 @@ type Folder struct {
 
 // Need is one reason why a page isn't fully offline.
 type Need struct {
-	Kind  string   `json:"kind"`  // "files", "data", "embed", or "claude" for parts that only work on claude.ai
+	Kind  string   `json:"kind"`  // "files", "data", "embed", "claude" for parts that only work on claude.ai, or "claude-data" for content kept there
 	Hosts []string `json:"hosts"` // the sites involved, when they are known
 }
 

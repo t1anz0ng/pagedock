@@ -6,6 +6,7 @@ struct SetupView: View {
     @State private var skill: SkillInfo?
     @State private var copied = "" // which copy button was pressed last
     @State private var picked: Set<String> = []
+    @State private var choosing = false // artifacts from the Claude app
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -61,12 +62,16 @@ struct SetupView: View {
                     }
                 }
             }
-            step("tray.and.arrow.down.fill", .orange, "Bring in existing pages", "Have an agent find the pages on this Mac and the artifacts in your Claude account.") {
-                HStack {
-                    Text("It shows you a list first, then copies. Originals stay where they are.").font(.system(size: ui(11, 12))).foregroundStyle(Color.dim)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    copyButton("Copy Prompt", skill?.migratePrompt)
+            step("tray.and.arrow.down.fill", .orange, "Bring in existing pages", "You see a list first, and choose. Originals stay where they are.") {
+                VStack(spacing: 8) {
+                    way("With an agent", "Finds pages on this Mac and the artifacts in your Claude account.") {
+                        if let link = AgentLink.claudeCode { Button("Import with Claude Code") { NSWorkspace.shared.open(link) } }
+                        copyButton("Copy Prompt", skill?.migratePrompt)
+                    }
+                    Divider()
+                    way("From the Claude app", "Artifacts you have opened in the Claude desktop app on this Mac. No agent needed.") {
+                        Button("Choose…") { choosing = true }
+                    }
                 }
             }
             step("paperplane.fill", .green, "Try it", "Ask your agent:") {
@@ -78,6 +83,7 @@ struct SetupView: View {
         .controlSize(.small)
         .buttonStyle(Pill())
         .foregroundStyle(Color.ink)
+        .sheet(isPresented: $choosing) { CachedArtifactsView() }
         .task {
             skill = await store.skill()
             picked = Set(skill?.targets.filter { $0.detected && !$0.installed }.map(\.id) ?? [])
@@ -96,6 +102,17 @@ struct SetupView: View {
                     .padding(10)
                     .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
+        }
+    }
+
+    private func way(_ title: String, _ detail: String, @ViewBuilder buttons: () -> some View) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                Text(detail).font(.system(size: ui(11, 12))).foregroundStyle(Color.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            buttons()
         }
     }
 

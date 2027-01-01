@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -15,7 +16,9 @@ import (
 const maxCode = 16 << 20
 
 var (
-	claudeUse = regexp.MustCompile(`\bwindow\s*\.\s*(?:claude|storage)\b|\bclaude\s*\.\s*complete\s*\(`)
+	claudeUse = regexp.MustCompile(`\bwindow\s*\.\s*storage\b|\bclaude\s*\.\s*complete\s*\(`)
+	// Artifacts ask for what claude.ai offers by name.
+	claudeAsk = regexp.MustCompile("\\.\\s*use\\s*\\(\\s*[\"'`]([a-z]+)[\"'`]")
 	// A request names its address directly, or through a constant.
 	request = regexp.MustCompile("(?:\\bfetch|\\bnew\\s+(?:WebSocket|EventSource)|\\baxios(?:\\.\\w+)?|\\.open)\\s*\\(\\s*(?:[\"'`][A-Za-z]{3,7}[\"'`]\\s*,\\s*)?(?:[\"'`]((?:https?|wss?)://[^\"'`\\s]+)|(?:`\\$\\{\\s*)?([A-Za-z_$][\\w$]*))")
 	address = regexp.MustCompile("([A-Za-z_$][\\w$]*)\\s*=\\s*[\"'`]((?:https?|wss?)://[^\"'`\\s]+)")
@@ -72,8 +75,44 @@ func Needs(root string) []library.Need {
 		}
 		out = AddNeed(out, "data", u)
 	}
-	if claudeUse.MatchString(code) {
-		out = append(out, library.Need{Kind: "claude", Hosts: []string{}})
+	parts := claudeUse.MatchString(code)
+	if strings.Contains(code, "claude") {
+		for _, m := range claudeAsk.FindAllStringSubmatch(code, -1) {
+			switch m[1] {
+			case "db":
+				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(claudeDataFile))); err != nil {
+					out = library.MergeNeeds(out, []library.Need{{Kind: "claude-data"}})
+				}
+			case "user", "ui", "comments", "room", "desktop": // the page reads the same without them
+			default:
+				parts = true
+			}
+		}
+	}
+	if parts {
+		out = library.MergeNeeds(out, []library.Need{{Kind: "claude"}})
+	}
+	return out
+}
+
+// Missing lists the page's own scripts, styles and images that aren't there.
+func Missing(root, entry string) []string {
+	data, err := os.ReadFile(filepath.Join(root, entry))
+	if err != nil {
+		return nil
+	}
+	w := &walker{}
+	w.html(data, "")
+	var out []string
+	for _, ref := range w.locals {
+		u, err := url.Parse(ref)
+		if err != nil || u.Path == "" {
+			continue
+		}
+		name := filepath.FromSlash(strings.TrimPrefix(path.Clean("/"+u.Path), "/"))
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			out = append(out, ref)
+		}
 	}
 	return out
 }

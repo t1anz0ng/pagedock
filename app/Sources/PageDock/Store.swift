@@ -300,6 +300,12 @@ final class Store {
         }
     }
 
+    /// Lists the artifacts that were opened in the Claude desktop app. Throws why they can't be read.
+    func cachedArtifacts() async throws -> CachedArtifacts {
+        guard let api else { throw APIError(message: "The server isn't running.") }
+        return try await api.send("GET", "claude-cache")
+    }
+
     /// Shows the welcome page once, after the first setup.
     func finishSetup() async {
         guard let api, !UserDefaults.standard.bool(forKey: "welcomed") else { return }

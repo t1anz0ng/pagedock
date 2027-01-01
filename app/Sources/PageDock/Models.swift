@@ -32,6 +32,7 @@ struct Need: Decodable, Hashable {
         return switch kind {
         case "data": "live data from \(sites)"
         case "embed": "content shown from \(sites)"
+        case "claude-data": "content kept on claude.ai"
         case "claude": "parts that only work on claude.ai"
         default: "files from \(sites)"
         }
@@ -121,6 +122,16 @@ struct SearchHit: Decodable, Hashable {
 struct PublishResult: Decodable {
     var pageId: String
     var state: LibraryState
+}
+
+/// Artifacts found in the Claude desktop app's cache.
+struct CachedArtifacts: Decodable {
+    struct Item: Decodable, Identifiable {
+        var id, title, state: String
+        var updated: Date
+    }
+    var items: [Item]
+    var unread: Int
 }
 
 struct SkillInfo: Decodable {

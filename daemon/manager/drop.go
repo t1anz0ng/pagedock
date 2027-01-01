@@ -42,6 +42,10 @@ func (m *Manager) writeConfig() error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
+	// Kept in a file because a link that opens an agent can't hold all of it.
+	if err := os.WriteFile(filepath.Join(m.home, ".pagedock", "migrate.md"), []byte(MigratePrompt), 0o644); err != nil {
+		return err
+	}
 	return os.WriteFile(file, append(data, '\n'), 0o644)
 }
 
@@ -240,16 +244,21 @@ func (m *Manager) Scan(ctx context.Context, kind string, settle time.Duration) (
 			a.Source = p.Source
 		}
 		if !seen {
-			if now := time.Now().UTC(); now.Sub(m.batch.Time) > importGap {
-				m.batch = Import{Time: now, PageIDs: []string{id}}
-			} else {
-				m.batch.Time, m.batch.PageIDs = now, append(m.batch.PageIDs, id)
-			}
+			m.arrived(id)
 		}
 		m.mu.Unlock()
 		m.note(a)
 	}
 	return ids, problems, again
+}
+
+// arrived adds a page to the import in progress, or starts a new one. The caller holds mu.
+func (m *Manager) arrived(id string) {
+	now := time.Now().UTC()
+	if now.Sub(m.batch.Time) > importGap {
+		m.batch.PageIDs = nil
+	}
+	m.batch.Time, m.batch.PageIDs = now, append(m.batch.PageIDs, id)
 }
 
 // ensurePlace turns folder names into a category and folder, adding those that are missing.

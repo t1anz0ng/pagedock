@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/t1anz0ng/pagedock/daemon/claudecache"
 	"github.com/t1anz0ng/pagedock/daemon/library"
 )
 
@@ -480,5 +481,54 @@ func TestWhatNeedsInternet(t *testing.T) {
 	defer m2.Close()
 	if n := m2.Page(still.ID).Online; len(n) != 1 {
 		t.Fatalf("after reopening: %v", n)
+	}
+}
+
+func TestImportFromClaudeCache(t *testing.T) {
+	m, home := open(t)
+	if _, err := m.ClaudeCache(); err == nil || !strings.Contains(err.Error(), "no saved pages") {
+		t.Fatalf("without the Claude app: %v", err)
+	}
+	dir := filepath.Join(home, claudecache.Dirs[0])
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	add := func(n, body string) {
+		key := "1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-00000000000" + n + ".frame.claudeusercontent.com/_f/179784199" + n + "-a/index.html"
+		if _, err := claudecache.WriteForTest(dir, key, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("1", "<title>Plain</title><p>hello")
+	add("2", `<title>Stored</title><script>window.claude.use("db")</script>`)
+	add("3", `<title>Partial</title><img src="img/a.png"><img src="data:image/png;base64,x">`)
+	list, err := m.ClaudeCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]CachedArtifact{}
+	for _, it := range list.Items {
+		got[it.Title] = it
+	}
+	if got["Plain"].State != "ready" || got["Stored"].State != "account" || got["Partial"].State != "incomplete" {
+		t.Fatalf("%+v", list)
+	}
+	if err := m.ImportClaudeCache(context.Background(), []string{got["Plain"].ID}); err != nil {
+		t.Fatal(err)
+	}
+	s := m.State()
+	p := s.Pages[0]
+	if len(s.Pages) != 1 || p.Name != "Plain" || p.Source != "claude" || p.SourceURL != got["Plain"].ID || p.CreatedAt.Unix() != 1797841991 || s.Import == nil {
+		t.Fatalf("%+v", s)
+	}
+	want(t, p.URL, 200, "hello")
+	if list, _ = m.ClaudeCache(); !slices.ContainsFunc(list.Items, func(i CachedArtifact) bool { return i.Title == "Plain" && i.State == "imported" }) {
+		t.Fatalf("%+v", list)
+	}
+	if err := m.ImportClaudeCache(context.Background(), []string{"https://claude.ai/artifact/gone"}); err == nil {
+		t.Fatal("a missing page was reported as imported")
+	}
+	if left, _ := filepath.Glob(filepath.Join(home, "data", "cache-*")); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
 	}
 }

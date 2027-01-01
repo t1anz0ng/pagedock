@@ -114,6 +114,18 @@ func Handler(m *manager.Manager, token string, newID func() string) http.Handler
 		})
 	}
 
+	mux.HandleFunc("GET /v1/claude-cache", func(w http.ResponseWriter, r *http.Request) {
+		found, err := m.ClaudeCache()
+		reply(w, found, err)
+	})
+	change("POST /v1/claude-cache", func(r *http.Request, d *json.Decoder) error {
+		var b struct{ IDs []string }
+		if err := decode(d, &b); err != nil {
+			return err
+		}
+		return m.ImportClaudeCache(r.Context(), b.IDs)
+	})
+
 	type category struct {
 		Name, Symbol, Color *string
 		Position            *int

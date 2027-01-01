@@ -55,6 +55,7 @@ type walker struct {
 
 	saved    map[string]string // address to file name; "" when it failed
 	external []string
+	locals   []string        // the page's own files that it loads
 	embeds   []string        // pages shown inside the page
 	code     strings.Builder // inline scripts
 	title    string
@@ -162,6 +163,9 @@ func (w *walker) tag(text []byte, name string, attr map[string]string, prefix st
 	replace := func(key string, k kind) {
 		val := strings.TrimSpace(attr[key])
 		if !external(val) {
+			if val != "" && !strings.Contains(strings.SplitN(val, "/", 2)[0], ":") && !strings.HasPrefix(val, "#") {
+				w.locals = append(w.locals, val)
+			}
 			return
 		}
 		file := w.fetch(val, k)

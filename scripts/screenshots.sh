@@ -71,6 +71,10 @@ shot() { # name, arguments for the app
     ui 'keystroke "re"'; sleep 1
     ui 'key code 125' ;;
   reading) ui 'key code 36' ;;
+  claude-app*)
+    if [ "$name" = claude-app ]; then press "Import with Claude Code"; sleep 3; osascript -e 'tell application "PageDock" to activate'; fi
+    press "Choose…"; sleep 2
+    if [ "$name" = claude-app-done ]; then press "Import 1"; sleep 4; press "Done"; sleep 2; fi ;;
   server) osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' ;;
   esac
   sleep 1
@@ -115,4 +119,31 @@ page = next(p for p in json.load(open(sys.argv[1]))["pages"] if p["slug"] == "li
 print("live globe:", page["versions"][-1].get("loads"))
 PY
 shot online -lastPlace online -lastPage "$(id weather)"
-for n in import online; do sips -s format jpeg -Z 1400 "$out/$n.png" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n"; base64 -b 4000 -i "/tmp/$n.jpg" | sed "s/^/B64 /"; done # temporary
+
+# Importing from the Claude app, with made-up cache files, and a stand-in for Claude Code that notes the link it gets.
+python3 - "$home/Library/Application Support/Claude/Cache.noindex/Cache_Data" <<'PY'
+import gzip, hashlib, os, struct, sys, zlib
+os.makedirs(sys.argv[1])
+pages = ["<title>Team dashboard</title><h1>Team dashboard</h1>", '<title>Launch progress</title><script>claude.use("db")</script>', '<title>Photo wall</title><img src="a.png">']
+for i, page in enumerate(pages):
+    key = f"1/0/_dk_https://claude.ai https://00000000-0000-4000-8000-00000000000{i}.frame.claudeusercontent.com/_f/{1797840000 - i * 90000}-a/index.html".encode()
+    body, head = gzip.compress(page.encode()), b"HTTP/1.1 200\0content-encoding:gzip\0"
+    end = lambda flags, data, size: struct.pack("<QIIII", 0xf4fa6f45970d41d8, flags, zlib.crc32(data), size, 0)
+    name = struct.unpack("<Q", hashlib.sha1(key).digest()[:8])[0]
+    with open(f"{sys.argv[1]}/{name:016x}_0", "wb") as f:
+        f.write(struct.pack("<QIIII", 0xfcfb6d1ba7725c30, 5, len(key), 0, 0) + key + body + end(1, body, 0) + head + hashlib.sha256(key).digest() + end(3, head, len(head)))
+PY
+osacompile -o "$home/Agent.app" -e "on open location u" -e "do shell script \"echo \" & quoted form of u & \" > $home/link.txt\"" -e "end open location"
+plutil -replace CFBundleIdentifier -string com.example.agent "$home/Agent.app/Contents/Info.plist"
+plutil -insert CFBundleURLTypes -json '[{"CFBundleURLName":"agent","CFBundleURLSchemes":["claude-cli"]}]' "$home/Agent.app/Contents/Info.plist"
+codesign -f -s - "$home/Agent.app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$home/Agent.app"
+press() { # clicks the button with this title, wherever it is in the window
+  osascript -e 'tell application "System Events" to tell process "PageDock"' -e 'repeat with e in entire contents of window 1' \
+    -e "try" -e "if role of e is \"AXButton\" and (name of e is \"$1\" or description of e is \"$1\") then" -e 'click e' -e 'return "pressed"' -e 'end if' -e 'end try' -e 'end repeat' -e 'end tell' || true
+}
+shot setup -setupSeen NO
+shot claude-app -setupSeen NO
+echo "link: $(cat "$home/link.txt")"
+shot claude-app-done -setupSeen NO
+for n in import online setup claude-app claude-app-done; do sips -s format jpeg -Z 1400 "$out/$n.png" --out "/tmp/$n.jpg" >/dev/null; echo "SHOT $n"; base64 -b 4000 -i "/tmp/$n.jpg" | sed "s/^/B64 /"; done # temporary
