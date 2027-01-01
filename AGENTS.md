@@ -57,6 +57,7 @@ Still open, so ask before you build on them:
 - Keep changes to files that other branches also edit small.
 - Every commit has this author and committer: `t1anz0ng <3898642+t1anz0ng@users.noreply.github.com>`.
 - Commits, pull requests and release notes carry no AI attribution: no `Co-Authored-By`, no "Generated with" line and no session links.
+- Don't merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit. Someone with push access puts the finished change on `main` as one commit with the identity above, then closes the pull request.
 - Only the branch that is being released changes `scripts/Info.plist` and `scripts/release-notes.md`. Release only when the maintainer says so.
 - This repository is public. Never commit secrets, private details, or the content of anyone's artifacts. Tests use made-up pages.
 
