@@ -6,9 +6,8 @@ internet, without an account, and with pages from any AI.
 
 Read these when your work touches them:
 
-- [docs/architecture.md](docs/architecture.md): how the parts work, and why they were built this way
+- [docs/architecture.md](docs/architecture.md): how the parts work, what each folder holds, and why they were built this way
 - [DESIGN.md](DESIGN.md): the interface. Read it before any change to what people see.
-- [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, the folders in this repository, releasing
 - [`daemon/manager/SKILL.md`](daemon/manager/SKILL.md): what other agents are told about saving pages here
 
 ## How it fits together
@@ -71,12 +70,42 @@ Still open, so ask before you build on them:
 - No pull requests on GitHub for now. If a change had to come from the cloud on a temporary branch, put it on `main` the same way and delete that branch on GitHub right after.
 - Never merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit.
 - Only the branch that is being released changes `scripts/Info.plist` and `scripts/release-notes.md`. Release only when the maintainer says so.
-- Build and publish a release on the Mac, not with the GitHub workflow: [the steps](CONTRIBUTING.md#release).
+- Build and publish a release on the Mac, not with the GitHub workflow: [the steps](#release).
 - This repository is public. Never commit secrets, private details, or the content of anyone's artifacts. Tests use made-up pages.
 
 ## Before you push
 
 - While you work, run only the Go tests that your change affects, for example `go test ./manager -run Vault` in `daemon`. Skip them when nothing in `daemon` changed.
 - Before a Go change goes onto `main`, run `go vet ./... && go test ./...` once. Go reuses the results of packages that didn't change, so don't add `-count=1` or clear the cache without a reason.
-- The app builds only on macOS, with `scripts/build-app.sh`. Look at the screens you changed in both sizes and in dark mode. CI also takes pictures of every screen.
+- Build the app as described [below](#build). Look at the screens you changed in both sizes and in dark mode. CI also takes pictures of every screen.
 - Never test with a real library. Start the app with `PAGEDOCK_DATA` and `PAGEDOCK_HOME` set to throwaway folders. Don't run `scripts/screenshots.sh` on a Mac that someone is using, because it takes over the screen and changes system settings.
+
+## Build
+
+You need macOS 14 or later, Go (see `daemon/go.mod` for the version) and Xcode or its Command Line Tools.
+
+```sh
+scripts/build-app.sh
+open dist/PageDock.app
+```
+
+`scripts/build-app.sh --package` makes `dist/PageDock.dmg` for Apple silicon and Intel. It needs Xcode.
+
+## Release
+
+Releases are built and published on a Mac with Xcode, and `gh` signed in:
+
+1. Set both versions in `scripts/Info.plist`, describe the changes in `scripts/release-notes.md`, and push that to `main`.
+2. Run `go test ./...` in `daemon`, then `scripts/build-app.sh --package`. Check it with `hdiutil verify dist/PageDock.dmg`, and with
+   `lipo -archs` on the app and its helper, which both need `x86_64 arm64`.
+3. Try the app from that DMG with a throwaway library.
+4. Publish that same file. `commit` is the pushed commit it was built from:
+
+   ```sh
+   gh release create v0.0.0 dist/PageDock.dmg --target "$commit" --title "PageDock 0.0.0" --notes-file scripts/release-notes.md
+   ```
+
+5. Download the DMG from the release, compare its checksum and try it once more.
+6. Add new features to the README once they are released.
+
+The **Release** workflow does steps 2 and 4 on GitHub, for when no Mac is at hand. It can wait a long time for a runner.

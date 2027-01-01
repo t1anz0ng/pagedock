@@ -1,6 +1,6 @@
 # Architecture
 
-How PageDock works inside, and why. [CONTRIBUTING.md](../CONTRIBUTING.md) has the build steps and what each folder holds, and
+How PageDock works inside, and why. [AGENTS.md](../AGENTS.md) has the build and release steps, and
 [DESIGN.md](../DESIGN.md) covers the interface.
 
 ## Three parts
@@ -19,6 +19,19 @@ reports about internet use, carry saved data to new addresses, and list the libr
 The helper stops when its standard input closes, so a crash of the app doesn't leave it running. A lock file keeps two helpers from
 writing to one library. If one outlived its app anyway, the next one ends it. If the app is open, that copy comes to the front and the new
 one quits. PageDock never ends a process that isn't the holder of this lock and the same program.
+
+## Where the code is
+
+| Path | What it does |
+| --- | --- |
+| `app/` | The SwiftUI app. Colours and panel style are in `Theme.swift`. |
+| `daemon/library` | Data model and organising rules |
+| `daemon/claudecache` | Finds artifacts in the Claude desktop app's cache, when asked to |
+| `daemon/ingest` | Reads files, folders and zips, turns React code into pages, saves web files for offline use, and finds what still needs the internet. `web/` holds the unchanged files of React and Tailwind that go into those pages. |
+| `daemon/host` | Caddy configuration and the request log |
+| `daemon/manager` | Library on disk, versions, search, Vault, skill |
+| `daemon/api` | Local API for the app, protected by a token that changes at each launch |
+| `examples/` | Made-up pages that the pictures in the README show. `scripts/screenshots.sh` uses them as its library, and adds the ones in `scripts/screenshots/` on the way. |
 
 ## Where data lives
 
@@ -85,6 +98,12 @@ PageDock never runs a project's own scripts. Pages that are in the library alrea
 - PageDock only replaces files that it wrote itself. If a page shows something else than its file, `ready/` has what it shows.
 - A copied Vault can be opened on another Mac: `vault.json` gives the pages their ids, details and places again. Older versions stay behind.
 - Two Macs can't use one Vault at the same time.
+- Files and folders whose names start with a dot are never served.
+
+## The skill
+
+PageDock updates an installed skill only if it is the unchanged text of some release, and keeps a copy that the person edited.
+`shippedSkills` in `daemon/manager/skill.go` lists those texts. When you change `SKILL.md`, a test tells you what to add there.
 
 ## Addresses
 

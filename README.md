@@ -12,7 +12,7 @@ Sort them, search inside them, and open them without internet.
 [![Latest release](https://img.shields.io/github/v/release/t1anz0ng/pagedock?label=release)](https://github.com/t1anz0ng/pagedock/releases/latest)
 ![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-blue)
 
-[Download](https://github.com/t1anz0ng/pagedock/releases/latest) · [Features](#features) · [Supported tools](#supported-tools) · [Getting started](#getting-started) · [Contributing](CONTRIBUTING.md)
+[Download](https://github.com/t1anz0ng/pagedock/releases/latest) · [Features](#features) · [Supported tools](#supported-tools) · [Getting started](#getting-started)
 
 </div>
 
@@ -147,10 +147,6 @@ You see a list first and choose what to copy. The originals stay where they are.
 - Pages stay available when you close the window. Use the menu bar icon to quit PageDock.
 - Deleted pages go to the Trash.
 - If the interface looks small, choose **Comfortable** in **Settings > General**.
-
-## Contributing
-
-Found a bug or have an idea? [Open an issue](https://github.com/t1anz0ng/pagedock/issues). To build PageDock yourself, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
