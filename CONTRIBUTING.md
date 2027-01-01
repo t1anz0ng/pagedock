@@ -61,10 +61,22 @@ The pictures in the README show the pages in [`examples/`](examples).
 
 ## Release
 
-1. Set the new version in `scripts/Info.plist` and describe it in `scripts/release-notes.md`.
-2. Run the **Release** workflow. It builds the DMG and attaches it to the run, so that someone can try it.
-3. Run the **Publish** workflow to release that same file.
-4. Add new features to the README once they are released.
+Releases are built and published on a Mac with Xcode, and `gh` signed in:
+
+1. Set both versions in `scripts/Info.plist`, describe the changes in `scripts/release-notes.md`, and push that to `main`.
+2. Run `go test ./...` in `daemon`, then `scripts/build-app.sh --package`. Check it with `hdiutil verify dist/PageDock.dmg`, and with
+   `lipo -archs` on the app and its helper, which both need `x86_64 arm64`.
+3. Try the app from that DMG with a throwaway library.
+4. Publish that same file. `commit` is the pushed commit it was built from:
+
+   ```sh
+   gh release create v0.0.0 dist/PageDock.dmg --target "$commit" --title "PageDock 0.0.0" --notes-file scripts/release-notes.md
+   ```
+
+5. Download the DMG from the release, compare its checksum and try it once more.
+6. Add new features to the README once they are released.
+
+The **Release** workflow does steps 2 and 4 on GitHub, for when no Mac is at hand. It can wait a long time for a runner.
 
 ## Third-party software
 

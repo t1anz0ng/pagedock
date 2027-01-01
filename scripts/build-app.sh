@@ -12,6 +12,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
 
 swift build --package-path app -c release ${archs[@]+"${archs[@]}"}
 cp "$(swift build --package-path app -c release ${archs[@]+"${archs[@]}"} --show-bin-path)/PageDock" "$app/Contents/MacOS/PageDock"
+# Newer Swift versions note macOS 14 as the SDK, and then switches and other controls get their look from before macOS 26.
+# 26.5 is what GitHub's Macs note, so the app looks the same wherever it is built.
+vtool -set-build-version macos 14.0 26.5 -replace -output "$app/Contents/MacOS/PageDock" "$app/Contents/MacOS/PageDock" 2>/dev/null
 
 helper() { (cd daemon && CGO_ENABLED=0 GOARCH=$1 go build -trimpath -ldflags "-s -w" -o "../$2" ./cmd/pagedock); }
 if [ -n "$package" ]; then

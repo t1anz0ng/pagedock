@@ -71,6 +71,7 @@ Still open, so ask before you build on them:
 - No pull requests on GitHub for now. If a change had to come from the cloud on a temporary branch, put it on `main` the same way and delete that branch on GitHub right after.
 - Never merge with GitHub's merge button or its API, because GitHub writes its own author and committer into the commit.
 - Only the branch that is being released changes `scripts/Info.plist` and `scripts/release-notes.md`. Release only when the maintainer says so.
+- Build and publish a release on the Mac, not with the GitHub workflow: [the steps](CONTRIBUTING.md#release).
 - This repository is public. Never commit secrets, private details, or the content of anyone's artifacts. Tests use made-up pages.
 
 ## Before you push
