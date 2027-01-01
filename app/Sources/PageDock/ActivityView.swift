@@ -1,10 +1,10 @@
 import Charts
 import SwiftUI
 
-/// A pane of Settings: what agents, files, browsers and the server have been doing.
+/// The end of Settings: what agents, files, browsers and the server have been doing.
 struct ActivityView: View {
     @Environment(Store.self) private var store
-    @State private var filter = UserDefaults.standard.string(forKey: "activityFilter") ?? "all"
+    private var filter: String { store.activityFilter }
 
     private struct Row: Identifiable {
         var id: UUID
@@ -28,8 +28,6 @@ struct ActivityView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in content(now: context.date) }
-            .padding(.horizontal, 20).padding(.vertical, 18).frame(height: ui(460, 510))
-            .foregroundStyle(Color.ink)
     }
 
     private func content(now: Date) -> some View {
@@ -38,16 +36,14 @@ struct ActivityView: View {
         // Only the latest 500 requests are kept, so a busy hour can hold more than are counted.
         let more = requests.count >= 500 ? "+" : ""
         let average = requests.isEmpty ? 0 : requests.reduce(0) { $0 + $1.millis } / Double(requests.count)
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 10) {
             if let s = store.state {
-                server(s, now).frame(height: 32)
-                let folder = s.settings.dropDir.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-                HStack(spacing: 16) {
-                    heading("Last hour")
-                    Spacer()
-                    Text("Watching \(folder)").foregroundStyle(Color.dim).lineLimit(1).truncationMode(.middle).help(folder)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { server(s, now); filters }
+                    VStack(alignment: .leading, spacing: 8) { server(s, now); filters }
+                    VStack(alignment: .leading, spacing: 8) { server(s, now, short: true); filters }
                 }
-                .font(.system(size: ui(12, 13))).padding(.top, 8).padding(.bottom, 8)
+                .frame(minHeight: 34)
             }
             HStack(spacing: 16) {
                 Metric(title: "Agent notifications", value: String(store.activity.filter { $0.kind == "agent" && $0.time > hour }.count),
@@ -58,42 +54,32 @@ struct ActivityView: View {
                 Metric(title: "Avg. response", value: requests.isEmpty ? "–" : "\(average.formatted(.number.precision(.fractionLength(average < 10 ? 1 : 0)))) ms",
                        times: requests.map { ($0.time, $0.millis) }, now: now, color: Color(light: 0x758AA5, dark: 0x93A1B5), average: true)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12).background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            HStack {
-                heading("Recent events")
-                Spacer()
-                Segments(label: "Show", value: $filter, options: [
-                    ("all", "All", ""), ("agent", "Agent", ""), ("file", "File", ""), ("request", "Request", ""), ("server", "Server", ""), ("errors", "Errors", ""),
-                ])
-            }
-            .padding(.top, 12).padding(.bottom, 8)
-            table
+            .padding(.horizontal, 14).padding(.vertical, 12).paper()
+            // It takes the height that is left in a tall window.
+            table.frame(minHeight: 218, idealHeight: 218, maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func heading(_ text: String) -> some View {
-        Text(text).font(.system(size: ui(13, 14), weight: .semibold)).accessibilityAddTraits(.isHeader)
+    private var filters: some View {
+        @Bindable var store = store
+        return Segments(label: "Show", value: $store.activityFilter, options: [
+            ("all", "All", ""), ("agent", "Agent", ""), ("file", "File", ""), ("request", "Request", ""), ("server", "Server", ""), ("errors", "Errors", ""),
+        ])
     }
 
-    private func server(_ s: LibraryState, _ now: Date) -> some View {
+    private func server(_ s: LibraryState, _ now: Date, short: Bool = false) -> some View {
         let status = ServerStatus(s)
-        var parts = ["Server \(status.name.lowercased())"]
-        if status == .failed {
-            parts.append(s.error)
-        } else {
-            parts += [s.settings.lan ? "Local network" : "This Mac", "localhost:\(s.settings.port)"]
-        }
-        if status == .running, let start = s.startedAt {
-            let seconds = max(now.timeIntervalSince(start), 60)
-            parts.append("Up for " + Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2)))
-        }
-        let text = parts.joined(separator: "  ·  ")
-        return HStack(spacing: 7) {
+        let detail = status == .failed ? s.error : "\(s.settings.lan ? "Local network" : "This Mac") · localhost:\(s.settings.port)"
+        return HStack(spacing: 8) {
+            Text("Activity, last hour").font(.system(size: ui(12, 13), weight: .semibold)).foregroundStyle(Color.dim).fixedSize().accessibilityAddTraits(.isHeader)
             status.dot
-            Text(text).lineLimit(1).help(text)
-            Spacer()
-            if status == .stopped {
+            Text("Server \(status.name.lowercased())").fixedSize()
+            Text(detail).foregroundStyle(status == .failed ? Color.bad : .dim).lineLimit(1).fixedSize(horizontal: !short, vertical: false).help(detail)
+            Spacer(minLength: 0)
+            if status == .running, let start = s.startedAt {
+                let seconds = max(now.timeIntervalSince(start), 60)
+                Text("Up for " + Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2))).fixedSize()
+            } else if status == .stopped {
                 Button("Start") { store.send("PATCH", "settings", ["hosting": true]) }
             } else if status == .failed {
                 Button("Use another port") { store.send("PATCH", "settings", ["nextPort": true]) }
@@ -124,7 +110,7 @@ struct ActivityView: View {
         }
         .font(.system(size: ui(12, 13)))
         .padding(.horizontal, 14)
-        .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .paper()
     }
 
     private func line(_ time: String, _ kind: String, _ source: String, _ detail: String, _ result: String, tint: Color? = nil) -> some View {
@@ -136,20 +122,6 @@ struct ActivityView: View {
             Text(result).monospacedDigit().foregroundStyle(tint ?? .dim).frame(width: 76, alignment: .trailing)
         }
         .lineLimit(1).frame(height: tint == nil ? 30 : ui(40, 46))
-    }
-}
-
-/// Opens Settings on the Activity pane.
-struct ActivityButton: View {
-    @Environment(\.openSettings) private var openSettings
-    var title: String
-
-    var body: some View {
-        Button(title) {
-            Store.shared.serverOpen = false
-            UserDefaults.standard.set("activity", forKey: "settingsTab")
-            openSettings()
-        }
     }
 }
 

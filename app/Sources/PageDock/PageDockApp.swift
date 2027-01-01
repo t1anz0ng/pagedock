@@ -13,8 +13,6 @@ struct PageDockApp: App {
         .defaultSize(width: 1280, height: 820)
         .commands { PageCommands(store: store) }
 
-        Settings { SettingsView().environment(store) }
-
         MenuBarExtra { MenuPanel().environment(store) } label: { MenuBarIcon(store: store) }
             .menuBarExtraStyle(.window)
     }
@@ -44,13 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MainView: View {
     @Environment(Store.self) private var store
     @AppStorage("sidebarHidden") private var sidebarHidden = false
-    @State private var importing = ImportStage.closed // in the setup sheet
 
     var body: some View {
         @Bindable var store = store
         HStack(spacing: 0) {
-            if !sidebarHidden && !store.reading { Sidebar().frame(width: ui(196, 224)).transition(Motion.fromLeft) }
-            content
+            let settings = store.showsSettings
+            if !sidebarHidden && (!store.reading || settings) { Sidebar().frame(width: ui(196, 224)).transition(Motion.fromLeft) }
+            // The library stays below Settings, so that it is as it was when Settings closes.
+            content.opacity(settings ? 0 : 1).disabled(settings).allowsHitTesting(!settings).accessibilityHidden(settings)
+                .overlay { if settings { SettingsView().transition(.opacity) } }
         }
         .font(.system(size: ui(13, 14)))
         .controlSize(Display.shared.size.controls)
@@ -63,12 +63,17 @@ struct MainView: View {
             if let page = store.filing { PlacePicker(page: page) }
         }
         .overlay(alignment: .bottomTrailing) { WindowToast() }
+        .animation(Motion.fade, value: store.settings)
         .animation(Motion.popup, value: store.findOpen)
         .animation(Motion.popup, value: store.filing)
-        .sheet(isPresented: $store.setupOpen, onDismiss: { Task { await store.finishSetup() } }) {
+        .sheet(isPresented: $store.setupOpen, onDismiss: {
+            if store.cacheImport.stage != .copying { store.cacheImport.close() }
+            Task { await store.finishSetup() }
+        }) {
+            let importing = store.cacheImport.stage
             VStack(alignment: .leading, spacing: 12) {
                 Text("Connect your AI tools").font(.system(size: ui(16, 18), weight: .semibold))
-                SetupView(importing: $importing)
+                SetupView()
                 HStack {
                     Spacer()
                     Button("Done") { store.setupOpen = false }.buttonStyle(Pill(primary: !importing.active))
@@ -76,7 +81,7 @@ struct MainView: View {
                         .disabled(importing == .copying)
                 }
             }
-            .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530))
+            .foregroundStyle(Color.ink).padding(ui(16, 20)).frame(width: ui(470, 530)).background(Color.canvas)
         }
         .alert(store.naming?.title ?? "", isPresented: Binding(get: { store.naming != nil }, set: { if !$0 { store.naming = nil } }), presenting: store.naming) { naming in
             TextField("Name", text: Binding(get: { store.naming?.text ?? "" }, set: { store.naming?.text = $0 }))
@@ -159,9 +164,13 @@ struct WindowButtons: NSViewRepresentable {
 struct PageCommands: Commands {
     var store: Store
     @AppStorage("sidebarHidden") private var sidebarHidden = false
-    private var page: Page? { store.pageID.flatMap(store.page) }
+    /// The page on screen. Settings covers it, and then no command may change it.
+    private var page: Page? { store.settings ? nil : store.pageID.flatMap(store.page) }
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            SettingsButton { Text("Settings…") }.keyboardShortcut(",")
+        }
         CommandGroup(replacing: .newItem) {
             Button("Add Files…") { store.chooseFiles() }.keyboardShortcut("n")
             Button("New Page from Clipboard") { store.addFromClipboard() }.keyboardShortcut("v", modifiers: [.command, .shift])
@@ -181,18 +190,19 @@ struct PageCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .control])
             DisplaySizePicker()
             Divider()
-            Button("All Pages") { store.place = .all }.keyboardShortcut("1")
-            Button("Inbox") { store.place = .inbox }.keyboardShortcut("2")
-            Button("Recent") { store.place = .recent }.keyboardShortcut("3")
-            Button("Favorites") { store.place = .favorites }.keyboardShortcut("4")
-            Divider()
-            ActivityButton(title: "Activity").keyboardShortcut("5")
+            Button("All Pages") { store.go(.all) }.keyboardShortcut("1")
+            Button("Inbox") { store.go(.inbox) }.keyboardShortcut("2")
+            Button("Recent") { store.go(.recent) }.keyboardShortcut("3")
+            Button("Favorites") { store.go(.favorites) }.keyboardShortcut("4")
         }
         CommandMenu("Page") {
+            Button("Open in Browser") { if let page { store.open(page) } }.keyboardShortcut("o").disabled(page == nil)
             Group {
-                Button("Open in Browser") { if let page { store.open(page) } }.keyboardShortcut("o")
                 Button("Copy Link") { if let page = store.foundPage ?? page { store.copy(page.link) } }.keyboardShortcut("c", modifiers: [.command, .shift])
                 Button("Copy for Agent") { if let page = store.foundPage ?? page { store.copyForAgent(page) } }.keyboardShortcut("c", modifiers: [.command, .option])
+            }
+            .disabled((store.foundPage ?? page) == nil)
+            Group {
                 Button(store.reading ? "Back to Library" : "Read") { withAnimation(Motion.layout) { store.reading.toggle() } }
                 Button("Reload Preview") { NotificationCenter.default.post(name: .reloadPreview, object: nil) }.keyboardShortcut("r")
                 Divider()
@@ -210,7 +220,6 @@ struct PageCommands: Commands {
 private struct MenuPanel: View {
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -219,7 +228,7 @@ private struct MenuPanel: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 24, height: 24).accessibilityHidden(true)
                 Text("PageDock").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                IconButton("gearshape", "Settings", color: .dim) { NSApp.activate(); openSettings(); dismiss() }
+                IconButton("gearshape", "Settings", color: .dim) { store.settings = true; show() }
             }
             .padding(.horizontal, 6)
             if let s = store.state {

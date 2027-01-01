@@ -136,6 +136,7 @@ struct LibraryView: View {
             return .handled
         }
         .onAppear { listFocused = true }
+        .onChange(of: store.showsSettings) { _, covered in listFocused = !covered }
         .onMoveCommand { direction in
             let ids = groups.flatMap(\.pages).map(\.id)
             let at = ids.firstIndex { $0 == store.pageID }

@@ -152,7 +152,7 @@ struct QuickFind: View {
         out += found.filter { !$0.1.isEmpty }.prefix(20).map { item($0.0, "Found in the text", $0.1) }
         func place(_ id: String, _ title: String, _ detail: String, _ tile: Tile, _ place: Place) {
             guard title.localizedCaseInsensitiveContains(needle) else { return }
-            out.append(PaletteItem(id: id, section: "Go to", title: title, detail: detail, icon: .tile(tile)) { store.place = place })
+            out.append(PaletteItem(id: id, section: "Go to", title: title, detail: detail, icon: .tile(tile)) { store.go(place) })
         }
         for c in store.state?.categories ?? [] { place(c.id, c.name, "Category", Tile(symbol: c.symbol, color: .named(c.color), size: 24), .category(c.id)) }
         for f in store.state?.folders ?? [] {
@@ -167,6 +167,7 @@ struct QuickFind: View {
 
     private func item(_ p: Page, _ section: String, _ snippet: String) -> PaletteItem {
         PaletteItem(id: p.id, section: section, title: p.name, detail: snippet.isEmpty ? store.location(of: p) : snippet, icon: .page(p)) {
+            store.leaveSettings()
             if !store.pages(in: store.place).contains(p) { store.place = .all }
             store.pageID = p.id
         }

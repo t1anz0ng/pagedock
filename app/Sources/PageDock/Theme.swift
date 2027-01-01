@@ -129,6 +129,13 @@ extension View {
     }
 }
 
+extension View {
+    /// A switch at the end of a row that already names it.
+    func rowSwitch() -> some View {
+        toggleStyle(.switch).controlSize(Display.shared.size == .compact ? .mini : .small).labelsHidden().tint(Color.button)
+    }
+}
+
 /// The small coloured app-like icon used in lists.
 struct Tile: View {
     var symbol: String?

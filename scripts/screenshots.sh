@@ -44,7 +44,7 @@ touch -t "$(date -v-4d +%Y%m%d1110)" "$home/PageDock/Games/tiles.html"
 
 ui() { osascript -e "tell application \"System Events\" to $1"; }
 
-windows="library quick-open activity dark import online" # pictures of the window alone
+windows="library quick-open activity activity-dark activity-comfortable dark import online server-activity server-activity-narrow settings-share settings-import settings-import-dark settings-narrow settings-hidden settings-closed" # pictures of the window alone
 
 shot() { # name, arguments for the app
   local name=$1; shift
@@ -52,7 +52,7 @@ shot() { # name, arguments for the app
   sleep "${wait:-7}"
   case $name in
   activity*)
-    ui 'keystroke "5" using command down'; sleep 2
+    ui 'keystroke "," using command down'; sleep 2
     for i in 1 2 3 4; do
       for p in $(curl -s http://localhost:8080/work/reports/ | grep -o '/work/reports/[a-z-]*/' | sort -u); do
         curl -sL "http://localhost:8080$p" >/dev/null
@@ -87,29 +87,39 @@ shot() { # name, arguments for the app
     [ "$name" = notch-opened ] && ui 'click at {880, 117}' && sleep 2
     [ "$name" = notch-escape ] && ui 'key code 53' ;;
   narrow) osascript -e 'tell application "System Events" to tell process "PageDock" to set size of window 1 to {980, 600}'; sleep 1 ;;
-  settings-general)
-    ui 'keystroke "," using command down'; sleep 2
-    osascript -e 'tell application "System Events" to tell process "PageDock" to click button 1 of toolbar 1 of window 1' || true; sleep 1 ;;
+  settings-hidden | settings-narrow) # in the smallest window, without and with the sidebar
+    osascript -e 'tell application "System Events" to tell process "PageDock" to set size of window 1 to {980, 600}'; sleep 1
+    ui 'keystroke "," using command down'; sleep 2 ;;
+  settings-back) # Esc leaves Settings, and the list has the keyboard again: ↓ selects the next page
+    ui 'keystroke "," using command down'; sleep 2; ui 'key code 53'; sleep 1; ui 'key code 125'; sleep 1 ;;
+  settings-to-reading) # Esc goes back to reading
+    ui 'key code 36'; sleep 2; ui 'keystroke "," using command down'; sleep 2; screencapture -x "$out/settings-over-reading.png"; ui 'key code 53'; sleep 1 ;;
+  settings-closed) # with the window closed
+    ui 'keystroke "w" using command down'; sleep 1; ui 'keystroke "," using command down'; sleep 3 ;;
   reading*)
     ui 'key code 36'; sleep 2
     printf '' | pbcopy; ui 'keystroke "c" using {command down, option down}'; sleep 2
     echo "copied for an agent:"; pbpaste; echo ;;
   settings-import*)
     ui 'keystroke "," using command down'; sleep 2
-    osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1
-    at="219 207"; [[ $name = *comfortable* ]] && at="194 227"
-    frame() { echo "$name, $1: $(osascript -e 'tell application "System Events" to tell process "PageDock" to get {position, size} of window 1')"; }
-    frame closed; press $at; sleep 3; frame open; ui 'key code 53'; sleep 1; frame "after Esc"; press $at; sleep 3
-    [[ $name = *comfortable* ]] || { press 150 341; sleep 1; press 60 365; sleep 1; } ;; # shows a design's boards, and unticks one
-  settings*)
-    ui 'keystroke "," using command down'; sleep 2
-    osascript -e 'tell application "System Events" to tell process "PageDock" to click button 2 of toolbar 1 of window 1' || true; sleep 1 ;;
-  server-activity) # from the server's popover to Activity
+    # The Import row is the third, and its first button starts 273 (Comfortable: 300) before the right edge of the left column.
+    if [[ $name = *comfortable* ]]; then at="456 198"; else at="485 182"; fi
+    press $at; sleep 3; screencapture -x "$out/$name-1-open.png"
+    ui 'key code 53'; sleep 1; screencapture -x "$out/$name-2-esc.png"; press $at; sleep 3 # Esc closes the list and stays in Settings
+    if [ "$name" = settings-import ]; then # the list stays when Settings closes; then a design's boards show, and one is unticked
+      ui 'keystroke "1" using command down'; sleep 1; ui 'keystroke "," using command down'; sleep 2
+      press 354 312; sleep 1; press 264 336; sleep 1; screencapture -x "$out/$name-3-boards.png"
+      ui 'key code 36'; sleep 6; screencapture -x "$out/$name-4-summary.png"
+      press $at; sleep 1; press $at; sleep 3
+    fi ;;
+  settings-share) ui 'keystroke "," using command down'; sleep 2; press 1232 262; sleep 2 ;;
+  server-activity*) # from the server's popover to Activity
+    [ "$name" = server-activity-narrow ] && osascript -e 'tell application "System Events" to tell process "PageDock" to set size of window 1 to {980, 600}' && sleep 1
     osascript -e 'tell application "System Events" to tell process "PageDock" to set {{x, y}, {w, h}} to {position, size} of window 1' -e 'tell application "System Events" to click at {x + 100, y + h - 55}' -e 'delay 2' -e 'tell application "System Events" to click at {x + 34, y + h - 105}'
     sleep 1 ;;
   setup-import*)
     if [ "$name" = setup-import ]; then press 290 145; sleep 2; screencapture -x "$out/claude-code.png"; ui 'key code 36'; sleep 3; open dist/PageDock.app; sleep 1; fi
-    if [[ $name = *comfortable* ]]; then press 215 171; else press 184 145; fi
+    if [[ $name = *comfortable* ]]; then press 215 162; else press 184 145; fi
     sleep 3
     [ "$name" = setup-import-escape ] && ui 'key code 53' && sleep 1
     # Unticks the first page, ticks the second and third, imports with Return, and closes setup with Return.
@@ -198,14 +208,15 @@ shot setup-import-comfortable -setupSeen NO -displaySize comfortable
 shot setup-import-done -setupSeen NO
 shot setup-comfortable -setupSeen NO -displaySize comfortable
 shot incomplete -lastPlace all -lastPage "$(id photo || true)"
-shot settings -lastPlace all
-shot settings-comfortable -lastPlace all -displaySize comfortable
 shot settings-import -lastPlace all
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'
 shot settings-import-dark -lastPlace all
 shot settings-import-dark-comfortable -lastPlace all -displaySize comfortable
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false'
-shot settings-general -lastPlace all
+shot settings-back -lastPlace all -lastPage "$(id sales)"
+shot settings-to-reading -lastPlace all -lastPage "$(id sales)"
+shot settings-closed -lastPlace all
+shot settings-share -lastPlace all
 
 # Notices, with a drawn notch because the display has none.
 shot toast -lastPlace all -lastPage "$(id sales)"
@@ -228,6 +239,9 @@ for under in setup import; do # Quit must work while a sheet is open
   ui 'keystroke "q" using command down'; sleep 3
   if pkill -x PageDock; then echo "quit under $under: still running"; else echo "quit under $under: ok"; fi; sleep 1
 done
+shot settings-hidden -sidebarHidden YES -lastPlace all
+shot settings-narrow -lastPlace all
+shot server-activity-narrow -lastPlace all
 shot narrow -displaySize comfortable -lastPlace all -lastPage "$(id sales)" # last, because the app remembers its window size
 mv "$home" "$home-full"; mkdir "$home"; trap 'rm -rf "$home" "$home-full"' EXIT
 shot empty

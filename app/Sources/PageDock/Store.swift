@@ -31,6 +31,10 @@ final class Store {
     var foundPage: Page? // the page highlighted in Quick Open
     var serverOpen = false // the popover with the server's address and switch
     var reading = false // the page fills the window
+    var settings = false // Settings is open, over the library
+    var showsActivity = false // Settings should scroll to Activity
+    var activityFilter = "all"
+    let cacheImport = CacheImport()
     var setupOpen = false
     var naming: Naming?
     var filing: Page? // the page whose new place is being picked
@@ -46,6 +50,21 @@ final class Store {
     }()
     private var refreshing = false
     private var marked: String?
+
+    /// Whether Settings is on screen. A stopped server hides it, because its message matters more.
+    var showsSettings: Bool { settings && failure == nil && state != nil }
+
+    /// Goes from Settings to the library, not back to reading.
+    func leaveSettings() {
+        guard settings else { return }
+        settings = false
+        reading = false
+    }
+
+    func go(_ place: Place) {
+        leaveSettings()
+        self.place = place
+    }
 
     /// A name being typed for a new or existing item.
     struct Naming: Identifiable {
@@ -199,6 +218,7 @@ final class Store {
             let result: PublishResult = try await api.send("POST", "pages", body: body)
             apply(result.state)
             if !pages(in: place).contains(where: { $0.id == result.pageId }) { place = .all }
+            leaveSettings()
             pageID = result.pageId
         } catch {
             message = error.localizedDescription
