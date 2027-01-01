@@ -16,7 +16,7 @@ struct Sidebar: View {
             HStack {
                 Spacer()
                 if !narrow {
-                    IconButton("sidebar.left", "Collapse Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { narrow = true } }
+                    IconButton("sidebar.left", "Collapse Sidebar (⌃⌘S)", color: .dim) { narrow = true }
                         .accessibilityIdentifier("sidebar-toggle")
                 }
             }
@@ -24,7 +24,7 @@ struct Sidebar: View {
             .frame(height: ui(52, 64))
 
             if narrow {
-                IconButton("sidebar.left", "Expand Sidebar (⌃⌘S)", color: .dim) { withAnimation(Motion.layout) { narrow = false } }
+                IconButton("sidebar.left", "Expand Sidebar (⌃⌘S)", color: .dim) { narrow = false }
                     .accessibilityIdentifier("sidebar-toggle")
                     .padding(.bottom, ui(8, 12))
             } else {
@@ -74,6 +74,7 @@ struct Sidebar: View {
                 }
                 .padding(.horizontal, ui(10, 13))
                 .padding(.bottom, 12)
+                .animation(Motion.popup, value: closed)
             }
             .scrollIndicators(.never)
 
@@ -94,7 +95,7 @@ struct Sidebar: View {
     }
 
     private func caption(_ text: String) -> some View {
-        Text(text).font(.system(size: ui(11, 12), weight: .medium)).foregroundStyle(Color.dim)
+        Text(text).font(.system(size: ui(11, 12), weight: .medium)).foregroundStyle(Color.dim).fixedSize()
             .padding(.leading, ui(8, 12)).accessibilityAddTraits(.isHeader)
     }
 
@@ -124,7 +125,7 @@ struct Sidebar: View {
                 Button {
                     var ids = closedIDs
                     if isClosed { ids.remove(c.id) } else { ids.insert(c.id) }
-                    withAnimation(Motion.popup) { closed = ids.sorted().joined(separator: ",") }
+                    closed = ids.sorted().joined(separator: ",")
                 } label: {
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
                         .rotationEffect(.degrees(isClosed ? 0 : 90)).frame(width: 18, height: ui(30, 37)).contentShape(Rectangle())
@@ -214,9 +215,11 @@ private struct SidebarRow<Icon: View>: View {
     var body: some View {
         let editable = !narrow && store.name(of: place) != nil
         let selected = (store.place == place || holdsPlace) && !store.settings
+        let full = Sidebar.width(narrow: false) - 2 * ui(10, 13)
         HStack(spacing: ui(8, 11)) {
             icon.frame(width: ui(16, 18)).accessibilityHidden(true)
-            if !narrow {
+            // The words stay in place and only fade, so that the icon is never apart from them on the way.
+            Group {
                 Text(title).font(.system(size: depth > 0 ? ui(12, 13) : ui(13, 14), weight: selected ? .semibold : .medium)).lineLimit(1)
                 Spacer(minLength: 4)
                 if count > 0 {
@@ -225,11 +228,14 @@ private struct SidebarRow<Icon: View>: View {
                         .opacity(editable && (hover || editing) ? 0 : 1) // the edit button takes its place
                 }
             }
+            .opacity(narrow ? 0 : 1)
         }
         .foregroundStyle(selected ? Color.accent : .ink)
-        .padding(.leading, narrow ? 0 : depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
-        .padding(.trailing, narrow ? 0 : ui(10, 12))
-        .frame(width: narrow ? ui(40, 44) : nil, height: depth > 0 ? ui(27, 32) : ui(30, 37))
+        .padding(.leading, narrow ? 12 : depth > 0 ? ui(39, 43) + CGFloat(depth - 1) * 14 : 19)
+        .padding(.trailing, ui(10, 12))
+        .frame(width: full, height: depth > 0 ? ui(27, 32) : ui(30, 37))
+        .frame(width: narrow ? ui(40, 44) : full, alignment: .leading)
+        .clipped()
         .background { SidebarHighlight(selected: selected, hover: hover, targeted: targeted) }
         .contentShape(Rectangle())
         .onTapGesture { store.go(place) }
@@ -280,7 +286,7 @@ private struct SettingsRow: View {
             HStack(spacing: ui(8, 10)) {
                 Image(systemName: "gearshape").font(.system(size: ui(13, 15))).frame(width: ui(16, 18))
                 if !narrow {
-                    Text("Settings").font(.system(size: ui(12, 13), weight: selected ? .semibold : .medium))
+                    Text("Settings").font(.system(size: ui(12, 13), weight: selected ? .semibold : .medium)).fixedSize()
                     Spacer()
                 }
             }
@@ -361,9 +367,9 @@ private struct ServerRow: View {
                         }
                     } else {
                         status.dot.frame(width: ui(16, 18))
-                        Text("Server").font(.system(size: ui(11, 12)))
+                        Text("Server").font(.system(size: ui(11, 12))).fixedSize()
                         Spacer()
-                        Text(status.name).font(.system(size: ui(11, 12)))
+                        Text(status.name).font(.system(size: ui(11, 12))).fixedSize()
                         Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
                     }
                 }

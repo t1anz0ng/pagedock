@@ -43,7 +43,7 @@ final class CacheImport {
 
     func open() {
         (found, failure, picked, opened, offered) = (nil, "", [], [], [])
-        search()
+        withAnimation(Motion.arrive) { search() }
     }
 
     /// Stops the search, or the import after the page it is at. Finished pages stay.
@@ -51,7 +51,7 @@ final class CacheImport {
         searching?.cancel()
         run?.stopped = true
         run = nil
-        stage = .closed
+        withAnimation(Motion.popup) { stage = .closed }
     }
 
     func search() {
@@ -107,7 +107,7 @@ final class CacheImport {
             }
             self.run = nil
             if failed == 0 {
-                stage = .finished
+                withAnimation(Motion.popup) { stage = .finished }
             } else {
                 failure = "Imported \(ids.count - failed), \(failed) failed. \(reason)"
                 search()
@@ -205,7 +205,7 @@ struct CachedArtifactsView: View {
             Toggle(sources: (left.isEmpty ? row.items : left).map(ticked), isOn: \.self) { Text(row.title) }
                 .labelsHidden().toggleStyle(.checkbox).disabled(left.isEmpty || model.looking || model.copying)
                 .accessibilityLabel(row.title).accessibilityIdentifier("import-pick-\(row.id)")
-            Button { if open { model.opened.remove(row.id) } else { model.opened.insert(row.id) } } label: {
+            Button { withAnimation(Motion.popup) { if open { model.opened.remove(row.id) } else { model.opened.insert(row.id) } } } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.dim)
                         .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10).accessibilityHidden(true)

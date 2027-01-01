@@ -51,6 +51,9 @@ extension Color {
         .timingCurve(0.2, 0.8, 0.2, 1, duration: reduced ? 0.09 : seconds)
     }
 
+    /// Columns that change their width. With Reduce Motion they are at the new width at once.
+    static var columns: Animation? { reduced ? nil : layout }
+
     static var leave: Animation { .linear(duration: reduced ? 0.09 : 0.14) }
 
     /// Floating panels rise a little and grow to full size.
@@ -62,6 +65,8 @@ extension Color {
     }
     static var fromTop: AnyTransition { reduced ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: -8)), removal: .opacity) }
 }
+
+// `withAnimation` does nothing for a value in `@AppStorage`. What such a value changes needs `.animation(_:value:)` around it.
 
 private struct Squeeze: ViewModifier {
     var x, y: CGFloat

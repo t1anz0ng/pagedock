@@ -4,6 +4,7 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(Store.self) private var store
     @AppStorage("groupBy") private var groupBy = "date"
+    @AppStorage("importSeen") private var importSeen = 0.0
     @State private var targeted = false
     @State private var editing = false
     @FocusState private var listFocused: Bool
@@ -79,6 +80,8 @@ struct LibraryView: View {
             if store.place == .inbox, let page = store.pageID.flatMap(store.page), page.categoryId.isEmpty { FilingBar(page: page) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(Motion.popup, value: importSeen)
+        .animation(Motion.popup, value: store.state?.vault.news)
         .background(Color.list)
         .overlay(alignment: .trailing) { Color.line.frame(width: 1) }
         .overlay {
@@ -216,7 +219,7 @@ private struct ImportCard: View {
                     Image(systemName: "tray.and.arrow.down").foregroundStyle(Color.accent).accessibilityHidden(true)
                     Text("\(pages.count) pages came in").fontWeight(.semibold)
                     Spacer(minLength: 0)
-                    IconButton("xmark", "Dismiss", color: .dim) { withAnimation(Motion.fade) { seen = Date.now.timeIntervalSince1970 } }
+                    IconButton("xmark", "Dismiss", color: .dim) { seen = Date.now.timeIntervalSince1970 }
                         .accessibilityIdentifier("import-card-dismiss")
                 }
                 HStack(spacing: 6) {

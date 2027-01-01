@@ -380,6 +380,8 @@ Use the ease-out curve cubic-bezier(0.2, 0.8, 0.2, 1) unless specified. Animate 
 | Size or device | Reflow, then fade in | 160 ms | Ease-out | 90 ms fade |
 | Expand Import | Reveal downward from zero height, parent top fixed | 200 ms | Ease-out | 90 ms fade |
 | Collapse Import | Clip height to zero and fade | 160 ms | CSS ease-out (0, 0, 0.58, 1) | 90 ms fade |
+| Collapse / expand sidebar | The column changes width, icons and window buttons move with it, and the words fade | 240 ms | Ease-out | At once |
+| Collapse / expand folders, or boards in Import | Rows below move, and the folders or boards fade | 160 ms | Ease-out | 90 ms fade |
 | Enter / exit reading | Paper from 95.5% and 18 pt offset on entry, 102.5% on exit. Sidebar travels 12 pt. | 240 ms | Ease-out | 90 ms fade |
 | Page added | New row settles down 8 pt, preserve scroll anchor | 220 ms | Ease-out | 90 ms fade |
 | Toast | Rise 7 pt in window, enter from above at menu bar | 180 ms | Ease-out | 90 ms fade |

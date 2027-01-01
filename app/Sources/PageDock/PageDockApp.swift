@@ -70,7 +70,7 @@ struct MainView: View {
         @Bindable var store = store
         HStack(spacing: 0) {
             let settings = store.showsSettings
-            if !store.reading || settings { Sidebar().frame(width: Sidebar.width(narrow: sidebarHidden)).transition(Motion.fromLeft) }
+            if !store.reading || settings { Sidebar().frame(width: Sidebar.width(narrow: sidebarHidden)).clipped().transition(Motion.fromLeft) }
             // The library stays below Settings, so that it is as it was when Settings closes.
             content.opacity(settings ? 0 : 1).disabled(settings).allowsHitTesting(!settings)
                 // Hiding alone leaves the groups inside in the accessibility tree.
@@ -81,6 +81,7 @@ struct MainView: View {
         .controlSize(Display.shared.size.controls)
         .tint(.accent)
         .animation(Motion.popup, value: Display.shared.size)
+        .animation(Motion.columns, value: sidebarHidden)
         .ignoresSafeArea()
         // Clicks don't reach what is behind the palette. A notice stays above it, so the palette isn't modal.
         .accessibilityElement(children: store.findOpen || store.filing != nil ? .ignore : .contain).accessibilityHidden(store.findOpen || store.filing != nil)
@@ -182,7 +183,11 @@ struct WindowButtons: NSViewRepresentable {
                 guard let button = window.standardWindowButton(kind) else { continue }
                 let origin = NSPoint(x: tight ? 7 + CGFloat(i) * 18 : 18 + CGFloat(i) * 20, y: (barHeight - button.frame.height) / 2)
                 if moving {
-                    NSAnimationContext.runAnimationGroup { $0.duration = 0.24; button.animator().setFrameOrigin(origin) }
+                    NSAnimationContext.runAnimationGroup {
+                        $0.duration = 0.24
+                        $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+                        button.animator().setFrameOrigin(origin)
+                    }
                 } else {
                     button.setFrameOrigin(origin)
                 }
@@ -222,7 +227,7 @@ struct PageCommands: Commands {
             Button("Find Pages…") { store.findOpen = true }.keyboardShortcut("f")
         }
         CommandGroup(replacing: .sidebar) {
-            Button(sidebarHidden ? "Expand Sidebar" : "Collapse Sidebar") { withAnimation(Motion.layout) { sidebarHidden.toggle() } }
+            Button(sidebarHidden ? "Expand Sidebar" : "Collapse Sidebar") { sidebarHidden.toggle() }
                 .keyboardShortcut("s", modifiers: [.command, .control])
             DisplaySizePicker()
             Divider()

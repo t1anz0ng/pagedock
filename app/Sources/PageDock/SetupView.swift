@@ -56,7 +56,7 @@ struct SetupView: View {
                 }
                 copyButton("prompt", "Copy Prompt", "Copy the import prompt, for another agent", skill?.migratePrompt)
             }
-            if importing.stage != .closed { CachedArtifactsView(model: importing) }
+            if importing.stage != .closed { CachedArtifactsView(model: importing).transition(.opacity) }
         }
         .groupPaper()
         .font(.system(size: ui(12, 13)))

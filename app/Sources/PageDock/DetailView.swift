@@ -23,6 +23,8 @@ struct DetailView: View {
         }
         .foregroundStyle(Color.ink)
         .background(Color.canvas)
+        .animation(Motion.fade, value: tab)
+        .animation(Motion.popup, value: width)
         .accessibilityElement(children: .contain).accessibilityLabel("Page").accessibilityIdentifier("detail")
         .id(page.id)
         .onChange(of: store.showsSettings) { showQR = false }
@@ -85,7 +87,7 @@ struct DetailView: View {
 
     private func tabButton(_ id: String, _ title: String, _ symbol: String, _ symbolOnly: Bool) -> some View {
         let on = tab == id
-        return Button { withAnimation(Motion.fade) { tab = id } } label: {
+        return Button { tab = id } label: {
             let label = HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: ui(12, 14)))
                 if !symbolOnly { Text(title).font(.system(size: ui(12, 13), weight: on ? .semibold : .medium)).fixedSize() }
